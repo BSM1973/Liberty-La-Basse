@@ -142,7 +142,8 @@ public:
    dispatchClick({1204,629});dragTo({1485,629});record(w,"balance-independent",values[12]>.99f&&values[11]==defaults[11]);values=defaults;activeDrag=-1;
   }
   qaState(0);setSize(1542,960);selectPreset(0);selectFret(1,12);velocity=96;hover={-100,-100};
-  return checks==111&&failures==0;
+  for(int w:{1157,1542,1928}){setSize(w,juce::roundToInt(w*960.0/1542.0));if(!paintNow())return false;bpm=108;dispatchClick({217,917});record(w,"tempo-plus",bpm==109);dispatchClick({144,917});record(w,"tempo-minus",bpm==108);beatsPerBar=4;dispatchClick({295,912});record(w,"meter",beatsPerBar==3);beatPosition=8;dispatchClick({725,910});record(w,"rewind",beatPosition==0);beatsPerBar=4;}setSize(1542,960);hover={-100,-100};
+  return checks==123&&failures==0;
  }
 
 #endif
@@ -195,7 +196,7 @@ private:
   displayArtwork={};if(!artwork.isValid())return;
   displayArtwork=artwork.convertedToFormat(juce::Image::ARGB).createCopy();
   const int w=displayArtwork.getWidth(),h=displayArtwork.getHeight();
-  for(int y=0;y<h;++y)for(int x=0;x<w;++x){float a=juce::jlimit(0.0f,1.0f,juce::jmin(float(x)/18.0f,float(w-1-x)/42.0f,float(y)/18.0f,float(h-1-y)/24.0f));a=a*a*(3.0f-2.0f*a);if(a<1.0f)displayArtwork.multiplyAlphaAt(x,y,a);}
+  for(int y=0;y<h;++y)for(int x=0;x<w;++x){float a=juce::jlimit(0.0f,1.0f,juce::jmin(float(x)/18.0f,float(w-1-x)/42.0f,float(y)/18.0f,float(h-1-y)/24.0f));a=a*a*(3.0f-2.0f*a);auto pixel=displayArtwork.getPixelAt(x,y);displayArtwork.setPixelAt(x,y,pixel.brighter(0.055f).withMultipliedAlpha(a));}
  }
  juce::Point<float> point(const juce::MouseEvent& e) const {return {e.position.x*1542.0f/getWidth(),e.position.y*960.0f/getHeight()};}
  void hit(R r,std::function<void()> fn){hits.push_back({r,std::move(fn)});}
@@ -461,13 +462,13 @@ private:
  }
  void transport(juce::Graphics& g){
   box(g,{20,885,1500,52});button(g,{32,895,95,32},"HOST SYNC",false,{});
-  field(g,{135,889,77,43},"TEMPO",juce::String(bpm)+" BPM");hit({135,889,38,43},[this]{bpm=juce::jmax(40,bpm-1);});hit({173,889,39,43},[this]{bpm=juce::jmin(240,bpm+1);});
-  field(g,{218,889,65,43},"MESURE",juce::String(beatsPerBar)+"/4");hit({218,889,65,43},[this]{beatsPerBar=beatsPerBar==4?3:4;beatPosition=0;});field(g,{584,889,110,43},"POSITION",positionText());
+  label(g,"TEMPO",{135,889,92,14},10,muted,true);box(g,{135,905,92,25},bg,border,3);button(g,{135,905,19,25},"-",false,[this]{bpm=juce::jmax(40,bpm-1);});label(g,juce::String(bpm),{155,905,52,25},14,ink,true,juce::Justification::centred);button(g,{208,905,19,25},"+",false,[this]{bpm=juce::jmin(240,bpm+1);});label(g,"BPM",{231,905,30,25},10,muted);
+  field(g,{267,889,65,43},"MESURE",juce::String(beatsPerBar)+"/4");hit({267,889,65,43},[this]{beatsPerBar=beatsPerBar==4?3:4;beatPosition=0;});field(g,{584,889,110,43},"POSITION",positionText());
   button(g,{709,894,33,34},"|<",false,[this]{beatPosition=0;});button(g,{748,894,33,34},u("■"),false,[this]{play=false;});
   button(g,{787,894,40,34},play?"II":u("▶"),play,[this]{play=!play;lastTick=juce::Time::getMillisecondCounterHiRes();});label(g,u("Aperçu visuel"),{930,895,160,32},12,muted);button(g,{885,894,34,34},u("↔"),loop,[this]{loop=!loop;});
-  label(g,"SORTIE MASTER", {1250,895,125,32},11,muted,true);label(g,u("— dB"),{1378,895,61,32},12,muted,true);
+  label(g,"SORTIE MASTER", {1248,890,125,25},10,muted,true);label(g,u("— dB"),{1376,890,61,25},11,muted,true);for(int i=0;i<18;++i){g.setColour(border);g.fillRect(1390.0f+i*6.2f,914.0f,4.0f,4.0f);g.fillRect(1390.0f+i*6.2f,920.0f,4.0f,4.0f);}
   label(g,u("Interface uniquement · aucun son ni MIDI émis"),{20,939,850,19},11,muted);
-  label(g,"FACTORY BANK / STYLE  /  v0.1.2.9",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
+  label(g,"FACTORY BANK / STYLE  /  v0.1.2.10",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
  }
 };
 #ifdef STYLE_UI_QA
