@@ -24,6 +24,20 @@ jobs:
         run: cmake -S . -B build ${{ matrix.flags }}
       - name: Compile
         run: cmake --build build --config Release --parallel 3
+      - name: Native Style UI snapshots
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            ./build/StyleUIQA_artefacts/Release/StyleUIQA.exe
+          else
+            ./build/StyleUIQA_artefacts/Release/StyleUIQA
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: La-Basse-Style-UI-${{ matrix.arch }}
+          path: style-ui-qa/*.png
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
           name: La-Basse-${{ matrix.arch }}
