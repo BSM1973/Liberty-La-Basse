@@ -42,6 +42,9 @@ public:
   if(activeDrag>=0){values[size_t(activeDrag)]=juce::jlimit(0.0f,1.0f,dragValue+(dragStart-point(e).y)/160.0f);repaint();}
  }
  void mouseUp(const juce::MouseEvent&) override{activeDrag=-1;}
+#ifdef STYLE_UI_QA
+ void qaState(int state){tab=0;mode=state==1?1:0;allArts=state==2;presetOpen=false;collapsed=state==4;if(state==3)openPresets();repaint();}
+#endif
 private:
  struct Hit{R r;std::function<void()> fn;};struct Drag{R r;int index;};
  std::vector<Hit> hits;std::vector<Drag> dragZones;
@@ -52,10 +55,11 @@ private:
  static constexpr std::array<int,7> presetArt={0,1,2,4,0,0,1};
  std::array<bool,7> favourites{};
  int preset=0,pendingPreset=0;
+ int techniqueFilter=-1;
  bool presetOpen=false,onlyFavourites=false;
  std::unique_ptr<juce::FileChooser> artworkChooser;
  void selectPreset(int i){preset=(i+int(presets.size()))%int(presets.size());art=presetArt[size_t(preset)];}
- void openPresets(){pendingPreset=preset;onlyFavourites=false;presetOpen=true;}
+ void openPresets(){pendingPreset=preset;onlyFavourites=false;techniqueFilter=-1;presetOpen=true;}
  void importArtwork(){artworkChooser=std::make_unique<juce::FileChooser>(u("Choisir le visuel Style"),juce::File(),"*.png;*.jpg;*.jpeg");artworkChooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,[safe=juce::Component::SafePointer<FoundationEditor>(this)](const juce::FileChooser& f){if(safe!=nullptr){auto img=juce::ImageFileFormat::loadFrom(f.getResult());if(img.isValid()){safe->artwork=img;auto dest=juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Liberty Music Software/LA BASSE/StyleArtwork.png");if(dest.getParentDirectory().createDirectory().wasOk()){juce::MemoryOutputStream bytes;juce::PNGImageFormat png;if(png.writeImageToStream(img,bytes))dest.replaceWithData(bytes.getData(),bytes.getDataSize());}safe->repaint();}}});}
  int tab=0,art=0,mode=0,note=45,stringIndex=1,fret=12,velocity=96,activeDrag=-1,bpm=108;
  bool collapsed=false,allArts=false,follow=true,loop=true,play=false,hostSync=false;
@@ -80,7 +84,7 @@ private:
  void header(juce::Graphics& g){
   box(g,{0,0,1542,73},bg,border,0);box(g,{22,17,42,42},panel,copper,5);
   label(g,"LB",{22,17,42,42},18,copper,true,juce::Justification::centred);
-  label(g,"LA BASSE",{76,10,172,40},30,ink,true);label(g,"LIBERTY MUSIC SOFTWARE",{78,47,175,15},10,muted,true);
+  g.setColour(ink);g.setFont(juce::Font(juce::FontOptions("Georgia",29,juce::Font::bold)));g.drawFittedText("LA BASSE",juce::Rectangle<int>(76,10,172,40),juce::Justification::centredLeft,1);label(g,"LIBERTY MUSIC SOFTWARE",{78,47,175,15},10,muted,true);
   field(g,{259,17,133,43},"BANQUE","Factory Bank");field(g,{400,17,106,43},"INSTRUMENT","Style");
   field(g,{545,17,176,43},u("PRÉRÉGLAGE"),u(presets[size_t(preset)]));hit({545,17,176,43},[this]{openPresets();});
   button(g,{513,17,31,43},"<",false,[this]{selectPreset(preset-1);});button(g,{722,17,31,43},">",false,[this]{selectPreset(preset+1);});
@@ -91,7 +95,7 @@ private:
   button(g,{1170,22,33,32},"?",false,{});
   label(g,"MASTER",{1260,18,70,15},10,muted,true);
   for(int i=0;i<18;++i){g.setColour(border);g.fillRect(1260.0f+i*5.7f,39.0f,4.0f,5.0f);g.fillRect(1260.0f+i*5.7f,46.0f,4.0f,5.0f);}
-  label(g,"CPU —",{1380,19,45,38},11,muted);button(g,{1425,22,54,32},"100%",false,{});button(g,{1487,22,32,32},u("□"),false,{});
+  label(g,u("CPU —"),{1380,19,45,38},11,muted);button(g,{1425,22,54,32},"100%",false,{});button(g,{1487,22,32,32},u("□"),false,{});
   box(g,{0,74,1542,50},bg,border,0);const std::array<float,9> widths={92,119,112,154,163,108,102,161,125};
   float x=22;for(size_t i=0;i<tabs.size();++i){button(g,{x,75,widths[i],48},u(tabs[i]),int(i)==tab,[this,i]{tab=int(i);});x+=widths[i];}
   label(g,u("APERÇU GRAPHIQUE"),{1374,86,145,25},11,copper,true,juce::Justification::centred);
@@ -110,12 +114,12 @@ private:
  void bass(juce::Graphics& g){
   const float bottom=collapsed?828.0f:688.0f;
   const float keyboardY=bottom-101;
-  R stage(20,138,1144,keyboardY-150);box(g,stage,juce::Colour(0xff211e1d),border);
+  R stage(20,138,1144,keyboardY-150);box(g,stage,juce::Colour(0xff211e1d),border);g.setGradientFill(juce::ColourGradient(juce::Colour(0xff302a26),950,150,juce::Colour(0xff191b20),70,570,false));g.fillRoundedRectangle(stage.reduced(1),5);
   label(g,"FACTORY BANK / NO. 01",{49,155,400,21},13,copper,true);
   g.setColour(ink);g.setFont(juce::Font(juce::FontOptions("Georgia",76,juce::Font::italic)));g.drawFittedText("Style.",juce::Rectangle<int>(46,174,330,82),juce::Justification::centredLeft,1);
   label(g,u("BASSE ÉLECTRIQUE VINTAGE   |   4 cordes   ·   Finition tabac   ·   34 pouces"),{50,258,750,22},12,ink,true);
   button(g,{1030,155,115,31},u("Suivi du manche"),follow,[this]{follow=!follow;});
-  R artBounds(73,280,1038,stage.getBottom()-292);
+  R artBounds(65,280,1060,stage.getBottom()-292);
   if(artwork.isValid()){
    g.drawImage(artwork,artBounds,juce::RectanglePlacement::centred);
    if(follow&&note>=28&&note<=64){
@@ -125,7 +129,7 @@ private:
     const int f=juce::jlimit(0,21,fret);
     const float x=f==0?180.0f:(wires[size_t(f-1)]+wires[size_t(f)])*.5f;
     const float t=(x-180)/820.0f;
-    const float y=107+71*t+float(3-stringIndex)*(10+10*t);
+    const float y=107+71*t+float(stringIndex)*(11+7*t);
     const float px=fitted.getX()+fitted.getWidth()*x/1149.0f;
     const float py=fitted.getY()+fitted.getHeight()*y/389.0f;
     g.setColour(ice);g.fillEllipse(px-5,py-5,10,10);g.setColour(ink);g.drawEllipse(px-5,py-5,10,10,1);
@@ -157,7 +161,7 @@ private:
   for(size_t i=0;i+1<white.size();++i){int n=white[i]+1;if(!black(n))continue;R r(k.getX()+w*(float(i)+.69f),k.getY(),w*.61f,34);box(g,r,n==note?ice:juce::Colour(0xff24272a),border,2);hit(r,[this,n]{if(n<28)art=(n-12)%int(arts.size());chooseNote(n);});}
  }
  void knob(juce::Graphics& g,float x,float y,int idx,const juce::String& name,const juce::String& suffix="%"){
-  R r(x-24,y-24,48,48);g.setGradientFill(juce::ColourGradient(juce::Colour(0xff48515a),x-18,y-20,bg,x+20,y+20,false));g.fillEllipse(r);g.setColour(border);g.drawEllipse(r,1.5f);
+  R r(x-24,y-24,48,48);g.setColour(juce::Colours::black.withAlpha(.55f));g.fillEllipse(r.translated(0,2).expanded(1));g.setGradientFill(juce::ColourGradient(juce::Colour(0xff65707a),x-19,y-22,juce::Colour(0xff101419),x+20,y+22,false));g.fillEllipse(r);g.setColour(juce::Colour(0xff080c10));g.drawEllipse(r,1.5f);auto face=r.reduced(5);g.setGradientFill(juce::ColourGradient(juce::Colour(0xff343b42),x-15,y-16,juce::Colour(0xff111820),x+15,y+17,false));g.fillEllipse(face);g.setColour(juce::Colour(0xff59616a));g.drawEllipse(face,.7f);
   juce::Path arc;arc.addCentredArc(x,y,25,25,0,3.8f,3.8f+4.9f*values[size_t(idx)],true);g.setColour(copper);g.strokePath(arc,juce::PathStrokeType(2));
   float a=3.8f+4.9f*values[size_t(idx)];g.drawLine(x+12*std::sin(a),y-12*std::cos(a),x+20*std::sin(a),y-20*std::cos(a),2);
   label(g,name,{x-53,y+30,106,18},12,ink,false,juce::Justification::centred);
@@ -204,10 +208,11 @@ private:
   button(g,{202,353,181,34},"Presets d'usine",false,[this]{onlyFavourites=false;});
   button(g,{202,391,181,34},"Favoris",onlyFavourites,[this]{onlyFavourites=true;});
   label(g,"INSTRUMENT",{210,449,165,26},12,copper,true);label(g,"Style",{210,485,165,26},19,ink,true);label(g,"Factory Bank",{210,513,165,20},12,muted);
-  box(g,{401,287,657,42});label(g,u("Presets de démonstration — Factory Bank"),{413,294,630,28},13,muted);
+  box(g,{401,287,657,42});label(g,u("Presets de démonstration — Factory Bank"),{413,294,365,28},13,muted);button(g,{789,292,260,32},techniqueFilter<0?u("Toutes les techniques"):u(arts[size_t(techniqueFilter)]),techniqueFilter>=0,[this]{static constexpr int filters[]={-1,0,1,2,4};int i=0;while(i<4&&filters[i]!=techniqueFilter)++i;techniqueFilter=filters[(i+1)%5];});
   label(g,"NOM DU PRESET",{410,350,380,22},11,muted,true);label(g,"TECHNIQUE",{795,350,200,22},11,muted,true);
   float y=378;for(int i=0;i<int(presets.size());++i){
    if(onlyFavourites&&!favourites[size_t(i)])continue;
+   if(techniqueFilter>=0&&presetArt[size_t(i)]!=techniqueFilter)continue;
    box(g,{402,y,655,39},i==pendingPreset?copper.withAlpha(.13f).overlaidWith(bg):panel,i==pendingPreset?copper:border,2);
    label(g,u(presets[size_t(i)]),{415,y+2,375,35},14,i==pendingPreset?copper:ink,true);
    label(g,u(arts[size_t(presetArt[size_t(i)])]),{795,y+2,200,35},12,muted);
@@ -248,11 +253,13 @@ private:
   field(g,{218,889,65,43},"MESURE","4/4");field(g,{584,889,110,43},"POSITION","001.1.01");
   button(g,{709,894,33,34},"|<",false,[this]{play=false;});button(g,{748,894,33,34},u("■"),false,[this]{play=false;});
   button(g,{787,894,40,34},u("▶"),play,[this]{play=!play;});button(g,{885,894,34,34},u("↔"),loop,[this]{loop=!loop;});
-  label(g,"SORTIE MASTER", {1250,895,125,32},11,muted,true);label(g,"— dB",{1378,895,61,32},12,muted,true);
+  label(g,"SORTIE MASTER", {1250,895,125,32},11,muted,true);label(g,u("— dB"),{1378,895,61,32},12,muted,true);
   label(g,u("Interface uniquement · aucun son ni MIDI émis"),{20,939,850,19},11,muted);
-  label(g,"FACTORY BANK / STYLE  /  v0.1.2.1",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
+  label(g,"FACTORY BANK / STYLE  /  v0.1.2.2",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
  }
 };
+#ifdef STYLE_UI_QA
+#endif
 class Processor final : public juce::AudioProcessor {
 public:
     Processor() : AudioProcessor(BusesProperties().withOutput("Output",juce::AudioChannelSet::stereo(),true)) {}
@@ -277,3 +284,7 @@ public:
 };
 }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new Processor(); }
+
+#ifdef STYLE_UI_QA
+void setStyleQAState(juce::AudioProcessorEditor& e,int state){static_cast<FoundationEditor&>(e).qaState(state);}
+#endif

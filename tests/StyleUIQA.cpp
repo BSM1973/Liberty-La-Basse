@@ -2,6 +2,7 @@
 #include <memory>
 #include <iostream>
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
+void setStyleQAState(juce::AudioProcessorEditor&,int);
 int main(){
  juce::ScopedJuceInitialiser_GUI gui;
  std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
@@ -19,6 +20,17 @@ int main(){
   if(!stream||!png.writeImageToStream(snapshot,*stream))return 4;
   stream->flush();
   std::cout<<"Captured "<<w<<" x "<<editor->getHeight()<<"\n";
+ }
+ const char* names[]={"bass","performance","articulations","presets","collapsed"};
+ editor->setSize(1542,960);
+ for(int state=1;state<=4;++state){
+  setStyleQAState(*editor,state);
+  auto snapshot=editor->createComponentSnapshot(editor->getLocalBounds(),true,1.0f);
+  if(!snapshot.isValid())return 5;
+  auto file=out.getChildFile(juce::String(names[state])+"-1542.png");file.deleteFile();
+  auto stream=file.createOutputStream();juce::PNGImageFormat png;
+  if(!stream||!png.writeImageToStream(snapshot,*stream))return 6;
+  stream->flush();
  }
  return 0;
 }
