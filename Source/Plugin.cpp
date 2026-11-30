@@ -46,9 +46,32 @@ public:
  void mouseUp(const juce::MouseEvent&) override{activeDrag=-1;}
  void mouseMove(const juce::MouseEvent& e) override {hover=point(e);repaint();}
  void mouseExit(const juce::MouseEvent&) override {hover={-100,-100};repaint();}
- void mouseDoubleClick(const juce::MouseEvent& e) override {if(presetOpen){auto pos=point(e);if(R(402,378,610,273).contains(pos)&&visiblePreset(pendingPreset)){selectPreset(pendingPreset);closePresets();repaint();}}else if(!allArts){auto pos=point(e);for(const auto& d:dragZones)if(d.r.contains(pos)){values[size_t(d.index)]=defaults[size_t(d.index)];repaint();break;}}}
+ void mouseDoubleClick(const juce::MouseEvent& e) override {if(presetOpen){auto pos=point(e);if(R(402,378,610,273).contains(pos)){int row=int((pos.y-378)/39);for(int i=0;i<int(presets.size());++i)if(visiblePreset(i)){if(row--==0){selectPreset(i);closePresets();repaint();break;}}}}else if(!allArts){auto pos=point(e);for(const auto& d:dragZones)if(d.r.contains(pos)){values[size_t(d.index)]=defaults[size_t(d.index)];repaint();break;}}}
 #ifdef STYLE_UI_QA
  void qaState(int state){tab=0;mode=state==1?1:0;allArts=state==2;closePresets();collapsed=state==4;if(state==3)openPresets();repaint();}
+ bool qaFret(juce::String& report){
+  int checks=0,failed=0;
+  report="width,height,collapsed,string,fret,midi,x,y,result\n";
+  const int widths[]={1157,1542,1928};
+  for(int w:widths)for(int c=0;c<2;++c){
+   setSize(w,juce::roundToInt(w*960.0/1542.0));collapsed=c!=0;
+   auto fit=juce::RectanglePlacement(juce::RectanglePlacement::centred).appliedTo(R(0,0,1149,389),artworkBounds());
+   for(int str=0;str<4;++str)for(int fr=0;fr<22;++fr){
+    const auto pt=fretPoint(fit,str,fr);selectFret((str+1)%4,(fr+1)%22);
+    // Simulate actual host pixel coordinates, then map them to reference layout.
+    auto host=juce::Point<float>(float(juce::roundToInt(pt.x*getWidth()/1542.0f)),float(juce::roundToInt(pt.y*getHeight()/960.0f)));
+    pickFret(fit,{host.x*1542.0f/getWidth(),host.y*960.0f/getHeight()});
+    const bool ok=stringIndex==str&&fret==fr&&note==openNotes[size_t(str)]+fr&&fit.contains(pt);
+    ++checks;if(!ok)++failed;
+    report<<w<<","<<getHeight()<<","<<c<<","<<str<<","<<fr<<","<<note<<","<<juce::String(pt.x,2)<<","<<juce::String(pt.y,2)<<","<<(ok?"PASS":"FAIL")<<"\n";
+   }
+   const int old=note;pickFret(fit,{fit.getX(),fit.getBottom()});++checks;if(note!=old)++failed;
+  }
+  collapsed=false;setSize(1542,960);selectFret(1,12);
+  return checks==534&&failed==0;
+ }
+ bool qaArtwork() const {return artwork.isValid();}
+
 #endif
 private:
  struct Hit{R r;std::function<void()> fn;};struct Drag{R r;int index;};
@@ -105,7 +128,14 @@ private:
  }
  void button(juce::Graphics& g,R r,const juce::String& s,bool active,std::function<void()> fn){
   box(g,r,active?copper.withAlpha(.16f).overlaidWith(panel.withAlpha(.25f)):(fn&&r.contains(hover)?panel.brighter(.10f):panel),active?copper.darker(.35f):border,4);
-  label(g,s,r.reduced(5,1),12,!fn?muted.withAlpha(.48f):active?copper.brighter(.22f):ink,true,juce::Justification::centred);
+  const auto tint=!fn?muted.withAlpha(.48f):active?copper.brighter(.22f):ink;
+  const float x=r.getCentreX(),y=r.getCentreY();g.setColour(tint);
+  if(s==u("▦")){for(int j=0;j<2;++j)for(int i=0;i<2;++i)g.drawRoundedRectangle(R(x-7+i*8,y-7+j*8,6,6),1,1.3f);}
+  else if(s==u("□")){for(int i:{-1,1})for(int j:{-1,1}){g.drawLine(x+i*7,y+j*7,x+i*3,y+j*7,1.3f);g.drawLine(x+i*7,y+j*7,x+i*7,y+j*3,1.3f);}}
+  else if(s==u("▶")){juce::Path a;a.addTriangle(x-4,y-6,x-4,y+6,x+6,y);g.fillPath(a);}
+  else if(s==u("■"))g.fillRect(R(x-4,y-4,8,8));
+  else if(s==u("↔")){g.drawLine(x-7,y-3,x+7,y-3,1.4f);g.drawLine(x+7,y-3,x+3,y-7,1.4f);g.drawLine(x+7,y+3,x-7,y+3,1.4f);g.drawLine(x-7,y+3,x-3,y+7,1.4f);}
+  else label(g,s,r.reduced(5,1),12,tint,true,juce::Justification::centred);
   if(fn)hit(r,std::move(fn));
  }
  void field(juce::Graphics& g,R r,const juce::String& title,const juce::String& value){
@@ -143,10 +173,14 @@ private:
  }
  static constexpr std::array<float,22> fretWires={180,224,267,309,346,382,417,449,479,506,533,559,582,605,627,647,666,683,699,714,730,745};
  static constexpr std::array<int,4> openNotes={28,33,38,43};
+ R artworkBounds() const {return R(65,250,1060,collapsed?465.0f:325.0f);}
  static juce::Point<float> fretPoint(R fitted,int str,int fr){
-  const float x=fr==0?170.0f:(fretWires[size_t(fr-1)]+fretWires[size_t(fr)])*.5f;
-  const float t=(x-180)/565.0f;
-  const float y=105+53*t+float(str)*(11+5*t);
+  const float centre=fr==0?170.0f:(fretWires[size_t(fr-1)]+fretWires[size_t(fr)])*.5f;
+  const float t=(centre-180)/565.0f;
+  // Four individually calibrated string lines in original 1149x389 artwork.
+  static constexpr float leftY[]={105,117,129,141},rightY[]={162,181,201,218};
+  const float x=centre+(1.5f-float(str))*2.0f;
+  const float y=leftY[str]+(rightY[str]-leftY[str])*t;
   return {fitted.getX()+fitted.getWidth()*x/1149.0f,fitted.getY()+fitted.getHeight()*y/389.0f};
  }
  void selectFret(int str,int fr){stringIndex=juce::jlimit(0,3,str);fret=juce::jlimit(0,21,fr);note=openNotes[size_t(stringIndex)]+fret;}
@@ -159,16 +193,13 @@ private:
   const float bottom=collapsed?828.0f:688.0f;
   const float keyboardY=bottom-101;
   R stage(20,138,1144,keyboardY-150);box(g,stage,juce::Colour(0xff211e1d),border);g.setGradientFill(juce::ColourGradient(juce::Colour(0xff302a26),950,150,juce::Colour(0xff191b20),70,570,false));g.fillRoundedRectangle(stage.reduced(1),5);
-  label(g,"FACTORY BANK / NO. 01",{49,155,400,21},13,copper,true);
-  g.setColour(ink);g.setFont(juce::Font(juce::FontOptions("Georgia",76,juce::Font::italic)));g.drawFittedText("Style.",juce::Rectangle<int>(46,174,330,82),juce::Justification::centredLeft,1);
-  label(g,u("BASSE ÉLECTRIQUE VINTAGE   |   4 cordes   ·   Finition tabac   ·   34 pouces"),{50,258,750,22},12,ink,true);
-  button(g,{1030,155,115,31},u("Suivi du manche"),follow,[this]{follow=!follow;});
-  R artBounds(65,280,1060,stage.getBottom()-326);
+
+  R artBounds=artworkBounds();
   if(artwork.isValid()){
-   g.drawImage(artwork,artBounds,juce::RectanglePlacement::centred);
+   {juce::Graphics::ScopedSaveState saved(g);g.reduceClipRegion(stage.reduced(1).toNearestInt());g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);g.drawImage(artwork,artBounds,juce::RectanglePlacement::centred);}
    auto fitted=juce::RectanglePlacement(juce::RectanglePlacement::centred).appliedTo(artwork.getBounds().toFloat(),artBounds);
    // Calibration applies only to the supplied reference crop, not arbitrary photographs.
-   const bool calibrated=std::abs(float(artwork.getWidth())/float(artwork.getHeight())-1149.0f/389.0f)<.015f;
+   const bool calibrated=artwork.getWidth()==1149&&artwork.getHeight()==389;
    if(calibrated){
     auto start=fretPoint(fitted,0,0),end=fretPoint(fitted,3,21);
     R neck(start.x,start.y,end.x-start.x,end.y-start.y);neck=neck.expanded(14);
@@ -186,10 +217,14 @@ private:
 
    }
   }else{
-   box(g,artBounds,bg,border);
+   box(g,artBounds.withTrimmedTop(31).withTrimmedBottom(45),bg,border);
    label(g,u("Visuel Style original à intégrer"),artBounds.withHeight(40).withY(artBounds.getCentreY()-28),20,copper,true,juce::Justification::centred);
    button(g,{artBounds.getCentreX()-105,artBounds.getCentreY()+12,210,32},u("Importer le visuel Style"),false,[this]{importArtwork();});
   }
+  label(g,"FACTORY BANK / NO. 01",{49,155,400,21},13,copper,true);
+  g.setColour(ink);g.setFont(juce::Font(juce::FontOptions("Georgia",76,juce::Font::italic)));g.drawFittedText("Style.",juce::Rectangle<int>(46,174,330,82),juce::Justification::centredLeft,1);
+  label(g,u("BASSE ÉLECTRIQUE VINTAGE   |   4 cordes   ·   Finition tabac   ·   34 pouces"),{50,252,750,22},12,ink,true);
+  button(g,{1030,155,115,31},u("Suivi du manche"),follow,[this]{follow=!follow;});
   float yy=stage.getBottom()-42;
   label(g,"CORDES",{42,yy,49,31},11,muted,true);
   static constexpr std::array<const char*,4> strings={"Mi","La","Ré","Sol"};
@@ -316,7 +351,7 @@ private:
   button(g,{787,894,40,34},play?"II":u("▶"),play,[this]{play=!play;lastTick=juce::Time::getMillisecondCounterHiRes();});label(g,u("Aperçu visuel"),{930,895,160,32},12,muted);button(g,{885,894,34,34},u("↔"),loop,[this]{loop=!loop;});
   label(g,"SORTIE MASTER", {1250,895,125,32},11,muted,true);label(g,u("— dB"),{1378,895,61,32},12,muted,true);
   label(g,u("Interface uniquement · aucun son ni MIDI émis"),{20,939,850,19},11,muted);
-  label(g,"FACTORY BANK / STYLE  /  v0.1.2.4",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
+  label(g,"FACTORY BANK / STYLE  /  v0.1.2.5",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
  }
 };
 #ifdef STYLE_UI_QA
@@ -348,4 +383,6 @@ juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new Processor(
 
 #ifdef STYLE_UI_QA
 void setStyleQAState(juce::AudioProcessorEditor& e,int state){static_cast<FoundationEditor&>(e).qaState(state);}
+bool runStyleFretQA(juce::AudioProcessorEditor& e,juce::String& report){return static_cast<FoundationEditor&>(e).qaFret(report);}
+bool styleHasArtwork(juce::AudioProcessorEditor& e){return static_cast<FoundationEditor&>(e).qaArtwork();}
 #endif

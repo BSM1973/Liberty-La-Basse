@@ -3,6 +3,8 @@
 #include <iostream>
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 void setStyleQAState(juce::AudioProcessorEditor&,int);
+bool runStyleFretQA(juce::AudioProcessorEditor&,juce::String&);
+bool styleHasArtwork(juce::AudioProcessorEditor&);
 int main(){
  juce::ScopedJuceInitialiser_GUI gui;
  std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
@@ -10,6 +12,11 @@ int main(){
  if(!editor)return 1;
  auto out=juce::File::getCurrentWorkingDirectory().getChildFile("style-ui-qa");
  if(out.createDirectory().failed())return 2;
+ juce::String report;
+ const bool fretOk=runStyleFretQA(*editor,report);
+ if(!out.getChildFile("fret-geometry.csv").replaceWithText(report))return 7;
+ if(!out.getChildFile("qualification.txt").replaceWithText(juce::String("Fret coordinate checks (528 centres + 6 outside checks): ")+(fretOk?"PASS":"FAIL")+"\nArtwork loaded: "+(styleHasArtwork(*editor)?"YES":"NO - photorealistic qualification blocked")+"\nNative screenshot visual approval: PENDING\n"))return 8;
+ if(!fretOk)return 9;
  const int widths[]={1157,1542,1928};
  for(auto w:widths){
   editor->setSize(w,juce::roundToInt(w*960.0/1542.0));

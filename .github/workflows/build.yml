@@ -30,7 +30,10 @@ jobs:
         if: always()
         with:
           name: La-Basse-Style-UI-${{ matrix.arch }}
-          path: style-ui-qa/*.png
+          path: |
+            style-ui-qa/*.png
+            style-ui-qa/*.csv
+            style-ui-qa/*.txt
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
