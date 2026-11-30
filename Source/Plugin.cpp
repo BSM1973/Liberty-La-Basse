@@ -143,7 +143,21 @@ public:
   }
   qaState(0);setSize(1542,960);selectPreset(0);selectFret(1,12);velocity=96;hover={-100,-100};
   for(int w:{1157,1542,1928}){setSize(w,juce::roundToInt(w*960.0/1542.0));if(!paintNow())return false;bpm=108;dispatchClick({217,917});record(w,"tempo-plus",bpm==109);dispatchClick({144,917});record(w,"tempo-minus",bpm==108);beatsPerBar=4;dispatchClick({295,912});record(w,"meter",beatsPerBar==3);beatPosition=8;dispatchClick({725,910});record(w,"rewind",beatPosition==0);beatsPerBar=4;}setSize(1542,960);hover={-100,-100};
-  return checks==123&&failures==0;
+  for(int w:{1157,1542,1928}){
+   qaState(0);setSize(w,juce::roundToInt(w*960.0/1542.0));if(!paintNow())return false;
+   std::vector<int> whites;auto isBlack=[](int n){int p=n%12;return p==1||p==3||p==6||p==8||p==10;};
+   for(int n=12;n<=72;++n)if(!isBlack(n))whites.push_back(n);
+   const float keyWidth=1116.0f/float(whites.size());
+   for(int n=12;n<=72;++n){
+    selectFret(1,12);art=21;const int oldNote=note;float x=0,y=0;
+    if(isBlack(n)){auto it=std::find(whites.begin(),whites.end(),n-1);if(it==whites.end())return false;x=34+keyWidth*(float(it-whites.begin())+.99f);y=634;}
+    else {auto it=std::find(whites.begin(),whites.end(),n);if(it==whites.end())return false;x=34+keyWidth*(float(it-whites.begin())+.5f);y=670;}
+    dispatchClick({x,y});
+    record(w,"keyboard-"+juce::String(n),n<28?(art==n-12&&note==oldNote):n<=64?(note==n&&art==21):(note==oldNote&&art==21));
+   }
+  }
+  qaState(0);setSize(1542,960);selectPreset(0);selectFret(1,12);hover={-100,-100};
+  return checks==306&&failures==0;
  }
 
 #endif
@@ -344,7 +358,7 @@ private:
  }
  void keyboard(juce::Graphics& g,float y){
   box(g,{20,y,1144,101});label(g,"CLAVIER",{34,y+5,75,24},12,copper,true);
-  label(g,u("■ Articulations   "),{118,y+5,145,24},11,copper);label(g,u("■ Plage jouable"),{267,y+5,150,24},11,ice);
+  label(g,u("■ Articulations (16 touches)"),{118,y+5,180,24},11,copper);label(g,u("■ Plage jouable"),{310,y+5,150,24},11,ice);
   label(g,noteName(note)+"  MIDI "+juce::String(note),{995,y+5,152,24},12,ice,true,juce::Justification::centredRight);
   R k(34,y+34,1116,56);std::vector<int> white;
   auto key=[&](R r,juce::Colour base,bool dark,bool selected){
@@ -355,10 +369,11 @@ private:
    g.setColour(juce::Colours::black.withAlpha(.25f));g.fillRoundedRectangle(r.withTrimmedTop(r.getHeight()-4).reduced(1,0),1);
   };
   auto black=[](int n){int p=n%12;return p==1||p==3||p==6||p==8||p==10;};
+  auto selected=[this](int n){return n<28?art==n-12:n==note;};
   for(int n=12;n<=72;++n)if(!black(n))white.push_back(n);
   const float w=k.getWidth()/float(white.size());
-  for(size_t i=0;i<white.size();++i){int n=white[i];R r(k.getX()+w*float(i),k.getY(),w-1,k.getHeight());key(r,n==note?ice:n<28?copper.brighter(.27f):n<=64?juce::Colour(0xffd4dedf):juce::Colour(0xff717b80),false,n==note);if(n%12==0)label(g,noteName(n),r.withTrimmedTop(40),9,bg,false,juce::Justification::centred);hit(r,[this,n]{if(n<28){art=(n-12)%int(arts.size());}chooseNote(n);});}
-  for(size_t i=0;i+1<white.size();++i){int n=white[i]+1;if(!black(n))continue;R r(k.getX()+w*(float(i)+.69f),k.getY(),w*.61f,34);key(r,n==note?ice:n<28?copper.darker(.7f):juce::Colour(0xff24272a),true,n==note);hit(r,[this,n]{if(n<28)art=(n-12)%int(arts.size());chooseNote(n);});}
+  for(size_t i=0;i<white.size();++i){int n=white[i];R r(k.getX()+w*float(i),k.getY(),w-1,k.getHeight());key(r,selected(n)?(n<28?copper.brighter(.65f):ice):n<28?copper.brighter(.27f):n<=64?juce::Colour(0xffd4dedf):juce::Colour(0xff717b80),false,selected(n));if(n%12==0)label(g,noteName(n),r.withTrimmedTop(40),9,bg,false,juce::Justification::centred);hit(r,[this,n]{if(n<28)art=n-12;else chooseNote(n);});}
+  for(size_t i=0;i+1<white.size();++i){int n=white[i]+1;if(!black(n))continue;R r(k.getX()+w*(float(i)+.69f),k.getY(),w*.61f,34);key(r,selected(n)?(n<28?copper.brighter(.45f):ice):n<28?copper.darker(.7f):n>64?juce::Colour(0xff16191c):juce::Colour(0xff24272a),true,selected(n));hit(r,[this,n]{if(n<28)art=n-12;else chooseNote(n);});}
  }
  void knob(juce::Graphics& g,float x,float y,int idx,const juce::String& name,const juce::String& suffix="%"){
   R r(x-24,y-24,48,48);g.setColour(juce::Colours::black.withAlpha(.55f));g.fillEllipse(r.translated(0,2).expanded(1));g.setGradientFill(juce::ColourGradient(juce::Colour(0xff65707a),x-19,y-22,juce::Colour(0xff101419),x+20,y+22,false));g.fillEllipse(r);g.setColour(juce::Colour(0xff080c10));g.drawEllipse(r,1.5f);auto face=r.reduced(5);g.setGradientFill(juce::ColourGradient(juce::Colour(0xff343b42),x-15,y-16,juce::Colour(0xff111820),x+15,y+17,false));g.fillEllipse(face);g.setColour(juce::Colour(0xff59616a));g.drawEllipse(face,.7f);
@@ -382,7 +397,7 @@ private:
   label(g,"ARTICULATION ACTIVE",{1202,193,270,18},10,copper,true);label(g,u(arts[size_t(art)]),{1202,210,228,22},16,ink,true);
   static constexpr std::array<const char*,6> descriptions={"Attaque ronde, jeu naturel.","Attaque nette au médiator.","Attaque percussive du pouce.","Pincement percussif.","Jeu étouffé à la paume.","Notes percussives étouffées."};
   label(g,art<6?u(descriptions[size_t(art)]):u("Articulation sélectionnée"),{1202,233,272,13},10,muted);
-  label(g,"A"+juce::String(art+1),{1440,208,42,28},13,copper,true,juce::Justification::centred);
+  label(g,art<16?noteName(12+art):"UI",{1440,208,42,22},12,copper,true,juce::Justification::centred);
   for(int i=0;i<6;++i)button(g,{1189.0f+(i%3)*103,255.0f+(i/3)*36,100,32},u(arts[size_t(i)]),art==i,[this,i]{art=i;});
   button(g,{1189,330,306,30},u("Toutes les articulations (22)"),allArts,[this]{allArts=!allArts;});
   button(g,{1189,367,151,33},u("SONORITÉ"),mode==0,[this]{mode=0;});button(g,{1343,367,152,33},"PERFORMANCE",mode==1,[this]{mode=1;});
@@ -468,7 +483,7 @@ private:
   button(g,{787,894,40,34},play?"II":u("▶"),play,[this]{play=!play;lastTick=juce::Time::getMillisecondCounterHiRes();});label(g,u("Aperçu visuel"),{930,895,160,32},12,muted);button(g,{885,894,34,34},u("↔"),loop,[this]{loop=!loop;});
   label(g,"SORTIE MASTER", {1248,890,125,25},10,muted,true);label(g,u("— dB"),{1376,890,61,25},11,muted,true);for(int i=0;i<18;++i){g.setColour(border);g.fillRect(1390.0f+i*6.2f,914.0f,4.0f,4.0f);g.fillRect(1390.0f+i*6.2f,920.0f,4.0f,4.0f);}
   label(g,u("Interface uniquement · aucun son ni MIDI émis"),{20,939,850,19},11,muted);
-  label(g,"FACTORY BANK / STYLE  /  v0.1.2.10",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
+  label(g,"FACTORY BANK / STYLE  /  v0.1.2.11",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
  }
 };
 #ifdef STYLE_UI_QA
