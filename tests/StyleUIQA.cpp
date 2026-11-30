@@ -35,12 +35,12 @@ int main(){
   std::cout<<"Captured "<<w<<" x "<<editor->getHeight()<<"\n";
  }
  const char* names[]={"bass","performance","articulations","presets","collapsed"};
- editor->setSize(1542,960);
- for(int state=1;state<=4;++state){
+ for(auto w:widths)for(int state=1;state<=4;++state){
+  editor->setSize(w,juce::roundToInt(w*960.0/1542.0));
   setStyleQAState(*editor,state);
   auto snapshot=editor->createComponentSnapshot(editor->getLocalBounds(),true,1.0f);
   if(!snapshot.isValid())return 5;
-  auto file=out.getChildFile(juce::String(names[state])+"-1542.png");file.deleteFile();
+  auto file=out.getChildFile(juce::String(names[state])+"-"+juce::String(w)+".png");file.deleteFile();
   auto stream=file.createOutputStream();juce::PNGImageFormat png;
   if(!stream||!png.writeImageToStream(snapshot,*stream))return 6;
   stream->flush();

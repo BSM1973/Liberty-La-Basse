@@ -159,7 +159,7 @@ private:
   g.setColour(fill);g.fillRoundedRectangle(r,radius);g.setColour(edge);g.drawRoundedRectangle(r,radius,1);
  }
  void button(juce::Graphics& g,R r,const juce::String& s,bool active,std::function<void()> fn){
-  box(g,r,active?copper.withAlpha(.16f).overlaidWith(panel.withAlpha(.25f)):(fn&&r.contains(hover)?panel.brighter(.10f):panel),active?copper.darker(.35f):border,4);
+  box(g,r,active?panel.overlaidWith(copper.withAlpha(.18f)):(fn&&r.contains(hover)?panel.brighter(.10f):panel),active?copper.darker(.35f):border,4);
   const auto tint=!fn?muted.withAlpha(.48f):active?copper.brighter(.22f):ink;
   const float x=r.getCentreX(),y=r.getCentreY();g.setColour(tint);
   if(s==u("▦")){for(int j=0;j<2;++j)for(int i=0;i<2;++i)g.drawRoundedRectangle(R(x-7+i*8,y-7+j*8,6,6),1,1.3f);}
@@ -172,6 +172,15 @@ private:
  }
  void field(juce::Graphics& g,R r,const juce::String& title,const juce::String& value){
   box(g,r);label(g,title,r.reduced(10,4).removeFromTop(15),10,muted,true);label(g,value,r.reduced(10,3).withTrimmedTop(16),15,ink,true);
+ }
+ static void drawTabIcon(juce::Graphics& g,int kind,float x,float y){
+  if(kind==0){g.drawEllipse(x-5,y,6,6,1.3f);g.drawLine(x,y+1,x+6,y-6,1.7f);g.drawLine(x+4,y-6,x+7,y-3,1.3f);}
+  else if(kind==1){for(int i=0;i<3;++i)g.drawLine(x-6,y-4+i*4,x+5-i*2,y-4+i*4,1.3f);}
+  else if(kind==2||kind==7){g.drawRect(R(x-6,y-6,12,12),1.0f);for(int i=-2;i<=2;i+=4){g.drawLine(x+i,y-6,x+i,y+6,1.0f);if(kind==2)g.drawLine(x-6,y+i,x+6,y+i,1.0f);}}
+  else if(kind==3){g.drawRect(R(x-6,y-4,12,8),1.2f);for(int i=-4;i<=4;i+=4)g.drawLine(x+i,y-4,x+i,y,1.0f);}
+  else if(kind==4){juce::Path a;a.startNewSubPath(x-7,y);a.lineTo(x-4,y);a.lineTo(x-2,y-5);a.lineTo(x+1,y+5);a.lineTo(x+4,y);a.lineTo(x+7,y);g.strokePath(a,juce::PathStrokeType(1.2f));}
+  else if(kind==5){for(int i=0;i<3;++i){float xx=x-5+i*5,yy=y-3+i*3;g.drawLine(xx,y-6,xx,y+6,1.1f);g.drawRect(R(xx-2,yy-2,4,4),1.0f);}}
+  else {g.drawEllipse(x-4,y-4,8,8,1.2f);for(int i=0;i<8;++i){float a=float(i)*juce::MathConstants<float>::pi/4;g.drawLine(x+4*std::cos(a),y+4*std::sin(a),x+7*std::cos(a),y+7*std::sin(a),1.1f);}}
  }
  void header(juce::Graphics& g){
   box(g,{0,0,1542,73},bg,border,0);box(g,{22,17,42,42},panel,copper,5);
@@ -189,7 +198,7 @@ private:
   for(int i=0;i<18;++i){g.setColour(border);g.fillRect(1260.0f+i*5.7f,39.0f,4.0f,5.0f);g.fillRect(1260.0f+i*5.7f,46.0f,4.0f,5.0f);}
   label(g,u("CPU —"),{1380,19,45,38},11,muted);button(g,{1425,22,54,32},"100%",false,{});button(g,{1487,22,32,32},u("□"),false,{});
   box(g,{0,74,1542,50},bg,border,0);const std::array<float,9> widths={92,119,112,154,163,108,102,161,125};
-  float x=22;for(size_t i=0;i<tabs.size();++i){button(g,{x,75,widths[i],48},u(tabs[i]),int(i)==tab,[this,i]{tab=int(i);});x+=widths[i];}
+  float x=22;for(size_t i=0;i<tabs.size();++i){R r(x,75,widths[i],48);const bool active=int(i)==tab;box(g,r,active?panel.overlaidWith(copper.withAlpha(.15f)):(r.contains(hover)?panel.brighter(.08f):panel),active?copper:border,3);auto tint=active?copper:muted;g.setColour(tint);drawTabIcon(g,int(i),x+14,99);label(g,u(tabs[i]),r.withTrimmedLeft(26).withTrimmedRight(5),12,active?copper:ink,true,juce::Justification::centred);hit(r,[this,i]{tab=int(i);});x+=widths[i];}
   label(g,u("APERÇU GRAPHIQUE"),{1374,86,145,25},11,copper,true,juce::Justification::centred);
  }
  void chooseNote(int n){
@@ -205,7 +214,7 @@ private:
  }
  static constexpr std::array<float,22> fretWires={180,224,267,309,346,382,417,449,479,506,533,559,582,605,627,647,666,683,699,714,730,745};
  static constexpr std::array<int,4> openNotes={28,33,38,43};
- R artworkBounds() const {return R(65,250,1060,collapsed?465.0f:325.0f);}
+ R artworkBounds() const {return collapsed?R(75,240,1060,468):R(75,236,1002,339);}
  static juce::Point<float> fretPoint(R fitted,int str,int fr){
   const float centre=fr==0?170.0f:(fretWires[size_t(fr-1)]+fretWires[size_t(fr)])*.5f;
   const float t=(centre-180)/565.0f;
@@ -230,6 +239,8 @@ private:
   if(artwork.isValid()){
    {juce::Graphics::ScopedSaveState saved(g);g.reduceClipRegion(stage.reduced(1).toNearestInt());g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);g.drawImage(artwork,artBounds,juce::RectanglePlacement::centred);}
    auto fitted=juce::RectanglePlacement(juce::RectanglePlacement::centred).appliedTo(artwork.getBounds().toFloat(),artBounds);
+   // Soft transition on the upper edge only, preserving the original pixels on disk.
+   {juce::Graphics::ScopedSaveState saved(g);g.reduceClipRegion(stage.reduced(1).toNearestInt());auto edge=juce::Colour(0xff272321);g.setGradientFill(juce::ColourGradient(edge,fitted.getX(),fitted.getY(),edge.withAlpha(0.0f),fitted.getX(),fitted.getY()+12,false));g.fillRect(fitted.withHeight(12));}
    // Calibration applies only to the supplied reference crop, not arbitrary photographs.
    const bool calibrated=artwork.getWidth()==1149&&artwork.getHeight()==389;
    if(calibrated){
@@ -296,7 +307,9 @@ private:
  void side(juce::Graphics& g,float bottom){
   box(g,{1176,138,344,bottom-138});label(g,"ARTICULATIONS",{1190,145,275,32},13,copper,true);
   box(g,{1189,188,306,61},copper.withAlpha(.1f).overlaidWith(panel.withAlpha(.2f)),copper);
-  label(g,"ARTICULATION ACTIVE",{1202,193,270,18},10,copper,true);label(g,u(arts[size_t(art)]),{1202,211,228,27},17,ink,true);
+  label(g,"ARTICULATION ACTIVE",{1202,193,270,18},10,copper,true);label(g,u(arts[size_t(art)]),{1202,210,228,22},16,ink,true);
+  static constexpr std::array<const char*,6> descriptions={"Attaque ronde, jeu naturel.","Attaque nette au médiator.","Attaque percussive du pouce.","Pincement percussif.","Jeu étouffé à la paume.","Notes percussives étouffées."};
+  label(g,art<6?u(descriptions[size_t(art)]):u("Articulation sélectionnée"),{1202,233,272,13},10,muted);
   label(g,"A"+juce::String(art+1),{1440,208,42,28},13,copper,true,juce::Justification::centred);
   for(int i=0;i<6;++i)button(g,{1189.0f+(i%3)*103,255.0f+(i/3)*36,100,32},u(arts[size_t(i)]),art==i,[this,i]{art=i;});
   button(g,{1189,330,306,30},u("Toutes les articulations (22)"),allArts,[this]{allArts=!allArts;});
@@ -304,7 +317,7 @@ private:
   static constexpr std::array<const char*,6> sound={"Volume","Tonalité","Micro manche","Micro chevalet","Attaque","Relâchement"};
   static constexpr std::array<const char*,6> perf={"Dynamique","Humanisation","Bruit cordes","Bruit frettes","Position","Round robin"};
   for(int i=0;i<6;++i)knob(g,1240.0f+(i%3)*106,435.0f+(i/3)*88,mode*6+i,u((mode?perf:sound)[size_t(i)]));
-  box(g,{1189,596,306,69});label(g,"BALANCE DES MICROS",{1201,600,280,18},11,copper,true);
+  box(g,{1189,596,306,69});label(g,"BALANCE DES MICROS",{1201,600,205,18},11,copper,true);
   g.setColour(bg);g.fillRoundedRectangle({1203,625,278,8},4);g.setColour(copper);g.fillRoundedRectangle({1203,625,278*values[12],8},4);
   g.setColour(ink);g.fillEllipse(1197+278*values[12],621,16,16);
   label(g,juce::String(juce::roundToInt(values[12]*100))+" / "+juce::String(100-juce::roundToInt(values[12]*100)),{1410,600,73,18},11,copper,true,juce::Justification::centredRight);
@@ -365,8 +378,8 @@ private:
   label(g,"Sections",{30,gy+20,110,29},11,ink);label(g,"Accords",{30,gy+49,110,18},11,ink);label(g,"Style - Basse",{30,gy+68,110,60},12,copper,true);
   for(int i=0;i<4;++i){
    float x=start+step*4*i;auto col=i==1?ice:copper;
-   if(sectionNames[size_t(i)].isNotEmpty()){box(g,{x,gy+21,step*4-2,28},col.withAlpha(.20f).overlaidWith(bg),col.withAlpha(.45f),2);label(g,sectionNames[size_t(i)],{x+8,gy+21,step*4-16,28},12,col,true);}
-   if(clipNames[size_t(i)].isNotEmpty()){box(g,{x,gy+70,step*4-2,61},col.withAlpha(.11f).overlaidWith(bg),col.withAlpha(.5f),2);label(g,clipNames[size_t(i)],{x+9,gy+74,step*4-18,24},13,col,true);for(int j=0;j<14;++j){g.setColour(col.withAlpha(.7f));g.fillRect(x+10+float(j)*22,gy+108+float((j*7)%4)*3,15.0f,2.0f);}}
+   if(sectionNames[size_t(i)].isNotEmpty()){box(g,{x,gy+21,step*4-2,28},bg.overlaidWith(col.withAlpha(.20f)),col.withAlpha(.45f),2);label(g,sectionNames[size_t(i)],{x+8,gy+21,step*4-16,28},12,col,true);}
+   if(clipNames[size_t(i)].isNotEmpty()){box(g,{x,gy+70,step*4-2,61},bg.overlaidWith(col.withAlpha(.11f)),col.withAlpha(.5f),2);label(g,clipNames[size_t(i)],{x+9,gy+74,step*4-18,24},13,col,true);for(int j=0;j<14;++j){g.setColour(col.withAlpha(.7f));g.fillRect(x+10+float(j)*22,gy+108+float((j*7)%4)*3,15.0f,2.0f);}}
    else {box(g,{x,gy+70,step*4-2,61},bg,border,2);label(g,u("+ Ajouter un groove"),{x,gy+70,step*4-4,61},12,muted,false,juce::Justification::centred);}
   }
   for(int i=0;i<16;++i){float x=start+step*i;label(g,chordNames[size_t(i)],{x+4,gy+50,step-8,17},11,muted);hit({x,gy,step,132},[this,i]{selectedBar=i;});hit({x,gy,step,20},[this,i]{selectedBar=i;beatPosition=double(i*beatsPerBar);});}
@@ -383,7 +396,7 @@ private:
   button(g,{787,894,40,34},play?"II":u("▶"),play,[this]{play=!play;lastTick=juce::Time::getMillisecondCounterHiRes();});label(g,u("Aperçu visuel"),{930,895,160,32},12,muted);button(g,{885,894,34,34},u("↔"),loop,[this]{loop=!loop;});
   label(g,"SORTIE MASTER", {1250,895,125,32},11,muted,true);label(g,u("— dB"),{1378,895,61,32},12,muted,true);
   label(g,u("Interface uniquement · aucun son ni MIDI émis"),{20,939,850,19},11,muted);
-  label(g,"FACTORY BANK / STYLE  /  v0.1.2.6",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
+  label(g,"FACTORY BANK / STYLE  /  v0.1.2.7",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
  }
 };
 #ifdef STYLE_UI_QA
