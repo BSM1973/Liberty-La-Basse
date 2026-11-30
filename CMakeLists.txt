@@ -40,3 +40,7 @@ if(TARGET StyleArtwork)
   target_link_libraries(StyleUIQA PRIVATE StyleArtwork)
   target_compile_definitions(StyleUIQA PRIVATE LA_BASSE_ARTWORK=1)
 endif()
+
+enable_testing()
+add_test(NAME StyleNativeSnapshots COMMAND StyleUIQA)
+set_tests_properties(StyleNativeSnapshots PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
