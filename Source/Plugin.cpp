@@ -33,8 +33,9 @@ public:
   songTrack(g);transport(g);
   if(presetOpen) presetDialog(g);
  }
- void mouseDown(const juce::MouseEvent& e) override {
-  auto p=point(e);hover=p;activeDrag=-1;
+ void mouseDown(const juce::MouseEvent& e) override { dispatchClick(point(e)); }
+ void dispatchClick(juce::Point<float> p){
+  hover=p;activeDrag=-1;
   if(!presetOpen && !allArts && tab==0 && R(1203,618,278,20).contains(p)){activeDrag=12;values[12]=juce::jlimit(0.0f,1.0f,(p.x-1203)/278);repaint();return;}
   for(int i=int(dragZones.size())-1;i>=0;--i)if(dragZones[size_t(i)].r.contains(p)){activeDrag=dragZones[size_t(i)].index;dragStart=p.y;dragValue=values[size_t(activeDrag)];return;}
   for(auto it=hits.rbegin();it!=hits.rend();++it)if(it->r.contains(p)){auto fn=it->fn;fn();repaint();return;}
@@ -71,6 +72,37 @@ public:
   return checks==534&&failed==0;
  }
  bool qaArtwork() const {return artwork.isValid();}
+ bool qaReferenceArtwork() const {
+#ifdef LA_BASSE_REFERENCE_ARTWORK
+  return artwork.isValid() && artwork.getWidth()==1149 && artwork.getHeight()==389;
+#else
+  return false;
+#endif
+ }
+ bool qaFretClicks(juce::String& report){
+  report="width,height,collapsed,string,fret,result\n";
+  if(!qaReferenceArtwork()){report+="SKIPPED - exact embedded reference absent\n";return true;}
+  int checks=0,failed=0;
+  const int widths[]={1157,1542,1928};
+  tab=0;mode=0;allArts=false;closePresets();follow=true;
+  for(int w:widths)for(int c=0;c<2;++c){
+   setSize(w,juce::roundToInt(w*960.0/1542.0));collapsed=c!=0;
+   // Paint the actual editor to build its click targets, not a separate mockup.
+   auto frame=createComponentSnapshot(getLocalBounds(),true,1.0f);
+   if(!frame.isValid())return false;
+   auto fit=juce::RectanglePlacement(juce::RectanglePlacement::centred).appliedTo(artwork.getBounds().toFloat(),artworkBounds());
+   for(int str=0;str<4;++str)for(int fr=0;fr<22;++fr){
+    const auto pt=fretPoint(fit,str,fr);selectFret((str+1)%4,(fr+1)%22);
+    const float hx=float(juce::roundToInt(pt.x*getWidth()/1542.0f)),hy=float(juce::roundToInt(pt.y*getHeight()/960.0f));
+    dispatchClick({hx*1542.0f/getWidth(),hy*960.0f/getHeight()});
+    const bool ok=stringIndex==str&&fret==fr&&note==openNotes[size_t(str)]+fr;
+    ++checks;if(!ok)++failed;
+    report<<w<<","<<getHeight()<<","<<c<<","<<str<<","<<fr<<","<<(ok?"PASS":"FAIL")<<"\n";
+   }
+  }
+  collapsed=false;setSize(1542,960);selectFret(1,12);hover={-100,-100};
+  return checks==528&&failed==0;
+ }
 
 #endif
 private:
@@ -178,7 +210,7 @@ private:
   const float centre=fr==0?170.0f:(fretWires[size_t(fr-1)]+fretWires[size_t(fr)])*.5f;
   const float t=(centre-180)/565.0f;
   // Four individually calibrated string lines in original 1149x389 artwork.
-  static constexpr float leftY[]={105,117,129,141},rightY[]={162,181,201,218};
+  static constexpr float leftY[]={110,121,132,142},rightY[]={162,181,201,218};
   const float x=centre+(1.5f-float(str))*2.0f;
   const float y=leftY[str]+(rightY[str]-leftY[str])*t;
   return {fitted.getX()+fitted.getWidth()*x/1149.0f,fitted.getY()+fitted.getHeight()*y/389.0f};
@@ -351,7 +383,7 @@ private:
   button(g,{787,894,40,34},play?"II":u("▶"),play,[this]{play=!play;lastTick=juce::Time::getMillisecondCounterHiRes();});label(g,u("Aperçu visuel"),{930,895,160,32},12,muted);button(g,{885,894,34,34},u("↔"),loop,[this]{loop=!loop;});
   label(g,"SORTIE MASTER", {1250,895,125,32},11,muted,true);label(g,u("— dB"),{1378,895,61,32},12,muted,true);
   label(g,u("Interface uniquement · aucun son ni MIDI émis"),{20,939,850,19},11,muted);
-  label(g,"FACTORY BANK / STYLE  /  v0.1.2.5",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
+  label(g,"FACTORY BANK / STYLE  /  v0.1.2.6",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
  }
 };
 #ifdef STYLE_UI_QA
@@ -385,4 +417,6 @@ juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new Processor(
 void setStyleQAState(juce::AudioProcessorEditor& e,int state){static_cast<FoundationEditor&>(e).qaState(state);}
 bool runStyleFretQA(juce::AudioProcessorEditor& e,juce::String& report){return static_cast<FoundationEditor&>(e).qaFret(report);}
 bool styleHasArtwork(juce::AudioProcessorEditor& e){return static_cast<FoundationEditor&>(e).qaArtwork();}
+bool styleHasReferenceArtwork(juce::AudioProcessorEditor& e){return static_cast<FoundationEditor&>(e).qaReferenceArtwork();}
+bool runStyleFretClickQA(juce::AudioProcessorEditor& e,juce::String& report){return static_cast<FoundationEditor&>(e).qaFretClicks(report);}
 #endif

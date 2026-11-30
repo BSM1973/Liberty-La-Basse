@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(LibertyLaBasse VERSION 0.1.2.5 LANGUAGES C CXX)
+project(LibertyLaBasse VERSION 0.1.2.6 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(MSVC)
@@ -27,9 +27,18 @@ target_link_libraries(LaBasse PRIVATE juce::juce_audio_utils juce::juce_recommen
 
 # Embed the supplied instrument artwork only when it is present.
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Assets/StyleArtwork.png")
+  file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/Assets/StyleArtwork.png" STYLE_ARTWORK_SHA)
+  if(STYLE_ARTWORK_SHA STREQUAL "fa4d03e13e5365ea8eb6b42ee51e2fe054d7bd6e1ae54b765aacd0952a069ae1")
+    set(STYLE_REFERENCE_VERIFIED TRUE)
+  else()
+    message(WARNING "Style artwork differs from the original supplied crop; final qualification remains blocked.")
+  endif()
   juce_add_binary_data(StyleArtwork SOURCES Assets/StyleArtwork.png)
   target_link_libraries(LaBasse PRIVATE StyleArtwork)
   target_compile_definitions(LaBasse PRIVATE LA_BASSE_ARTWORK=1)
+  if(STYLE_REFERENCE_VERIFIED)
+    target_compile_definitions(LaBasse PRIVATE LA_BASSE_REFERENCE_ARTWORK=1)
+  endif()
 endif()
 
 juce_add_console_app(StyleUIQA PRODUCT_NAME "Style UI QA")
@@ -39,6 +48,9 @@ target_link_libraries(StyleUIQA PRIVATE juce::juce_audio_utils juce::juce_recomm
 if(TARGET StyleArtwork)
   target_link_libraries(StyleUIQA PRIVATE StyleArtwork)
   target_compile_definitions(StyleUIQA PRIVATE LA_BASSE_ARTWORK=1)
+  if(STYLE_REFERENCE_VERIFIED)
+    target_compile_definitions(StyleUIQA PRIVATE LA_BASSE_REFERENCE_ARTWORK=1)
+  endif()
 endif()
 
 enable_testing()
