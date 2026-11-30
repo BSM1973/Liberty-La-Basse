@@ -1,0 +1,21 @@
+# Roadmap
+- [ ] v0.1.1 Fondation UI native et compilation initiale
+- [ ] v0.1.2 BASS / Style, artwork de référence, articulations, clavier
+- [ ] v0.1.3 GROOVES / ÉDITEUR / Song Track
+- [ ] v0.1.4 DRUMS & KEYS / AUDIO TRACKER
+- [ ] v0.1.5 MIXEUR / EFFETS
+- [ ] v0.1.6 BIBLIOTHÈQUES / RÉGLAGES / navigateur presets
+- [ ] v0.1.7 Qualification graphique native des dix écrans
+- [ ] v0.2 HD Multisample Engine
+- [ ] v0.3 Style Factory Bank
+- [ ] v0.4 Articulations
+- [ ] v0.5 MIDI Grooves
+- [ ] v0.6 Grid Editor & Song Track
+- [ ] v0.7 Drums & Keys
+- [ ] v0.8 Audio Tracker
+- [ ] v0.9 Amplis et effets
+- [ ] v0.10 Expansion Studio (dépôt privé séparé)
+- [ ] v0.11 Optimisation CPU/RAM
+- [ ] v0.12 Contrôle qualité
+- [ ] v1.0 Commercial Release
+Aucun moteur audio avant validation UI. Builds macOS ARM64 et Windows x64; progression après validation, pas simplement après soumission d'un commit.
