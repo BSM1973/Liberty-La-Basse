@@ -11,9 +11,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: macos-26
             arch: macOS-ARM64
-            flags: "-DCMAKE_OSX_ARCHITECTURES=arm64"
+            flags: "-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_BUILD_TYPE=Release"
           - os: windows-2022
             arch: Windows-x64
             flags: "-A x64"
