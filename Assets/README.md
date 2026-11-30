@@ -1,0 +1,2 @@
+# Style artwork
+Place the original Style image at StyleArtwork.png (case-sensitive). CMake embeds the PNG as binary data. Until supplied, the interface explicitly shows the missing artwork status; no substitute instrument is fabricated. Use a clean artwork without baked note indicators if available. The screenshot crop is only a provisional visual, not evidence of an actual multisampled instrument.
