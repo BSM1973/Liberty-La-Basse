@@ -7,6 +7,7 @@ bool runStyleFretQA(juce::AudioProcessorEditor&,juce::String&);
 bool styleHasArtwork(juce::AudioProcessorEditor&);
 bool styleHasReferenceArtwork(juce::AudioProcessorEditor&);
 bool runStyleFretClickQA(juce::AudioProcessorEditor&,juce::String&);
+bool runStyleInteractionQA(juce::AudioProcessorEditor&,juce::String&);
 int main(){
  juce::ScopedJuceInitialiser_GUI gui;
  std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
@@ -22,7 +23,10 @@ int main(){
  if(!out.getChildFile("fret-clicks.csv").replaceWithText(clickReport))return 10;
  const bool exactArtwork=styleHasReferenceArtwork(*editor);
  if(!out.getChildFile("qualification.txt").replaceWithText(juce::String("Fret coordinate checks (528 centres + 6 outside checks): ")+(fretOk?"PASS":"FAIL")+"\nArtwork loaded: "+(styleHasArtwork(*editor)?"YES":"NO - photorealistic qualification blocked")+"\nExact embedded reference: "+(exactArtwork?"YES":"NO - BLOCKED")+"\nNative click routing (528 cases): "+(exactArtwork?(clickOk?"PASS":"FAIL"):"SKIPPED - reference absent")+"\nNative screenshot visual approval: PENDING\n"))return 8;
- if(!fretOk||!clickOk)return 9;
+ juce::String interactions;
+ const bool interactionsOk=runStyleInteractionQA(*editor,interactions);
+ if(!out.getChildFile("ui-interactions.csv").replaceWithText(interactions))return 11;
+ if(!fretOk||!clickOk||!interactionsOk)return 9;
  const int widths[]={1157,1542,1928};
  for(auto w:widths){
   editor->setSize(w,juce::roundToInt(w*960.0/1542.0));

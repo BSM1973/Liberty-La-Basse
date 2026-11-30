@@ -103,6 +103,34 @@ public:
   collapsed=false;setSize(1542,960);selectFret(1,12);hover={-100,-100};
   return checks==528&&failed==0;
  }
+ bool qaInteractions(juce::String& report){
+  report="width,test,result\n";int failures=0,checks=0;
+  auto record=[&](int w,const juce::String& name,bool ok){++checks;if(!ok)++failures;report<<w<<","<<name<<","<<(ok?"PASS":"FAIL")<<"\n";};
+  auto paintNow=[&]{return createComponentSnapshot(getLocalBounds(),true,1.0f).isValid();};
+  const int widths[]={1157,1542,1928};
+  for(int w:widths){
+   setSize(w,juce::roundToInt(w*960.0/1542.0));qaState(0);
+   for(int a=0;a<22;++a){
+    allArts=true;art=(a+1)%22;if(!paintNow())return false;
+    dispatchClick({1270.0f+(a%2)*151,241.0f+(a/2)*39});
+    record(w,"articulation-"+juce::String(a),art==a&&!allArts);
+   }
+   for(int i=0;i<int(presets.size());++i){
+    openPresets();if(!paintNow())return false;
+    dispatchClick({500,397.0f+39*i});if(!paintNow())return false;
+    dispatchClick({1270,742});
+    record(w,"preset-"+juce::String(i),preset==i&&!presetOpen);
+   }
+   openPresets();search.setText("Pocket",false);if(!paintNow())return false;
+   record(w,"search",visiblePreset(2)&&!visiblePreset(0));
+   dispatchClick({500,397});if(!paintNow())return false;dispatchClick({1270,742});
+   record(w,"filtered-selection",preset==2&&!presetOpen);
+   qaState(0);if(!paintNow())return false;dispatchClick({1410,383});
+   record(w,"performance-tab",mode==1);
+  }
+  qaState(0);setSize(1542,960);selectPreset(0);selectFret(1,12);hover={-100,-100};
+  return checks==96&&failures==0;
+ }
 
 #endif
 private:
@@ -167,6 +195,7 @@ private:
   else if(s==u("▶")){juce::Path a;a.addTriangle(x-4,y-6,x-4,y+6,x+6,y);g.fillPath(a);}
   else if(s==u("■"))g.fillRect(R(x-4,y-4,8,8));
   else if(s==u("↔")){g.drawLine(x-7,y-3,x+7,y-3,1.4f);g.drawLine(x+7,y-3,x+3,y-7,1.4f);g.drawLine(x+7,y+3,x-7,y+3,1.4f);g.drawLine(x-7,y+3,x-3,y+7,1.4f);}
+  else if(s==u("★")||s==u("☆")){juce::Path star;star.addStar({x,y},5,3.2f,7.2f,-juce::MathConstants<float>::halfPi);if(s==u("★"))g.fillPath(star);else g.strokePath(star,juce::PathStrokeType(1.2f));}
   else label(g,s,r.reduced(5,1),12,tint,true,juce::Justification::centred);
   if(fn)hit(r,std::move(fn));
  }
@@ -241,6 +270,15 @@ private:
    auto fitted=juce::RectanglePlacement(juce::RectanglePlacement::centred).appliedTo(artwork.getBounds().toFloat(),artBounds);
    // Soft transition on the upper edge only, preserving the original pixels on disk.
    {juce::Graphics::ScopedSaveState saved(g);g.reduceClipRegion(stage.reduced(1).toNearestInt());auto edge=juce::Colour(0xff272321);g.setGradientFill(juce::ColourGradient(edge,fitted.getX(),fitted.getY(),edge.withAlpha(0.0f),fitted.getX(),fitted.getY()+12,false));g.fillRect(fitted.withHeight(12));}
+   // The original library artwork includes a cut-off caption. Cover only that caption
+   // with a deliberately rendered native identity plate; keep source asset unchanged.
+   if(artwork.getWidth()==1149&&artwork.getHeight()==389){
+    const float scale=fitted.getWidth()/1149.0f;
+    R plate(fitted.getX()+1009*scale,fitted.getY()+326*scale,140*scale,41*scale);
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff17191b),plate.getX(),plate.getY(),juce::Colour(0xff29231e),plate.getRight(),plate.getBottom(),false));g.fillRoundedRectangle(plate,3);
+    label(g,"LB / 001",plate.reduced(5,2).removeFromTop(plate.getHeight()*.49f),10,copper,true,juce::Justification::centredRight);
+    label(g,"LIBERTY MUSIC SOFTWARE",plate.reduced(5,2).withTrimmedTop(plate.getHeight()*.49f),8,ink,true,juce::Justification::centredRight);
+   }
    // Calibration applies only to the supplied reference crop, not arbitrary photographs.
    const bool calibrated=artwork.getWidth()==1149&&artwork.getHeight()==389;
    if(calibrated){
@@ -282,11 +320,18 @@ private:
   label(g,u("■ Articulations   "),{118,y+5,145,24},11,copper);label(g,u("■ Plage jouable"),{267,y+5,150,24},11,ice);
   label(g,noteName(note)+"  MIDI "+juce::String(note),{995,y+5,152,24},12,ice,true,juce::Justification::centredRight);
   R k(34,y+34,1116,56);std::vector<int> white;
+  auto key=[&](R r,juce::Colour base,bool dark,bool selected){
+   juce::ColourGradient grad(base.darker(dark?.25f:.38f),r.getX(),r.getY(),base.brighter(dark?.12f:.17f),r.getX(),r.getBottom(),false);
+   grad.addColour(.22,base);grad.addColour(.87,base.brighter(.10f));g.setGradientFill(grad);g.fillRoundedRectangle(r,2);
+   g.setColour(selected?ice:juce::Colour(0xff080d12));g.drawRoundedRectangle(r,2,1.1f);
+   g.setColour(juce::Colours::white.withAlpha(dark?.10f:.20f));g.drawVerticalLine(int(r.getX()+2),r.getY()+3,r.getBottom()-3);
+   g.setColour(juce::Colours::black.withAlpha(.25f));g.fillRoundedRectangle(r.withTrimmedTop(r.getHeight()-4).reduced(1,0),1);
+  };
   auto black=[](int n){int p=n%12;return p==1||p==3||p==6||p==8||p==10;};
   for(int n=12;n<=72;++n)if(!black(n))white.push_back(n);
   const float w=k.getWidth()/float(white.size());
-  for(size_t i=0;i<white.size();++i){int n=white[i];R r(k.getX()+w*float(i),k.getY(),w-1,k.getHeight());box(g,r,n==note?ice:n<28?copper.brighter(.27f):n<=64?juce::Colour(0xffd4dedf):juce::Colour(0xff717b80),border,2);if(n%12==0)label(g,noteName(n),r.withTrimmedTop(40),9,bg,false,juce::Justification::centred);hit(r,[this,n]{if(n<28){art=(n-12)%int(arts.size());}chooseNote(n);});}
-  for(size_t i=0;i+1<white.size();++i){int n=white[i]+1;if(!black(n))continue;R r(k.getX()+w*(float(i)+.69f),k.getY(),w*.61f,34);box(g,r,n==note?ice:juce::Colour(0xff24272a),border,2);hit(r,[this,n]{if(n<28)art=(n-12)%int(arts.size());chooseNote(n);});}
+  for(size_t i=0;i<white.size();++i){int n=white[i];R r(k.getX()+w*float(i),k.getY(),w-1,k.getHeight());key(r,n==note?ice:n<28?copper.brighter(.27f):n<=64?juce::Colour(0xffd4dedf):juce::Colour(0xff717b80),false,n==note);if(n%12==0)label(g,noteName(n),r.withTrimmedTop(40),9,bg,false,juce::Justification::centred);hit(r,[this,n]{if(n<28){art=(n-12)%int(arts.size());}chooseNote(n);});}
+  for(size_t i=0;i+1<white.size();++i){int n=white[i]+1;if(!black(n))continue;R r(k.getX()+w*(float(i)+.69f),k.getY(),w*.61f,34);key(r,n==note?ice:n<28?copper.darker(.7f):juce::Colour(0xff24272a),true,n==note);hit(r,[this,n]{if(n<28)art=(n-12)%int(arts.size());chooseNote(n);});}
  }
  void knob(juce::Graphics& g,float x,float y,int idx,const juce::String& name,const juce::String& suffix="%"){
   R r(x-24,y-24,48,48);g.setColour(juce::Colours::black.withAlpha(.55f));g.fillEllipse(r.translated(0,2).expanded(1));g.setGradientFill(juce::ColourGradient(juce::Colour(0xff65707a),x-19,y-22,juce::Colour(0xff101419),x+20,y+22,false));g.fillEllipse(r);g.setColour(juce::Colour(0xff080c10));g.drawEllipse(r,1.5f);auto face=r.reduced(5);g.setGradientFill(juce::ColourGradient(juce::Colour(0xff343b42),x-15,y-16,juce::Colour(0xff111820),x+15,y+17,false));g.fillEllipse(face);g.setColour(juce::Colour(0xff59616a));g.drawEllipse(face,.7f);
@@ -331,7 +376,7 @@ private:
  }
  void presetDialog(juce::Graphics& g){
   hits.clear();dragZones.clear();g.setColour(juce::Colours::black.withAlpha(.68f));g.fillRect(R(0,0,1542,960));
-  box(g,{194,200,1154,566},bg,border,7);
+  box(g,{194,200,1154,566},bg,border,7);g.setGradientFill(juce::ColourGradient(juce::Colour(0xff302a26),194,200,panel,194,276,false));g.fillRoundedRectangle(R(195,201,1152,75),6);
   label(g,"LA BASSE / FACTORY BANK",{214,212,550,20},12,copper,true);
   label(g,"Navigateur de presets",{214,234,800,33},24,ink,true);
   button(g,{1295,223,32,30},"X",false,[this]{closePresets();});
@@ -345,8 +390,8 @@ private:
   label(g,"NOM DU PRESET",{410,357,345,20},11,muted,true);label(g,"TECHNIQUE",{755,357,149,20},11,muted,true);label(g,"GENRE",{906,357,90,20},11,muted,true);
   float y=378;for(int i=0;i<int(presets.size());++i){
    if(!visiblePreset(i))continue;
-   box(g,{402,y,655,39},i==pendingPreset?copper.withAlpha(.13f).overlaidWith(bg):panel,i==pendingPreset?copper:border,2);
-   label(g,u(presets[size_t(i)]),{415,y+2,375,35},14,i==pendingPreset?copper:ink,true);
+   box(g,{402,y,655,39},i==pendingPreset?bg.overlaidWith(copper.withAlpha(.16f)):panel,i==pendingPreset?copper:border,2);
+   label(g,u(presets[size_t(i)]),{415,y+2,330,35},14,i==pendingPreset?copper:ink,true);
    label(g,u(arts[size_t(presetArt[size_t(i)])]),{755,y+2,149,35},12,muted);label(g,u(genres[size_t(presetGenre[size_t(i)])]),{906,y+2,90,35},12,muted);
    hit({402,y,610,39},[this,i]{pendingPreset=i;});
    button(g,{1015,y+4,35,31},favourites[size_t(i)]?u("★"):u("☆"),favourites[size_t(i)],[this,i]{favourites[size_t(i)]=!favourites[size_t(i)];});
@@ -396,7 +441,7 @@ private:
   button(g,{787,894,40,34},play?"II":u("▶"),play,[this]{play=!play;lastTick=juce::Time::getMillisecondCounterHiRes();});label(g,u("Aperçu visuel"),{930,895,160,32},12,muted);button(g,{885,894,34,34},u("↔"),loop,[this]{loop=!loop;});
   label(g,"SORTIE MASTER", {1250,895,125,32},11,muted,true);label(g,u("— dB"),{1378,895,61,32},12,muted,true);
   label(g,u("Interface uniquement · aucun son ni MIDI émis"),{20,939,850,19},11,muted);
-  label(g,"FACTORY BANK / STYLE  /  v0.1.2.7",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
+  label(g,"FACTORY BANK / STYLE  /  v0.1.2.8",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
  }
 };
 #ifdef STYLE_UI_QA
@@ -432,4 +477,5 @@ bool runStyleFretQA(juce::AudioProcessorEditor& e,juce::String& report){return s
 bool styleHasArtwork(juce::AudioProcessorEditor& e){return static_cast<FoundationEditor&>(e).qaArtwork();}
 bool styleHasReferenceArtwork(juce::AudioProcessorEditor& e){return static_cast<FoundationEditor&>(e).qaReferenceArtwork();}
 bool runStyleFretClickQA(juce::AudioProcessorEditor& e,juce::String& report){return static_cast<FoundationEditor&>(e).qaFretClicks(report);}
+bool runStyleInteractionQA(juce::AudioProcessorEditor& e,juce::String& report){return static_cast<FoundationEditor&>(e).qaInteractions(report);}
 #endif
