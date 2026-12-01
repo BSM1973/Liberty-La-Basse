@@ -38,14 +38,14 @@ public:
  void dispatchClick(juce::Point<float> p){
   hover=p;activeDrag=-1;
   if(!presetOpen&&tab==0&&!allArts&&velocityBounds().contains(p)){activeDrag=13;setVelocity(p.x);repaint();return;}
-  if(!presetOpen && !allArts && tab==0 && R(1203,618,278,20).contains(p)){activeDrag=12;values[12]=juce::jlimit(0.0f,1.0f,(p.x-1203)/278);repaint();return;}
+  if(!presetOpen && !allArts && tab==0 && R(1203,618,278,20).contains(p)){activeDrag=12;values[12]=1.0f-juce::jlimit(0.0f,1.0f,(p.x-1203)/278);repaint();return;}
   for(int i=int(dragZones.size())-1;i>=0;--i)if(dragZones[size_t(i)].r.contains(p)){activeDrag=dragZones[size_t(i)].index;dragStart=p.y;dragValue=values[size_t(activeDrag)];return;}
   for(auto it=hits.rbegin();it!=hits.rend();++it)if(it->r.contains(p)){auto fn=it->fn;fn();repaint();return;}
  }
  void mouseDrag(const juce::MouseEvent& e) override { dragTo(point(e)); }
  void dragTo(juce::Point<float> pos){
   if(activeDrag==13){setVelocity(pos.x);repaint();return;}
-  if(activeDrag==12){values[12]=juce::jlimit(0.0f,1.0f,(pos.x-1203)/278);repaint();return;}
+  if(activeDrag==12){values[12]=1.0f-juce::jlimit(0.0f,1.0f,(pos.x-1203)/278);repaint();return;}
   if(activeDrag>=0){values[size_t(activeDrag)]=juce::jlimit(0.0f,1.0f,dragValue+(dragStart-pos.y)/160.0f);repaint();}
  }
  void mouseUp(const juce::MouseEvent&) override{activeDrag=-1;}
@@ -139,7 +139,7 @@ public:
    record(w,"velocity-max",velocity==127);dragTo({vr.getX()-10,vr.getCentreY()});record(w,"velocity-min",velocity==1);activeDrag=-1;
    if(!paintNow())return false;auto original=values;dispatchClick({1240,435});dragTo({1240,400});
    record(w,"knob-independent",values[0]>original[0]&&std::equal(values.begin()+1,values.end(),original.begin()+1));values=defaults;activeDrag=-1;
-   dispatchClick({1204,629});dragTo({1485,629});record(w,"balance-independent",values[12]>.99f&&values[11]==defaults[11]);values=defaults;activeDrag=-1;
+   dispatchClick({1204,629});dragTo({1485,629});record(w,"balance-bridge-independent",values[12]<.01f&&values[11]==defaults[11]);dragTo({1195,629});record(w,"balance-neck-independent",values[12]>.99f&&values[11]==defaults[11]);dragTo({1342,629});record(w,"balance-centre",std::abs(values[12]-.5f)<.001f&&values[11]==defaults[11]);values=defaults;activeDrag=-1;
   }
   qaState(0);setSize(1542,960);selectPreset(0);selectFret(1,12);velocity=96;hover={-100,-100};
   for(int w:{1157,1542,1928}){setSize(w,juce::roundToInt(w*960.0/1542.0));if(!paintNow())return false;bpm=108;dispatchClick({217,917});record(w,"tempo-plus",bpm==109);dispatchClick({144,917});record(w,"tempo-minus",bpm==108);beatsPerBar=4;dispatchClick({295,912});record(w,"meter",beatsPerBar==3);beatPosition=8;dispatchClick({725,910});record(w,"rewind",beatPosition==0);beatsPerBar=4;}setSize(1542,960);hover={-100,-100};
@@ -181,7 +181,7 @@ public:
    record(w,"no-op-history",undoTrack.size()==size);
   }
   restoreTrack(initialTrack);undoTrack.clear();redoTrack.clear();qaState(0);setSize(1542,960);hover={-100,-100};
-  return checks==333&&failures==0;
+  return checks==339&&failures==0;
  }
 
 #endif
@@ -261,10 +261,10 @@ private:
     const float r=pixel.getFloatRed(),g=pixel.getFloatGreen(),b=pixel.getFloatBlue();
     const float l=.2126f*r+.7152f*g+.0722f*b;
     const float wood=smooth((l-.115f)/.145f)*smooth((r-b-.015f)/.085f);
-    const float head=smooth((200.0f-x)/75.0f)*smooth((y-45.0f)/20.0f)*smooth((182.0f-y)/17.0f);
+    const float head=smooth((190.0f-x)/42.0f)*smooth((y-20.0f)/16.0f)*smooth((186.0f-y)/20.0f)*smooth((l-.115f)/.095f);
     const float neck=smooth((690.0f-x)/490.0f);
-    const float gain=1.0f+wood*(1.15f*head+.40f*neck*(1.0f-head));
-    const auto grade=[gain](float c){return juce::jlimit(0.0f,1.0f,c*gain+.013f);};
+    const float gain=1.0f+1.85f*head+.40f*wood*neck*(1.0f-head);
+    const auto grade=[gain](float c){const float v=c*gain+.013f;return v<=.75f?v:.75f+.25f*(1.0f-std::exp(-(v-.75f)/.25f));};
     if(head>.05f)a=juce::jmax(a,smooth(float(x)/5.0f)*head);
     displayArtwork.setPixelAt(x,y,juce::Colour::fromFloatRGBA(grade(r),grade(g),grade(b),pixel.getFloatAlpha()*a));
    }else displayArtwork.setPixelAt(x,y,pixel.withMultipliedAlpha(a));
@@ -402,7 +402,7 @@ private:
    button(g,{artBounds.getCentreX()-105,artBounds.getCentreY()+12,210,32},u("Importer le visuel Style"),false,[this]{importArtwork();});
   }
   tracked(g,"FACTORY BANK / NO. 01",{49,155,400,21},12,copper);
-  g.setColour(ink);g.setFont(juce::Font(juce::FontOptions("Georgia",76,juce::Font::italic)));g.drawFittedText("Style.",juce::Rectangle<int>(46,174,330,82),juce::Justification::centredLeft,1);
+  g.setColour(juce::Colour(0xfff4ead7));g.setFont(juce::Font(juce::FontOptions("Georgia",76,juce::Font::italic)));g.drawFittedText("Style",juce::Rectangle<int>(46,174,330,82),juce::Justification::centredLeft,1);const float titleWidth=g.getCurrentFont().getStringWidthFloat("Style");g.setColour(copper);g.fillEllipse(46+titleWidth+3,234,10,10);
   tracked(g,u("BASSE ÉLECTRIQUE VINTAGE"),{50,252,200,22},11,ink);label(g,u("|   4 cordes   ·   Finition tabac   ·   34 pouces"),{252,252,450,22},11,muted);
   button(g,{1030,155,115,31},u("Suivi du manche"),follow,[this]{follow=!follow;});
   float yy=stage.getBottom()-42;
@@ -466,8 +466,8 @@ private:
   static constexpr std::array<const char*,6> perf={"Dynamique","Humanisation","Bruit cordes","Bruit frettes","Position","Round robin"};
   for(int i=0;i<6;++i)knob(g,1240.0f+(i%3)*106,435.0f+(i/3)*88,mode*6+i,u((mode?perf:sound)[size_t(i)]));
   box(g,{1189,596,306,69});label(g,"BALANCE DES MICROS",{1201,600,205,18},11,copper,true);
-  g.setColour(bg);g.fillRoundedRectangle({1203,625,278,8},4);g.setColour(copper);g.fillRoundedRectangle({1203,625,278*values[12],8},4);
-  g.setColour(ink);g.fillEllipse(1197+278*values[12],621,16,16);
+  g.setColour(bg);g.fillRoundedRectangle({1203,625,278,8},4);g.setColour(copper);g.fillRoundedRectangle({1203,625,278*(1.0f-values[12]),8},4);
+  g.setColour(ink);g.fillEllipse(1197+278*(1.0f-values[12]),621,16,16);
   label(g,juce::String(juce::roundToInt(values[12]*100))+" / "+juce::String(100-juce::roundToInt(values[12]*100)),{1410,600,73,18},11,copper,true,juce::Justification::centredRight);
   label(g,"MANCHE",{1202,640,110,18},10,muted);label(g,"CHEVALET",{1370,640,112,18},10,muted,false,juce::Justification::centredRight);
   if(allArts){
@@ -544,7 +544,7 @@ private:
   button(g,{787,894,40,34},play?"II":u("▶"),play,[this]{play=!play;lastTick=juce::Time::getMillisecondCounterHiRes();});label(g,u("Aperçu visuel"),{930,895,160,32},12,muted);button(g,{885,894,34,34},u("↔"),loop,[this]{loop=!loop;});
   label(g,"SORTIE MASTER", {1248,890,125,25},10,muted,true);label(g,u("— dB"),{1376,890,61,25},11,muted,true);for(int i=0;i<18;++i){g.setColour(border);g.fillRect(1390.0f+i*6.2f,914.0f,4.0f,4.0f);g.fillRect(1390.0f+i*6.2f,920.0f,4.0f,4.0f);}
   label(g,u("Interface uniquement · aucun son ni MIDI émis"),{20,939,850,19},11,muted);
-  label(g,"FACTORY BANK / STYLE  /  v0.1.2.13",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
+  label(g,"FACTORY BANK / STYLE  /  v0.1.2.14",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
  }
 };
 #ifdef STYLE_UI_QA
