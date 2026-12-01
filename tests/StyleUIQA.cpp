@@ -63,8 +63,8 @@ int main(){
   stream->flush();
   std::cout<<"Captured "<<w<<" x "<<editor->getHeight()<<"\n";
  }
- const char* names[]={"bass","performance","articulations","presets","collapsed","grooves"};
- for(auto w:widths)for(int state=1;state<=5;++state){
+ const char* names[]={"bass","performance","articulations","presets","collapsed","grooves","grooves-rhythm","grooves-clips"};
+ for(auto w:widths)for(int state=1;state<=7;++state){
   editor->setSize(w,juce::roundToInt(w*960.0/1542.0));
   setStyleQAState(*editor,state);
   auto snapshot=editor->createComponentSnapshot(editor->getLocalBounds(),true,1.0f);
