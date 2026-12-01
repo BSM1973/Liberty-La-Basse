@@ -36,13 +36,13 @@ public:
   g.fillAll(bg);g.addTransform(juce::AffineTransform::scale(getWidth()/1542.0f,getHeight()/960.0f));
   hits.clear();dragZones.clear();
   header(g);
-  if(tab==0) bass(g);else if(tab==1)grooves(g);else {box(g,{20,138,1500,550});label(g,u(tabs[tab]),{44,156,1400,45},28,ink,true);label(g,u("Écran en attente de reconstruction native selon la référence."),{44,210,1400,30},16,muted);}
+  if(tab==0) bass(g);else if(tab==1)grooves(g);else if(tab==2)noteEditor(g);else {box(g,{20,138,1500,550});label(g,u(tabs[tab]),{44,156,1400,45},28,ink,true);label(g,u("Écran en attente de reconstruction native selon la référence."),{44,210,1400,30},16,muted);}
   songTrack(g);transport(g);
   if(presetOpen) presetDialog(g);else grooveDragOverlay(g);
  }
  void mouseDown(const juce::MouseEvent& e) override { syncUi();dispatchClick(point(e));publishUi(); }
  void dispatchClick(juce::Point<float> p){
-  hover=p;activeDrag=-1;grooveSlider=-1;grooveDragItem=-1;grooveDragging=false;
+  hover=p;activeDrag=-1;grooveSlider=-1;grooveDragItem=-1;grooveDragging=false;editorDragging=false;editorDragIndex=-1;
   if(!presetOpen&&tab==0&&!allArts&&velocityBounds().contains(p)){activeDrag=13;setVelocity(p.x);repaint();return;}
   if(!presetOpen && !allArts && tab==0 && R(1203,618,278,20).contains(p)){activeDrag=12;values[12]=1.0f-juce::jlimit(0.0f,1.0f,(p.x-1203)/278);repaint();return;}
   for(int i=int(dragZones.size())-1;i>=0;--i)if(dragZones[size_t(i)].r.contains(p)){activeDrag=dragZones[size_t(i)].index;dragStart=p.y;dragValue=values[size_t(activeDrag)];return;}
@@ -50,13 +50,14 @@ public:
  }
  void mouseDrag(const juce::MouseEvent& e) override { syncUi();dragTo(point(e));publishUi(); }
  void dragTo(juce::Point<float> pos){
+  if(tab==2&&!presetOpen&&editorDragging){editorDrag(pos);return;}
   if(tab==1&&!presetOpen&&grooveSlider>=0){setGrooveSlider(grooveSlider,pos.x);repaint();return;}
   if(tab==1&&!presetOpen&&grooveDragItem>=0){updateGrooveDrag(pos);return;}
   if(activeDrag==13){setVelocity(pos.x);repaint();return;}
   if(activeDrag==12){values[12]=1.0f-juce::jlimit(0.0f,1.0f,(pos.x-1203)/278);repaint();return;}
   if(activeDrag>=0){values[size_t(activeDrag)]=juce::jlimit(0.0f,1.0f,dragValue+(dragStart-pos.y)/160.0f);repaint();}
  }
- void mouseUp(const juce::MouseEvent& e) override{if(grooveDragItem>=0){syncUi();finishGrooveDrag(point(e));publishUi();}activeDrag=-1;grooveSlider=-1;}
+ void mouseUp(const juce::MouseEvent& e) override{if(grooveDragItem>=0){syncUi();finishGrooveDrag(point(e));publishUi();}activeDrag=-1;grooveSlider=-1;editorDragging=false;editorDragIndex=-1;}
  void mouseMove(const juce::MouseEvent& e) override {hover=point(e);repaint();}
  void mouseExit(const juce::MouseEvent&) override {hover={-100,-100};repaint();}
  void mouseDoubleClick(const juce::MouseEvent& e) override {syncUi();if(presetOpen){auto pos=point(e);if(R(402,378,610,273).contains(pos)){int row=int((pos.y-378)/39);for(int i=0;i<int(presets.size());++i)if(visiblePreset(i)){if(row--==0){selectPreset(i);closePresets();repaint();break;}}}}else if(!allArts){auto pos=point(e);for(const auto& d:dragZones)if(d.r.contains(pos)){values[size_t(d.index)]=defaults[size_t(d.index)];repaint();break;}}publishUi();}
@@ -65,11 +66,12 @@ public:
  void qaSyncState(){syncUi();}
  void qaSeedState(){
   selectPreset(2);art=21;selectFret(3,10);velocity=117;values[1]=.31f;values[12]=.82f;favourites[2]=true;bpm=147;beatsPerBar=3;mode=1;collapsed=true;follow=false;loop=false;
-  editTrack(0,12,"Pocket Motif");editTrack(1,12,u("Pré-refrain"));editTrack(2,12,"G7");resetGrooveFilters();trackClips={};selectGroove(5);grooveVariation=2;grooveSwing=63;grooveHuman=41;grooveTempo=111;insertGroove(5,1);selectGroove(3);insertGroove(3,8);grooveFavourites[5]=true;publishUi();
+  editTrack(0,12,"Pocket Motif");editTrack(1,12,u("Pré-refrain"));editTrack(2,12,"G7");resetGrooveFilters();trackClips={};selectGroove(5);grooveVariation=2;grooveSwing=63;grooveHuman=41;grooveTempo=111;insertGroove(5,1);selectGroove(3);insertGroove(3,8);grooveFavourites[5]=true;editorNotes=demoEditorNotes();editorSelected=3;editorChange(4,119);editorAdd(63,40);publishUi();
  }
- void qaState(int state){if(qaClipSnapshot){trackClips=qaSavedClips;qaClipSnapshot=false;}setTab(state>=5?1:0);mode=state==1?1:0;allArts=state==2;closePresets();collapsed=state==4;if(state==3)openPresets();if(state>=5){resetGrooveFilters();rhythmOpen=state==6;grooveAuto=false;grooveSwing=16;grooveHuman=12;grooveVariation=0;selectGroove(0);grooveTempo=grooveBank[0].tempo;groovePlaying=false;}
+ void qaState(int state){if(qaClipSnapshot){trackClips=qaSavedClips;qaClipSnapshot=false;}setTab(state>=8?2:state>=5?1:0);mode=state==1?1:0;allArts=state==2;closePresets();collapsed=state==4;if(state==3)openPresets();if(state>=5&&state<=7){resetGrooveFilters();rhythmOpen=state==6;grooveAuto=false;grooveSwing=16;grooveHuman=12;grooveVariation=0;selectGroove(0);grooveTempo=grooveBank[0].tempo;groovePlaying=false;}
   if(state==6){for(int j=0;j<16;++j)if(grooveVisualNote(2,j,0))rhythmMask|=1u<<j;refreshGrooveSelection();}
   if(state==7){qaSavedClips=trackClips;qaClipSnapshot=true;trackClips={};trackClips[0]={u(grooveBank[5].name),2,5,1,25,18,82};trackClips[2]={u(grooveBank[0].name),4,0,0,16,12,96};trackClips[6]={u(grooveBank[3].name),8,3,2,35,20,108};selectedBar=0;}
+  if(state>=8){editorFretboard=state==9;editorTool=0;editorH=editorV=editorStart=0;editorTop=52;editorGrid=1;editorSelected=juce::jmin(3,int(editorNotes.size())-1);}
   repaint();}
  bool qaFret(juce::String& report){
   int checks=0,failed=0;
@@ -282,7 +284,27 @@ public:
    restoreTrack(savedTrack);undoTrack.clear();redoTrack.clear();
   }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
-  return checks==540&&failures==0;
+  auto savedEditor=editorNotes;
+  for(int w:{1157,1542,1928}){
+   qaState(8);editorNotes=demoEditorNotes();editorUndo.clear();editorRedo.clear();editorSelected=3;setSize(w,juce::roundToInt(w*960.0/1542.0));if(!paintNow())return false;
+   record(w,"editor-default-phrase",editorNotes.size()==15&&std::all_of(editorNotes.begin(),editorNotes.end(),validEditNote));
+   auto bounds=editorNoteBounds(editorNotes[3]);dispatchClick(bounds.getCentre());record(w,"editor-select-note",editorSelected==3);
+   auto before=editorNotes;editorChange(0,46);record(w,"editor-pitch",editorNotes[3].pitch==46);
+   editorUndoAction();record(w,"editor-undo",editorNotes==before);editorRedoAction();record(w,"editor-redo",editorNotes[3].pitch==46);
+   editorChange(4,121);record(w,"editor-velocity",editorNotes[3].vel==121);
+   editorChange(2,5);record(w,"editor-articulation",editorNotes[3].art==5);
+   editorSelected=3;editorGrid=4;editorNotes[3].start=13;editorQuantize();record(w,"editor-quantize",editorNotes[3].start==12);
+   editorDuplicate();record(w,"editor-duplicate",editorNotes.size()==16&&editorNotes.back().start==15);
+   editorAdd(60,40);record(w,"editor-pencil",editorNotes.size()==17&&editorNotes.back().start==60);
+   editorErase(int(editorNotes.size())-1);record(w,"editor-erase",editorNotes.size()==16);
+   editorSelected=0;record(w,"editor-split",editorSplit(0,2)&&editorNotes[0].length==2&&editorNotes.back().start==2);
+   editorFretSelect(2,7);record(w,"editor-fret",editorNotes.back().pitch==45&&editorNotes.back().string==2);
+   auto data=juce::var(serializeEditorNotes());before=editorNotes;editorNotes.clear();record(w,"editor-restore",restoreEditorNotes(data)&&editorNotes==before);
+   juce::Array<juce::var> invalid;invalid.add(1);record(w,"editor-invalid-atomic",!restoreEditorNotes(juce::var(invalid))&&editorNotes==before);
+   qaState(9);record(w,"editor-fret-view",editorFretboard&&tab==2);editorNotes=savedEditor;editorUndo.clear();editorRedo.clear();
+  }
+  qaState(0);setSize(1542,960);hover={-100,-100};
+  return checks==588&&failures==0;
  }
 
 #endif
@@ -300,6 +322,7 @@ private:
   object->setProperty("values",juce::var(vals));object->setProperty("favourites",juce::var(favs));object->setProperty("recent",juce::var(rec));
   object->setProperty("sections",juce::var(sections));object->setProperty("clips",juce::var(clips));object->setProperty("trackClips",juce::var(serializeClips()));object->setProperty("chords",juce::var(chords));
   juce::Array<juce::var> gf;for(bool v:grooveFavourites)gf.add(juce::var(v));object->setProperty("grooveFavourites",juce::var(gf));
+  object->setProperty("editorNotes",juce::var(serializeEditorNotes()));
   return juce::JSON::toString(juce::var(object.release()),true);
  }
  void restoreUi(const juce::String& json){
@@ -316,6 +339,7 @@ private:
   auto strings=[&](const char* name,auto& target){auto data=o->getProperty(name);if(auto* a=data.getArray();a&&a->size()==int(target.size()))for(int i=0;i<a->size();++i)if(a->getReference(i).isString())target[size_t(i)]=a->getReference(i).toString().substring(0,80);};
   strings("sections",sectionNames);if(o->hasProperty("trackClips")){restoreClips(o->getProperty("trackClips"));}else migrateLegacyClips(o->getProperty("clips"));strings("chords",chordNames);
   auto gf=o->getProperty("grooveFavourites");if(auto* a=gf.getArray();a&&a->size()==9)for(int i=0;i<9;++i)if(a->getReference(i).isBool())grooveFavourites[size_t(i)]=bool(a->getReference(i));refreshGrooveSelection();groovePlaying=false;
+  if(o->hasProperty("editorNotes"))restoreEditorNotes(o->getProperty("editorNotes"));editorUndo.clear();editorRedo.clear();editorDragging=false;editorDragIndex=-1;
   undoTrack.clear();redoTrack.clear();play=false;beatPosition=0;activeDrag=-1;allArts=false;closePresets();repaint();
  }
  void syncUi(){auto state=uiStore.read();if(state.second==uiRevision)return;uiRevision=state.second;if(state.first.isNotEmpty())restoreUi(state.first);}
@@ -861,6 +885,108 @@ private:
  }
  void grooveDragOverlay(juce::Graphics& g){if(tab!=1||presetOpen||!grooveDragging||grooveDragItem<0)return;if(!collapsed&&R(159,809,1355.2f,61).contains(grooveDragPoint)){int bar=juce::jlimit(0,15,int((grooveDragPoint.x-159)/84.7f));int len=grooveBank[size_t(grooveDragItem)].bars;auto col=grooveCanPlace(grooveDragItem,bar)?ice:juce::Colour(0xffcf7771);R target(159+84.7f*bar,809,84.7f*juce::jmin(len,16-bar)-2,61);g.setColour(col.withAlpha(.16f));g.fillRect(target);g.setColour(col);g.drawRect(target,1.5f);}R r(juce::jlimit(20.0f,1300.0f,grooveDragPoint.x+12),juce::jlimit(138.0f,860.0f,grooveDragPoint.y-12),210,28);box(g,r,bg.overlaidWith(copper.withAlpha(.25f)),copper,4);label(g,u(grooveBank[size_t(grooveDragItem)].name),r.reduced(8,0),12,ink,true);}
 
+
+ // Graphical note editor. Independent demonstration phrase; no MIDI/audio output.
+ struct EditNote {int start=0,length=1,pitch=40,vel=96,art=0,string=0;bool operator==(const EditNote&)const=default;};
+ using EditNotes=std::vector<EditNote>;
+ static int editorStringForPitch(int pitch,int prefer=0){if(prefer>=0&&prefer<4&&pitch>=openNotes[size_t(prefer)]&&pitch-openNotes[size_t(prefer)]<=21)return prefer;for(int k=3;k>=0;--k)if(pitch>=openNotes[size_t(k)]&&pitch-openNotes[size_t(k)]<=21)return k;return -1;}
+ static bool validEditNote(const EditNote& n){return n.start>=0&&n.start<64&&n.length>0&&n.length<=64-n.start&&n.pitch>=28&&n.pitch<=64&&n.vel>=1&&n.vel<=127&&n.art>=0&&n.art<22&&n.string>=0&&n.string<4&&editorStringForPitch(n.pitch,n.string)==n.string;}
+ static EditNotes demoEditorNotes(){
+  const int starts[]={0,5,8,12,16,22,25,30,32,38,41,45,48,55,59},lengths[]={4,2,3,3,5,2,4,2,5,2,3,2,5,3,4},pitches[]={40,40,43,45,47,45,43,40,45,43,45,47,48,47,40};
+  EditNotes out;for(int i=0;i<15;++i)out.push_back({starts[i],lengths[i],pitches[i],i==3?110:85+(i*7)%28,i==3||i==9?10:i==7||i==13?5:0,editorStringForPitch(pitches[i])});return out;
+ }
+ EditNotes editorNotes=demoEditorNotes();
+ std::vector<EditNotes> editorUndo,editorRedo;
+ int editorSelected=3,editorTool=0,editorGrid=1,editorH=0,editorV=0;
+ bool editorFretboard=false,editorDragging=false,editorDragSaved=false;
+ int editorDragIndex=-1,editorDragKind=0,editorStart=0,editorTop=52;
+ juce::Point<float> editorDragOrigin{};EditNote editorDragOriginal{};
+ bool editorHasNote()const{return editorSelected>=0&&editorSelected<int(editorNotes.size());}
+ void editorHistory(std::vector<EditNotes>& h){if(h.size()>=64)h.erase(h.begin());h.push_back(editorNotes);}
+ void editorCheckpoint(){editorHistory(editorUndo);editorRedo.clear();}
+ void editorNormalizeSelection(){if(!editorHasNote())editorSelected=editorNotes.empty()?-1:0;}
+ void editorUndoAction(){if(editorUndo.empty())return;editorHistory(editorRedo);editorNotes=editorUndo.back();editorUndo.pop_back();editorNormalizeSelection();repaint();}
+ void editorRedoAction(){if(editorRedo.empty())return;editorHistory(editorUndo);editorNotes=editorRedo.back();editorRedo.pop_back();editorNormalizeSelection();repaint();}
+ bool editorSet(int i,EditNote n){if(i<0||i>=int(editorNotes.size())||!validEditNote(n)||editorNotes[size_t(i)]==n)return false;editorCheckpoint();editorNotes[size_t(i)]=n;repaint();return true;}
+ void editorChange(int kind,int v){if(!editorHasNote())return;auto n=editorNotes[size_t(editorSelected)];if(kind==0){n.pitch=juce::jlimit(28,64,v);n.string=editorStringForPitch(n.pitch,n.string);}else if(kind==1)n.length=juce::jlimit(1,64-n.start,v);else if(kind==2)n.art=juce::jlimit(0,21,v);else if(kind==3){if(v<0||v>3||editorStringForPitch(n.pitch,v)!=v)return;n.string=v;}else if(kind==4)n.vel=juce::jlimit(1,127,v);else if(kind==5)n.pitch=openNotes[size_t(n.string)]+juce::jlimit(0,21,v);editorSet(editorSelected,n);}
+ void editorMenu(int kind){if(kind!=0&&!editorHasNote())return;juce::PopupMenu m;int index=editorSelected;
+  if(kind==0){const char* names[]={"1/16","1/8","1/4","1/2"};for(int i=0;i<4;++i)m.addItem(i+1,names[i],true,editorGrid==(1<<i));}
+  else if(kind==1){for(int i=0;i<22;++i)m.addItem(i+1,u(arts[size_t(i)]),true,editorNotes[size_t(index)].art==i);}
+  else {const char* names[]={"Mi / E","La / A","Ré / D","Sol / G"};for(int i=0;i<4;++i)m.addItem(i+1,u(names[i]),editorStringForPitch(editorNotes[size_t(index)].pitch,i)==i,editorNotes[size_t(index)].string==i);}
+  m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this),[safe=juce::Component::SafePointer<FoundationEditor>(this),kind,index](int r){if(safe==nullptr||r<=0||safe->tab!=2||safe->presetOpen)return;safe->syncUi();if(kind==0&&r<=4)safe->editorGrid=1<<(r-1);else if(index==safe->editorSelected){if(kind==1&&r<=22)safe->editorChange(2,r-1);else if(kind==2&&r<=4)safe->editorChange(3,r-1);}safe->publishUi();safe->repaint();});}
+ int editorSteps()const{return editorH==0?64:editorH==1?32:16;}
+ int editorRows()const{return editorV==0?16:editorV==1?12:8;}
+ R editorGridBounds()const{return {114,348,1127,230};}
+ void editorReveal(){if(!editorHasNote())return;const auto& n=editorNotes[size_t(editorSelected)];if(n.start<editorStart||n.start>=editorStart+editorSteps())editorStart=juce::jlimit(0,64-editorSteps(),n.start-editorSteps()/2);if(n.pitch>editorTop||n.pitch<=editorTop-editorRows())editorTop=juce::jlimit(28+editorRows()-1,64,n.pitch+editorRows()/2);}
+ void editorZoom(bool h){if(h){editorH=(editorH+1)%3;editorStart=0;}else{editorV=(editorV+1)%3;editorTop=editorV==0?52:juce::jlimit(28+editorRows()-1,64,editorHasNote()?editorNotes[size_t(editorSelected)].pitch+editorRows()/2:52);}editorReveal();repaint();}
+ int editorStepAt(float x)const{auto r=editorGridBounds();return juce::jlimit(0,63,editorStart+int((x-r.getX())*editorSteps()/r.getWidth()));}
+ int editorPitchAt(float y)const{auto r=editorGridBounds();return juce::jlimit(28,64,editorTop-int((y-r.getY())*editorRows()/r.getHeight()));}
+ R editorNoteBounds(const EditNote& n)const{auto r=editorGridBounds();float dx=r.getWidth()/editorSteps(),dy=r.getHeight()/editorRows();return {r.getX()+(n.start-editorStart)*dx,r.getY()+(editorTop-n.pitch)*dy+1,dx*n.length-1,dy-2};}
+ void editorAdd(int step,int pitch){if(editorNotes.size()>=256)return;step=(step/editorGrid)*editorGrid;EditNote n{step,juce::jmin(editorGrid,64-step),pitch,96,0,editorStringForPitch(pitch)};if(!validEditNote(n))return;editorCheckpoint();editorNotes.push_back(n);editorSelected=int(editorNotes.size())-1;repaint();}
+ void editorErase(int i){if(i<0||i>=int(editorNotes.size()))return;editorCheckpoint();editorNotes.erase(editorNotes.begin()+i);editorSelected=juce::jmin(i,int(editorNotes.size())-1);repaint();}
+ bool editorSplit(int i,int at){if(i<0||i>=int(editorNotes.size())||editorNotes.size()>=256)return false;auto n=editorNotes[size_t(i)];if(at<=n.start||at>=n.start+n.length)return false;editorCheckpoint();editorNotes[size_t(i)].length=at-n.start;n.length-=at-n.start;n.start=at;editorNotes.push_back(n);editorSelected=int(editorNotes.size())-1;repaint();return true;}
+ void editorQuantize(){if(!editorHasNote())return;auto n=editorNotes[size_t(editorSelected)];n.start=juce::jlimit(0,64-n.length,juce::roundToInt(float(n.start)/editorGrid)*editorGrid);editorSet(editorSelected,n);editorReveal();}
+ void editorDuplicate(){if(!editorHasNote()||editorNotes.size()>=256)return;auto n=editorNotes[size_t(editorSelected)];n.start+=n.length;if(!validEditNote(n))return;editorCheckpoint();editorNotes.push_back(n);editorSelected=int(editorNotes.size())-1;editorReveal();repaint();}
+ void editorHumanise(){if(!editorHasNote())return;auto n=editorNotes[size_t(editorSelected)];n.vel=n.vel<=117?n.vel+7:n.vel-7;editorSet(editorSelected,n);}
+ void editorLegato(){if(!editorHasNote())return;auto n=editorNotes[size_t(editorSelected)];int next=64;for(const auto& other:editorNotes)if(other.start>n.start)next=juce::jmin(next,other.start);if(next<64){n.length=next-n.start;n.art=9;editorSet(editorSelected,n);}}
+ void editorFretSelect(int str,int fr){if(!editorHasNote()||str<0||str>3||fr<0||fr>21)return;auto n=editorNotes[size_t(editorSelected)];n.string=str;n.pitch=openNotes[size_t(str)]+fr;editorSet(editorSelected,n);editorReveal();}
+ void editorClickNote(int i){if(i<0||i>=int(editorNotes.size()))return;editorSelected=i;if(editorTool==2){editorErase(i);return;}if(editorTool==3){editorSplit(i,editorStepAt(hover.x));return;}if(editorTool==4){editorLegato();return;}if(editorTool==0){editorDragging=true;editorDragSaved=false;editorDragIndex=i;editorDragOrigin=hover;editorDragOriginal=editorNotes[size_t(i)];editorDragKind=hover.x>=editorNoteBounds(editorDragOriginal).getRight()-5?1:0;}}
+ void editorDrag(juce::Point<float> p){if(editorDragIndex<0||editorDragIndex>=int(editorNotes.size()))return;auto n=editorDragOriginal;auto r=editorGridBounds();int ds=juce::roundToInt((p.x-editorDragOrigin.x)*editorSteps()/r.getWidth()/editorGrid)*editorGrid;if(editorDragKind==1)n.length=juce::jlimit(1,64-n.start,n.length+ds);else{n.start=juce::jlimit(0,64-n.length,n.start+ds);n.pitch=juce::jlimit(28,64,n.pitch-juce::roundToInt((p.y-editorDragOrigin.y)*editorRows()/r.getHeight()));n.string=editorStringForPitch(n.pitch,n.string);}if(!validEditNote(n)||n==editorNotes[size_t(editorDragIndex)])return;if(!editorDragSaved){editorCheckpoint();editorDragSaved=true;}editorNotes[size_t(editorDragIndex)]=n;repaint();}
+ juce::Array<juce::var> serializeEditorNotes()const{juce::Array<juce::var> out;for(const auto& n:editorNotes){juce::Array<juce::var> a;for(int v:{n.start,n.length,n.pitch,n.vel,n.art,n.string})a.add(v);out.add(juce::var(a));}return out;}
+ bool restoreEditorNotes(const juce::var& data){auto* a=data.getArray();if(!a||a->size()>256)return false;EditNotes next;for(const auto& entry:*a){auto* row=entry.getArray();if(!row||row->size()!=6)return false;int v[6];for(int i=0;i<6;++i){auto x=row->getReference(i);if(!x.isInt()&&!x.isInt64())return false;auto big=static_cast<juce::int64>(x);if(big<0||big>127)return false;v[i]=int(big);}EditNote n{v[0],v[1],v[2],v[3],v[4],v[5]};if(!validEditNote(n))return false;next.push_back(n);}editorNotes=next;editorNormalizeSelection();return true;}
+ void editorIcon(juce::Graphics& g,R r,int k){bool active=editorTool==k;box(g,r,active?panel.overlaidWith(copper.withAlpha(.18f)):panel,active?copper:border,3);g.setColour(active?copper:muted);float x=r.getCentreX(),y=r.getCentreY();juce::Path p;
+  if(k==0){p.startNewSubPath(x-5,y-7);p.lineTo(x+6,y+1);p.lineTo(x+1,y+2);p.lineTo(x-1,y+7);p.closeSubPath();}
+  else if(k==1){p.startNewSubPath(x-6,y+5);p.lineTo(x+4,y-5);p.lineTo(x+7,y-2);p.lineTo(x-3,y+8);p.closeSubPath();}
+  else if(k==2){p.startNewSubPath(x-7,y+2);p.lineTo(x+1,y-6);p.lineTo(x+7,y);p.lineTo(x-1,y+8);p.closeSubPath();}
+  else if(k==3){g.drawEllipse(x-7,y+2,5,5,1.3f);g.drawEllipse(x+2,y+2,5,5,1.3f);p.startNewSubPath(x-3,y+2);p.lineTo(x+5,y-7);p.startNewSubPath(x+3,y+2);p.lineTo(x-5,y-7);}
+  else{g.drawRoundedRectangle(R(x-7,y-3,9,6),3,1.4f);g.drawRoundedRectangle(R(x-2,y-3,9,6),3,1.4f);}
+  g.strokePath(p,juce::PathStrokeType(1.3f));hit(r,[this,k]{editorTool=k;});}
+ void editorInspector(juce::Graphics& g){
+  box(g,{1252,295,246,358},panel,border,4);box(g,{1264,305,23,19},bg,border,2);tracked(g,"IN",{1264,305,23,19},9,copper,juce::Justification::centred);label(g,"Inspecteur de note",{1294,301,191,28},13,ink,true);
+  box(g,{1264,344,222,54},bg,border,3);if(!editorHasNote()){label(g,u("Aucune note sélectionnée"),{1274,353,202,36},15,muted);return;}
+  auto n=editorNotes[size_t(editorSelected)];label(g,noteName(n.pitch),{1273,351,78,40},24,copper,true);tracked(g,"NOTE ACTIVE",{1350,352,126,17},9,muted);label(g,juce::String(n.start/16+1).paddedLeft('0',2)+":"+juce::String(n.start%16/4+1).paddedLeft('0',2)+":"+juce::String(n.start%4+1).paddedLeft('0',2),{1350,370,125,18},12,ice,true);
+  const char* names[]={"Hauteur MIDI","Longueur","Articulation","Corde"};for(int i=0;i<4;++i)label(g,u(names[i]),{1264,410+28.0f*i,112,25},12,muted);
+  button(g,{1406,410,24,24},"-",false,[this,n]{editorChange(0,n.pitch-1);editorReveal();});label(g,juce::String(n.pitch),{1431,410,28,24},12,ink,true,juce::Justification::centred);button(g,{1460,410,25,24},"+",false,[this,n]{editorChange(0,n.pitch+1);editorReveal();});
+  button(g,{1406,438,24,24},"-",false,[this,n]{editorChange(1,n.length-1);});label(g,juce::String(n.length),{1431,438,28,24},12,ink,true,juce::Justification::centred);button(g,{1460,438,25,24},"+",false,[this,n]{editorChange(1,n.length+1);});
+  button(g,{1370,466,115,24},u(arts[size_t(n.art)]),false,[this]{editorMenu(1);});const char* str[]={"E / Mi","A / La","D / Ré","G / Sol"};button(g,{1370,494,115,24},u(str[n.string]),false,[this]{editorMenu(2);});
+  for(int i=0;i<2;++i){float y=522+44.0f*i;int value=i==0?n.vel:n.pitch-openNotes[size_t(n.string)],max=i==0?127:21;label(g,i==0?u("Vélocité"):"Position de jeu",{1264,y,145,20},12,muted);label(g,juce::String(value)+(i==0?"":" fr"),{1413,y,72,20},12,copper,true,juce::Justification::centredRight);R r(1265,y+24,220,15);g.setColour(bg);g.fillRoundedRectangle(R(r.getX(),r.getCentreY()-2,r.getWidth(),4),2);g.setColour(copper);g.fillRoundedRectangle(R(r.getX()+r.getWidth()*value/max-4,r.getCentreY()-4,8,8),2);hit(r,[this,r,i,max]{int v=juce::roundToInt(juce::jlimit(0.0f,1.0f,(hover.x-r.getX())/r.getWidth())*max);editorChange(i==0?4:5,v);editorReveal();});}
+ }
+ void editorFretView(juce::Graphics& g){
+  box(g,{42,295,1200,358},bg,border,4);label(g,"Manche / 4 cordes / 22 positions",{60,305,800,32},16,ink,true);label(g,u("Sélectionnez une case pour modifier la note active."),{60,339,1100,24},12,muted);
+  const float x=105,y=386,w=1118,dx=w/22,dy=50;const char* names[]={"Mi","La","Ré","Sol"};
+  for(int fr=0;fr<22;++fr)label(g,juce::String(fr),{x+dx*fr,y-24,dx,22},10,muted,false,juce::Justification::centred);
+  for(int str=0;str<4;++str){label(g,u(names[str]),{56,y+str*dy,45,40},13,muted,true);for(int fr=0;fr<22;++fr){R r(x+dx*fr,y+str*dy,dx-2,40);bool on=editorHasNote()&&editorNotes[size_t(editorSelected)].string==str&&editorNotes[size_t(editorSelected)].pitch==openNotes[size_t(str)]+fr;box(g,r,on?copper:panel,on?copper:border,2);label(g,noteName(openNotes[size_t(str)]+fr),r.reduced(2),10,on?bg:muted,on,juce::Justification::centred);if(editorHasNote())hit(r,[this,str,fr]{editorFretSelect(str,fr);});}}
+ }
+ void editorRoll(juce::Graphics& g){
+  box(g,{42,295,1200,358},bg,border,4);auto r=editorGridBounds();float dx=r.getWidth()/editorSteps(),dy=r.getHeight()/editorRows();
+  label(g,"BAR",{44,295,68,24},10,muted,true,juce::Justification::centred);label(g,"ACCORD",{44,322,68,26},10,muted,true,juce::Justification::centred);
+  for(int j=0;j<editorSteps();++j){int step=editorStart+j;float x=r.getX()+dx*j;if(step%4==0)label(g,step%16==0?juce::String(step/16+1).paddedLeft('0',2):"."+juce::String(step%16/4+1),{x+3,296,dx*4-4,20},10,muted,step%16==0);if(step%16==0||j==0){int end=juce::jmin(editorStart+editorSteps(),(step/16+1)*16);const char* chord[]={"Em7","Gmaj7","Am7","Cmaj7"};box(g,{x,322,dx*(end-step)-1,26},bg.overlaidWith(copper.withAlpha(.17f)),border,1);label(g,chord[step/16],{x+5,322,dx*(end-step)-10,26},12,copper,true);}}
+  for(int j=0;j<editorRows();++j){int pitch=editorTop-j;float y=r.getY()+dy*j;bool dark=pitch%12==1||pitch%12==3||pitch%12==6||pitch%12==8||pitch%12==10;g.setColour(dark?bg.darker(.17f):panel.darker(.08f));g.fillRect(R(r.getX(),y,r.getWidth(),dy));g.setColour(dark?panel.darker(.15f):panel.brighter(.045f));g.fillRect(R(43,y,69,dy));label(g,noteName(pitch),{45,y,64,dy},10,muted,false,juce::Justification::centredRight);g.setColour(border.withAlpha(.55f));g.drawHorizontalLine(int(y),43,r.getRight());}
+  for(int j=0;j<=editorSteps();++j){int step=editorStart+j;g.setColour(step%16==0?border.brighter(.25f):border.withAlpha(step%4==0?.8f:.26f));g.drawVerticalLine(int(r.getX()+dx*j),r.getY(),620);}
+  hit(r,[this]{if(editorTool==1)editorAdd(editorStepAt(hover.x),editorPitchAt(hover.y));else editorSelected=-1;});
+  label(g,"ART.",{44,579,68,17},10,muted,true,juce::Justification::centred);label(g,u("Vélocité"),{44,598,68,24},10,muted,true,juce::Justification::centred);
+  g.setColour(border);g.drawHorizontalLine(579,43,1241);g.drawHorizontalLine(598,43,1241);
+  for(int i=0;i<int(editorNotes.size());++i){const auto& n=editorNotes[size_t(i)];auto nr=editorNoteBounds(n).getIntersection(r);if(nr.isEmpty())continue;bool selected=i==editorSelected;auto c=n.art==5?juce::Colour(0xff867f9e):n.art>=10&&n.art<=13?ice.darker(.25f):copper;
+   g.setGradientFill(juce::ColourGradient(c.brighter(.12f),nr.getX(),nr.getY(),c.darker(.12f),nr.getX(),nr.getBottom(),false));g.fillRoundedRectangle(nr,2);g.setColour(selected?ink:c.darker(.2f));g.drawRoundedRectangle(nr,2,selected?1.5f:.6f);if(nr.getWidth()>28)label(g,noteName(n.pitch),nr.reduced(3,0),10,bg,true);hit(nr,[this,i]{editorClickNote(i);});
+   R vr(nr.getX(),620-20.0f*n.vel/127,nr.getWidth(),20.0f*n.vel/127);g.setColour(c.withAlpha(selected?.95f:.70f));g.fillRoundedRectangle(vr,1);hit({nr.getX(),598,nr.getWidth(),23},[this,i]{editorSelected=i;editorChange(4,juce::roundToInt((620-hover.y)*127/20));});
+   if(n.art!=0){R ar(nr.getX(),580,nr.getWidth(),17);box(g,ar,c.withAlpha(.18f),c.withAlpha(.6f),2);label(g,n.art==5?"GHOST":n.art>=10&&n.art<=13?"SLIDE":u(arts[size_t(n.art)]),ar.reduced(2,0),8,c,true);hit(ar,[this,i]{editorSelected=i;editorMenu(1);});}
+  }
+ }
+ void noteEditor(juce::Graphics& g){
+  box(g,{20,138,1500,550},bg,border,4);tracked(g,"03 / ARRANGEMENT",{42,151,170,23},11,copper);box(g,{213,152,75,18},bg,border,3);g.setColour(ice);g.fillEllipse(220,159,4,4);tracked(g,u("APERÇU"),{228,152,56,18},9,muted);
+  label(g,u("Éditeur de grille"),{42,176,950,39},28,ink,true);label(g,u("Façonnez chaque note, geste et nuance de votre ligne de basse."),{42,216,1000,20},14,muted);
+  button(g,{1321,190,88,35},"Piano roll",!editorFretboard,[this]{editorFretboard=false;});button(g,{1414,190,84,35},"Manche",editorFretboard,[this]{editorFretboard=true;});
+  box(g,{42,242,1456,41},panel,border,4);for(int i=0;i<5;++i)editorIcon(g,{49+29.0f*i,247,26,31},i);
+  button(g,{204,247,31,31},u("↶"),false,editorUndo.empty()?std::function<void()>{}:std::function<void()>{[this]{editorUndoAction();}});button(g,{238,247,31,31},u("↷"),false,editorRedo.empty()?std::function<void()>{}:std::function<void()>{[this]{editorRedoAction();}});
+  label(g,"Grille",{276,247,41,31},11,muted);button(g,{319,247,54,31},"1/"+juce::String(16/editorGrid),false,[this]{editorMenu(0);});
+  auto available=editorHasNote();button(g,{381,247,93,31},"Quantifier",false,available?std::function<void()>([this]{editorQuantize();}):std::function<void()>{});
+  button(g,{482,247,27,31},"-",false,available?std::function<void()>([this]{editorChange(0,editorNotes[size_t(editorSelected)].pitch-1);editorReveal();}):std::function<void()>{});label(g,"Tons",{513,247,37,31},11,muted);button(g,{551,247,27,31},"+",false,available?std::function<void()>([this]{editorChange(0,editorNotes[size_t(editorSelected)].pitch+1);editorReveal();}):std::function<void()>{});
+  button(g,{585,247,83,31},"Dupliquer",false,available?std::function<void()>([this]{editorDuplicate();}):std::function<void()>{});button(g,{675,247,83,31},"Humaniser",false,available?std::function<void()>([this]{editorHumanise();}):std::function<void()>{});
+  button(g,{1244,247,118,31},"H "+juce::String(100*(1<<editorH))+"%",false,[this]{editorZoom(true);});button(g,{1370,247,118,31},"V "+juce::String(100+editorV*50)+"%",false,[this]{editorZoom(false);});
+  if(editorFretboard)editorFretView(g);else editorRoll(g);editorInspector(g);
+  g.setColour(ice);g.fillEllipse(42,675,4,4);label(g,u("Édition de démonstration · indépendante des grooves · aucune sortie MIDI"),{52,661,1130,28},12,muted);tracked(g,juce::String(int(editorNotes.size()))+" NOTES / 4 MESURES",{1200,661,298,28},10,muted,juce::Justification::centredRight);
+ }
+
  void songTrack(juce::Graphics& g){
   float top=collapsed?839.0f:700.0f;
   box(g,{20,top,1500,876-top});tracked(g,"SONG TRACK",{35,top+3,120,31},12,copper);
@@ -899,7 +1025,7 @@ private:
   button(g,{787,894,40,34},play?"II":u("▶"),play,[this]{play=!play;lastTick=juce::Time::getMillisecondCounterHiRes();});label(g,u("Aperçu visuel"),{930,895,160,32},12,muted);button(g,{885,894,34,34},u("↔"),loop,[this]{loop=!loop;});
   label(g,"SORTIE MASTER", {1248,890,125,25},10,muted,true);label(g,u("— dB"),{1376,890,61,25},11,muted,true);for(int i=0;i<18;++i){g.setColour(border);g.fillRect(1390.0f+i*6.2f,914.0f,4.0f,4.0f);g.fillRect(1390.0f+i*6.2f,920.0f,4.0f,4.0f);}
   label(g,u("Interface uniquement · aucun son ni MIDI émis"),{20,939,850,19},11,muted);
-  label(g,"FACTORY BANK / STYLE  /  v0.1.3.3",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
+  label(g,"FACTORY BANK / STYLE  /  v0.1.4.0",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
  }
 };
 #ifdef STYLE_UI_QA
