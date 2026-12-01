@@ -157,7 +157,31 @@ public:
    }
   }
   qaState(0);setSize(1542,960);selectPreset(0);selectFret(1,12);hover={-100,-100};
-  return checks==306&&failures==0;
+  const auto initialTrack=trackState();
+  for(int w:{1157,1542,1928}){
+   qaState(0);setSize(w,juce::roundToInt(w*960.0/1542.0));
+   restoreTrack(initialTrack);undoTrack.clear();redoTrack.clear();
+   editTrack(0,12,"Pocket Motif");editTrack(1,12,"Outro");editTrack(2,12,"Dm7");
+   record(w,"arrangement-edit",clipNames[3]=="Pocket Motif"&&sectionNames[3]=="Outro"&&chordNames[12]=="Dm7");
+   if(!paintNow())return false;dispatchClick({1022,38});
+   record(w,"undo-chord",chordNames[12]==initialTrack.chords[12]&&sectionNames[3]=="Outro");
+   if(!paintNow())return false;dispatchClick({1022,38});
+   record(w,"undo-section",sectionNames[3]==initialTrack.sections[3]&&clipNames[3]=="Pocket Motif");
+   if(!paintNow())return false;dispatchClick({1022,38});
+   record(w,"undo-clip",clipNames[3]==initialTrack.clips[3]&&undoTrack.empty());
+   if(!paintNow())return false;dispatchClick({1060,38});
+   record(w,"redo-clip",clipNames[3]=="Pocket Motif"&&sectionNames[3]==initialTrack.sections[3]);
+   if(!paintNow())return false;dispatchClick({1060,38});
+   record(w,"redo-section",sectionNames[3]=="Outro");
+   if(!paintNow())return false;dispatchClick({1060,38});
+   record(w,"redo-chord",chordNames[12]=="Dm7"&&redoTrack.empty());
+   undoArrangement();editTrack(2,12,"G7");
+   record(w,"redo-invalidated",redoTrack.empty()&&chordNames[12]=="G7");
+   auto size=undoTrack.size();editTrack(2,12,"G7");
+   record(w,"no-op-history",undoTrack.size()==size);
+  }
+  restoreTrack(initialTrack);undoTrack.clear();redoTrack.clear();qaState(0);setSize(1542,960);hover={-100,-100};
+  return checks==333&&failures==0;
  }
 
 #endif
@@ -201,9 +225,25 @@ private:
  std::array<juce::String,4> sectionNames={ "Intro","Couplet","Refrain","" };
  std::array<juce::String,4> clipNames={ "Late Night","Pocket Motif","Open Lines","" };
  std::array<juce::String,16> chordNames={"Am7","Am7","Dm7","E7","Am7","Cmaj7","Dm7","G7","Fmaj7","G","Am7","Am7","","","",""};
+ struct TrackState {
+  std::array<juce::String,4> sections,clips;
+  std::array<juce::String,16> chords;
+ };
+ std::vector<TrackState> undoTrack,redoTrack;
+ TrackState trackState() const {return {sectionNames,clipNames,chordNames};}
+ void restoreTrack(const TrackState& state){sectionNames=state.sections;clipNames=state.clips;chordNames=state.chords;}
+ void pushTrack(std::vector<TrackState>& history){if(history.size()>=64)history.erase(history.begin());history.push_back(trackState());}
+ void editTrack(int kind,int bar,const juce::String& value){
+  if(bar<0||bar>=16||kind<0||kind>2)return;
+  auto& slot=kind==0?clipNames[size_t(bar/4)]:kind==1?sectionNames[size_t(bar/4)]:chordNames[size_t(bar)];
+  if(slot==value)return;
+  pushTrack(undoTrack);redoTrack.clear();slot=value;repaint();
+ }
+ void undoArrangement(){if(undoTrack.empty())return;pushTrack(redoTrack);restoreTrack(undoTrack.back());undoTrack.pop_back();repaint();}
+ void redoArrangement(){if(redoTrack.empty())return;pushTrack(undoTrack);restoreTrack(redoTrack.back());redoTrack.pop_back();repaint();}
  void timerCallback() override {double now=juce::Time::getMillisecondCounterHiRes();if(play&&lastTick>0){beatPosition+=(now-lastTick)*bpm/60000.0;double end=16.0*beatsPerBar;if(beatPosition>=end){if(loop)beatPosition=std::fmod(beatPosition,end);else{beatPosition=end-0.001;play=false;}}repaint();}lastTick=now;}
  juce::String positionText() const {int measure=int(beatPosition/beatsPerBar)+1,beat=int(beatPosition)%beatsPerBar+1,part=int((beatPosition-std::floor(beatPosition))*4)+1;return juce::String(measure).paddedLeft('0',3)+"."+juce::String(beat)+"."+juce::String(part).paddedLeft('0',2);}
- void chooseTrack(int kind){juce::PopupMenu m;juce::StringArray names;if(kind==0)names=juce::StringArray{"Late Night","Pocket Motif","Open Lines"};else if(kind==1)names=juce::StringArray{"Intro","Couplet",u("Pré-refrain"),"Refrain","Pont","Solo","Outro"};else names=juce::StringArray{"Am7","Cmaj7","Dm7","E7","Fmaj7","G","G7","Am","C","Dm","Em"};for(int i=0;i<names.size();++i)m.addItem(i+1,names[i]);m.addSeparator();m.addItem(100,u("Effacer"));int bar=selectedBar;m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this),[safe=juce::Component::SafePointer<FoundationEditor>(this),kind,bar,names](int result){if(safe==nullptr||result==0)return;juce::String v=result==100?juce::String():names[result-1];if(kind==0)safe->clipNames[size_t(bar/4)]=v;else if(kind==1)safe->sectionNames[size_t(bar/4)]=v;else safe->chordNames[size_t(bar)]=v;safe->repaint();});}
+ void chooseTrack(int kind){juce::PopupMenu m;juce::StringArray names;if(kind==0)names=juce::StringArray{"Late Night","Pocket Motif","Open Lines"};else if(kind==1)names=juce::StringArray{"Intro","Couplet",u("Pré-refrain"),"Refrain","Pont","Solo","Outro"};else names=juce::StringArray{"Am7","Cmaj7","Dm7","E7","Fmaj7","G","G7","Am","C","Dm","Em"};for(int i=0;i<names.size();++i)m.addItem(i+1,names[i]);m.addSeparator();m.addItem(100,u("Effacer"));int bar=selectedBar;m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this),[safe=juce::Component::SafePointer<FoundationEditor>(this),kind,bar,names](int result){if(safe==nullptr||result==0)return;juce::String v=result==100?juce::String():names[result-1];safe->editTrack(kind,bar,v);});}
  float dragStart=0,dragValue=0;
  juce::Image artwork,displayArtwork;
  void prepareArtwork(){
@@ -279,7 +319,7 @@ private:
   button(g,{513,17,31,43},"<",false,[this]{selectPreset(preset-1);});button(g,{722,17,31,43},">",false,[this]{selectPreset(preset+1);});
   button(g,{760,22,32,32},favourites[size_t(preset)]?u("★"):u("☆"),favourites[size_t(preset)],[this]{favourites[size_t(preset)]=!favourites[size_t(preset)];});
   button(g,{800,22,32,32},u("▦"),false,[this]{openPresets();});label(g,u("APERÇU UI"),{860,25,126,25},12,muted,true);
-  button(g,{1006,22,33,32},u("↶"),false,{});button(g,{1044,22,33,32},u("↷"),false,{});
+  button(g,{1006,22,33,32},u("↶"),false,undoTrack.empty()?std::function<void()>{}:std::function<void()>{[this]{undoArrangement();}});button(g,{1044,22,33,32},u("↷"),false,redoTrack.empty()?std::function<void()>{}:std::function<void()>{[this]{redoArrangement();}});
   button(g,{1093,22,33,32},"MIDI",false,{});button(g,{1132,22,33,32},u("⚙"),tab==8,[this]{tab=8;});
   button(g,{1170,22,33,32},"?",false,{});
   label(g,"MASTER",{1260,18,70,15},10,muted,true);
@@ -504,7 +544,7 @@ private:
   button(g,{787,894,40,34},play?"II":u("▶"),play,[this]{play=!play;lastTick=juce::Time::getMillisecondCounterHiRes();});label(g,u("Aperçu visuel"),{930,895,160,32},12,muted);button(g,{885,894,34,34},u("↔"),loop,[this]{loop=!loop;});
   label(g,"SORTIE MASTER", {1248,890,125,25},10,muted,true);label(g,u("— dB"),{1376,890,61,25},11,muted,true);for(int i=0;i<18;++i){g.setColour(border);g.fillRect(1390.0f+i*6.2f,914.0f,4.0f,4.0f);g.fillRect(1390.0f+i*6.2f,920.0f,4.0f,4.0f);}
   label(g,u("Interface uniquement · aucun son ni MIDI émis"),{20,939,850,19},11,muted);
-  label(g,"FACTORY BANK / STYLE  /  v0.1.2.12",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
+  label(g,"FACTORY BANK / STYLE  /  v0.1.2.13",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
  }
 };
 #ifdef STYLE_UI_QA
