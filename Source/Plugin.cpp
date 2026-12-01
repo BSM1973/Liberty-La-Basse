@@ -8,8 +8,8 @@
 #include "BinaryData.h"
 #endif
 namespace {
-const auto bg=juce::Colour(0xff101821), panel=juce::Colour(0xff1b242e), border=juce::Colour(0xff34404a);
-const auto copper=juce::Colour(0xffc58d62), ink=juce::Colour(0xffeffcfd), muted=juce::Colour(0xff9aa8b4), ice=juce::Colour(0xff79c9e2);
+const auto bg=juce::Colour(0xff11181e), panel=juce::Colour(0xff1c242b), border=juce::Colour(0xff343e46);
+const auto copper=juce::Colour(0xffc9a078), ink=juce::Colour(0xffeffcfd), muted=juce::Colour(0xff9aa8b4), ice=juce::Colour(0xff79c9e2);
 juce::String u(const char* s){return juce::String::fromUTF8(s);}
 using R=juce::Rectangle<float>;
 struct UiStateStore {
@@ -297,7 +297,7 @@ private:
   auto smooth=[](float v){v=juce::jlimit(0.0f,1.0f,v);return v*v*(3.0f-2.0f*v);};
   for(int y=0;y<h;++y)for(int x=0;x<w;++x){
    auto pixel=artwork.getPixelAt(x,y);
-   float a=smooth(juce::jmin(float(x)/18.0f,float(w-1-x)/42.0f,float(y)/18.0f,float(h-1-y)/24.0f));
+   float a=smooth(juce::jmin(float(x)/22.0f,float(w-1-x)/55.0f,float(y)/31.0f,float(h-1-y)/28.0f));
    if(originalGeometry){
     // Local exposure correction of the dim headstock and neck in the supplied crop.
     // Preserve the pixel coordinates, source file, dark background and original body.
@@ -322,10 +322,12 @@ private:
   g.setColour(c);g.setFont(juce::Font(juce::FontOptions(size,juce::Font::bold)).withExtraKerningFactor(.085f));g.drawFittedText(s,r.toNearestInt(),align,1);
  }
  static void box(juce::Graphics& g,R r,juce::Colour fill=panel,juce::Colour edge=border,float radius=5){
-  g.setColour(fill);g.fillRoundedRectangle(r,radius);g.setColour(edge);g.drawRoundedRectangle(r,radius,1);
+  if(fill==panel){juce::ColourGradient surface(fill.brighter(.06f),r.getX(),r.getY(),fill.darker(.13f),r.getX(),r.getBottom(),false);g.setGradientFill(surface);}else g.setColour(fill);g.fillRoundedRectangle(r,radius);g.setColour(edge);g.drawRoundedRectangle(r,radius,1);
  }
  void button(juce::Graphics& g,R r,const juce::String& s,bool active,std::function<void()> fn){
-  box(g,r,active?panel.overlaidWith(copper.withAlpha(.18f)):(fn&&r.contains(hover)?panel.brighter(.10f):panel),active?copper.darker(.35f):border,4);
+  const auto base=active?panel.overlaidWith(copper.withAlpha(.18f)):(fn&&r.contains(hover)?panel.brighter(.10f):panel);
+  box(g,r,base,active?copper.darker(.35f):border,4);
+  g.setGradientFill(juce::ColourGradient(base.brighter(active?.19f:.11f),r.getX(),r.getY(),base.darker(.18f),r.getX(),r.getBottom(),false));g.fillRoundedRectangle(r.reduced(1),3);
   const auto tint=!fn?muted.withAlpha(.48f):active?copper.brighter(.22f):ink;
   const float x=r.getCentreX(),y=r.getCentreY();g.setColour(tint);
   if(s==u("▦")){for(int j=0;j<2;++j)for(int i=0;i<2;++i)g.drawRoundedRectangle(R(x-7+i*8,y-7+j*8,6,6),1,1.3f);}
@@ -333,6 +335,10 @@ private:
   else if(s==u("▶")){juce::Path a;a.addTriangle(x-4,y-6,x-4,y+6,x+6,y);g.fillPath(a);}
   else if(s==u("■"))g.fillRect(R(x-4,y-4,8,8));
   else if(s==u("↔")){g.drawLine(x-7,y-3,x+7,y-3,1.4f);g.drawLine(x+7,y-3,x+3,y-7,1.4f);g.drawLine(x+7,y+3,x-7,y+3,1.4f);g.drawLine(x-7,y+3,x-3,y+7,1.4f);}
+  else if(s==u("↶")||s==u("↷")){const float d=s==u("↶")?-1.0f:1.0f;juce::Path a;a.startNewSubPath(x+d*5,y-3);a.cubicTo(x-d*7,y-7,x-d*8,y+5,x-d*1,y+5);g.strokePath(a,juce::PathStrokeType(1.35f));g.drawLine(x+d*5,y-3,x+d*1,y-7,1.35f);g.drawLine(x+d*5,y-3,x+d*1,y+1,1.35f);}
+  else if(s==u("⚙")){g.drawEllipse(x-4,y-4,8,8,1.4f);g.drawEllipse(x-1.6f,y-1.6f,3.2f,3.2f,1.1f);for(int i=0;i<8;++i){const float a=float(i)*juce::MathConstants<float>::pi/4;g.drawLine(x+4*std::cos(a),y+4*std::sin(a),x+6.6f*std::cos(a),y+6.6f*std::sin(a),1.6f);}}
+  else if(s=="|<"){g.drawLine(x-6,y-5,x-6,y+5,1.4f);juce::Path a;a.addTriangle(x+5,y-6,x+5,y+6,x-3,y);g.fillPath(a);}
+  else if(s=="II"){g.fillRoundedRectangle(R(x-4,y-6,2.6f,12),.7f);g.fillRoundedRectangle(R(x+1.4f,y-6,2.6f,12),.7f);}
   else if(s==u("★")||s==u("☆")){juce::Path star;star.addStar({x,y},5,3.2f,7.2f,-juce::MathConstants<float>::halfPi);if(s==u("★"))g.fillPath(star);else g.strokePath(star,juce::PathStrokeType(1.2f));}
   else label(g,s,r.reduced(5,1),12,tint,true,juce::Justification::centred);
   if(fn)hit(r,std::move(fn));
@@ -406,7 +412,7 @@ private:
  void bass(juce::Graphics& g){
   const float bottom=collapsed?828.0f:688.0f;
   const float keyboardY=bottom-101;
-  R stage(20,138,1144,keyboardY-150);box(g,stage,juce::Colour(0xff211e1d),border);g.setGradientFill(juce::ColourGradient(juce::Colour(0xff302a26),950,150,juce::Colour(0xff15191d),70,570,false));g.fillRoundedRectangle(stage.reduced(1),5);
+  R stage(20,138,1144,keyboardY-150);box(g,stage,juce::Colour(0xff211e1d),border);g.setGradientFill(juce::ColourGradient(juce::Colour(0xff352e29),950,150,juce::Colour(0xff171b20),70,570,false));g.fillRoundedRectangle(stage.reduced(1),5);
 
   R artBounds=artworkBounds();
   if(artwork.isValid()){
@@ -444,7 +450,7 @@ private:
    label(g,u("Visuel Style original à intégrer"),artBounds.withHeight(40).withY(artBounds.getCentreY()-28),20,copper,true,juce::Justification::centred);
    button(g,{artBounds.getCentreX()-105,artBounds.getCentreY()+12,210,32},u("Importer le visuel Style"),false,[this]{importArtwork();});
   }
-  tracked(g,"FACTORY BANK / NO. 01",{49,155,400,21},12,copper);
+  g.setColour(copper);juce::Path diamond;diamond.addTriangle(49,166,53,162,57,166);diamond.addTriangle(49,166,53,170,57,166);g.fillPath(diamond);tracked(g,"FACTORY BANK / NO. 01",{65,155,384,21},12,copper);
   g.setColour(juce::Colour(0xfff4ead7));g.setFont(juce::Font(juce::FontOptions("Georgia",76,juce::Font::italic)));g.drawFittedText("Style",juce::Rectangle<int>(46,174,330,82),juce::Justification::centredLeft,1);const float titleWidth=g.getCurrentFont().getStringWidthFloat("Style");g.setColour(copper);g.fillEllipse(46+titleWidth+3,234,10,10);
   tracked(g,u("BASSE ÉLECTRIQUE VINTAGE"),{50,252,200,22},11,ink);label(g,u("|   4 cordes   ·   Finition tabac   ·   34 pouces"),{252,252,450,22},11,muted);
   button(g,{1030,155,115,31},u("Suivi du manche"),follow,[this]{follow=!follow;});
@@ -480,11 +486,32 @@ private:
   for(size_t i=0;i+1<white.size();++i){int n=white[i]+1;if(!black(n))continue;R r(k.getX()+w*(float(i)+.69f),k.getY(),w*.61f,34);key(r,selected(n)?(n<28?copper.brighter(.45f):ice):n<28?copper.darker(.7f):n>64?juce::Colour(0xff16191c):juce::Colour(0xff24272a),true,selected(n));hit(r,[this,n]{if(n<28)art=n-12;else chooseNote(n);});}
  }
  void knob(juce::Graphics& g,float x,float y,int idx,const juce::String& name,const juce::String& suffix="%"){
-  R r(x-24,y-24,48,48);g.setColour(juce::Colours::black.withAlpha(.55f));g.fillEllipse(r.translated(0,2).expanded(1));g.setGradientFill(juce::ColourGradient(juce::Colour(0xff65707a),x-19,y-22,juce::Colour(0xff101419),x+20,y+22,false));g.fillEllipse(r);g.setColour(juce::Colour(0xff080c10));g.drawEllipse(r,1.5f);auto face=r.reduced(5);g.setGradientFill(juce::ColourGradient(juce::Colour(0xff343b42),x-15,y-16,juce::Colour(0xff111820),x+15,y+17,false));g.fillEllipse(face);g.setColour(juce::Colour(0xff59616a));g.drawEllipse(face,.7f);
-  for(int j=0;j<=10;++j){float angle=3.8f+4.9f*j/10.0f;g.setColour(j<=values[size_t(idx)]*10?copper.withAlpha(.85f):muted.withAlpha(.25f));g.drawLine(x+27*std::sin(angle),y-27*std::cos(angle),x+29*std::sin(angle),y-29*std::cos(angle),1.0f);}
-  g.setColour(ink.withAlpha(.15f));g.drawEllipse(face.reduced(2),.6f);
-  juce::Path arc;arc.addCentredArc(x,y,25,25,0,3.8f,3.8f+4.9f*values[size_t(idx)],true);g.setColour(copper);g.strokePath(arc,juce::PathStrokeType(2));
-  float a=3.8f+4.9f*values[size_t(idx)];g.drawLine(x+12*std::sin(a),y-12*std::cos(a),x+20*std::sin(a),y-20*std::cos(a),2);
+  R r(x-24,y-24,48,48);
+  const float value=values[size_t(idx)];
+  // Layered vector material: contact shadow, machined bezel, recessed ring and satin cap.
+  g.setColour(juce::Colours::black.withAlpha(.28f));g.fillEllipse(r.expanded(3).translated(0,2));
+  g.setColour(juce::Colours::black.withAlpha(.70f));g.fillEllipse(r.expanded(1).translated(0,2));
+  juce::ColourGradient bezel(juce::Colour(0xff767d80),x-19,y-22,juce::Colour(0xff0a0e12),x+20,y+23,false);
+  bezel.addColour(.30,juce::Colour(0xff3d464a));bezel.addColour(.65,juce::Colour(0xff22282d));
+  g.setGradientFill(bezel);g.fillEllipse(r);
+  g.setColour(juce::Colour(0xff090d11));g.drawEllipse(r,1.0f);
+  auto inset=r.reduced(3);g.setColour(juce::Colour(0xff101519));g.fillEllipse(inset);
+  auto face=r.reduced(5);juce::ColourGradient cap(juce::Colour(0xff51585b),x-11,y-13,juce::Colour(0xff171c20),x+17,y+18,true);
+  cap.addColour(.46,juce::Colour(0xff353c40));cap.addColour(.85,juce::Colour(0xff242a2e));g.setGradientFill(cap);g.fillEllipse(face);
+  g.setColour(juce::Colour(0xff899095).withAlpha(.35f));g.drawEllipse(face,.65f);
+  g.setColour(juce::Colours::black.withAlpha(.35f));g.drawEllipse(face.reduced(1.4f),.7f);
+  {juce::Graphics::ScopedSaveState save(g);juce::Path mask;mask.addEllipse(face.reduced(2));g.reduceClipRegion(mask);
+   for(int j=0;j<32;++j){const float yy=y-15+float(j);g.setColour((j%3==0?juce::Colours::white:juce::Colours::black).withAlpha(j%3==0?.019f:.013f));g.drawHorizontalLine(int(yy),x-20,x+20);}
+  }
+  constexpr float begin=3.8f,sweep=4.9f;
+  juce::Path ring;ring.addCentredArc(x,y,25,25,0,begin,begin+sweep,true);g.setColour(juce::Colour(0xff3d3935));g.strokePath(ring,juce::PathStrokeType(1.8f));
+  if(value>0.0f){juce::Path arc;arc.addCentredArc(x,y,25,25,0,begin,begin+sweep*value,true);
+   g.setColour(copper.withAlpha(.13f));g.strokePath(arc,juce::PathStrokeType(4.0f));
+   g.setColour(copper);g.strokePath(arc,juce::PathStrokeType(1.65f));}
+  const float a=begin+sweep*value;
+  g.setColour(juce::Colours::black.withAlpha(.60f));g.drawLine(x+10*std::sin(a),y-10*std::cos(a)+.7f,x+18*std::sin(a),y-18*std::cos(a)+.7f,3);
+  g.setColour(juce::Colour(0xffe6c6a0));g.drawLine(x+10*std::sin(a),y-10*std::cos(a),x+18*std::sin(a),y-18*std::cos(a),1.8f);
+  if(r.contains(hover)){g.setColour(copper.withAlpha(.35f));g.drawEllipse(r.expanded(3),.8f);}
   label(g,name,{x-53,y+30,106,18},12,ink,false,juce::Justification::centred);
   const float v=values[size_t(idx)];juce::String display=juce::String(juce::roundToInt(v*100))+suffix;
   if(idx==0)display=juce::String(-12.0f+12.0f*v,1)+" dB";
@@ -565,10 +592,10 @@ private:
   if(collapsed)return;
   const float start=159,step=84.7f,gy=top+39;
   label(g,"MESURE",{30,gy,110,19},10,muted,true);
-  for(int i=0;i<16;++i){float x=start+step*i;g.setColour(border);g.drawVerticalLine(int(x),gy,870);for(int j=1;j<4;++j){g.setColour(border.withAlpha(.34f));g.drawVerticalLine(int(x+step*j/4),gy,870);}label(g,juce::String(i+1),{x+5,gy,step-10,19},11,muted);}g.setColour(border.withAlpha(.75f));for(float line:{gy+20,gy+49,gy+68})g.drawHorizontalLine(int(line),30,1514);
-  label(g,"Sections",{30,gy+20,110,29},11,ink);label(g,"Accords",{30,gy+49,110,18},11,ink);label(g,"Style - Basse",{30,gy+68,110,60},12,copper,true);
+  for(int i=0;i<16;++i){float x=start+step*i;g.setColour(border);g.drawVerticalLine(int(x),gy,870);for(int j=1;j<beatsPerBar;++j){g.setColour(border.withAlpha(.34f));g.drawVerticalLine(int(x+step*j/beatsPerBar),gy,870);}label(g,juce::String(i+1),{x+5,gy,step-10,19},11,muted);}g.setColour(border.withAlpha(.75f));for(float line:{gy+20,gy+49,gy+68})g.drawHorizontalLine(int(line),30,1514);
+  g.setColour(copper.withAlpha(.85f));g.fillRoundedRectangle(R(31,gy+31,7,7),1);g.setColour(ice.withAlpha(.75f));g.fillRoundedRectangle(R(31,gy+55,7,7),1);label(g,"Sections",{45,gy+20,96,29},11,ink);label(g,"Accords",{45,gy+49,96,18},11,ink);g.setColour(copper);drawTabIcon(g,0,35,gy+87);label(g,"Style - Basse",{48,gy+68,101,39},12,copper,true);
   for(int i=0;i<4;++i){
-   float x=start+step*4*i;auto col=i==1?ice:copper;
+   float x=start+step*4*i;auto col=i==1?ice:i==2?juce::Colour(0xffc6b184):copper;
    if(sectionNames[size_t(i)].isNotEmpty()){box(g,{x,gy+21,step*4-2,28},bg.overlaidWith(col.withAlpha(.20f)),col.withAlpha(.45f),2);label(g,sectionNames[size_t(i)],{x+8,gy+21,step*4-16,28},12,col,true);}
    if(clipNames[size_t(i)].isNotEmpty()){box(g,{x,gy+70,step*4-2,61},bg.overlaidWith(col.withAlpha(.11f)),col.withAlpha(.5f),2);label(g,clipNames[size_t(i)],{x+9,gy+74,step*4-65,24},13,col,true);label(g,"4 mes.",{x+step*4-56,gy+74,47,24},10,muted,false,juce::Justification::centredRight);for(int j=0;j<14;++j){g.setColour(col.withAlpha(.7f));g.fillRect(x+10+float(j)*22,gy+108+float((j*7)%4)*3,15.0f,2.0f);}}
    else {box(g,{x,gy+70,step*4-2,61},bg,border,2);g.setColour(muted.withAlpha(.22f));for(float dx=4;dx<step*4-8;dx+=8){g.fillRect(x+dx,gy+74,4.0f,1.0f);g.fillRect(x+dx,gy+126,4.0f,1.0f);}label(g,u("+ Ajouter un groove"),{x,gy+70,step*4-4,61},12,muted,false,juce::Justification::centred);}
@@ -582,12 +609,12 @@ private:
  void transport(juce::Graphics& g){
   box(g,{20,885,1500,52});button(g,{32,895,95,32},"HOST SYNC",false,{});
   label(g,"TEMPO",{135,889,92,14},10,muted,true);box(g,{135,905,92,25},bg,border,3);button(g,{135,905,19,25},"-",false,[this]{bpm=juce::jmax(40,bpm-1);});label(g,juce::String(bpm),{155,905,52,25},14,ink,true,juce::Justification::centred);button(g,{208,905,19,25},"+",false,[this]{bpm=juce::jmin(240,bpm+1);});label(g,"BPM",{231,905,30,25},10,muted);
-  field(g,{267,889,65,43},"MESURE",juce::String(beatsPerBar)+"/4");hit({267,889,65,43},[this]{beatsPerBar=beatsPerBar==4?3:4;beatPosition=0;});field(g,{584,889,110,43},"POSITION",positionText());
+  field(g,{267,889,65,43},"MESURE",juce::String(beatsPerBar)+"/4");hit({267,889,65,43},[this]{beatsPerBar=beatsPerBar==4?3:4;beatPosition=0;});box(g,{584,889,110,43},bg,border,4);tracked(g,"POSITION",{594,892,90,14},10,muted);tracked(g,positionText(),{594,908,90,20},15,ice);
   button(g,{709,894,33,34},"|<",false,[this]{beatPosition=0;});button(g,{748,894,33,34},u("■"),false,[this]{play=false;});
   button(g,{787,894,40,34},play?"II":u("▶"),play,[this]{play=!play;lastTick=juce::Time::getMillisecondCounterHiRes();});label(g,u("Aperçu visuel"),{930,895,160,32},12,muted);button(g,{885,894,34,34},u("↔"),loop,[this]{loop=!loop;});
   label(g,"SORTIE MASTER", {1248,890,125,25},10,muted,true);label(g,u("— dB"),{1376,890,61,25},11,muted,true);for(int i=0;i<18;++i){g.setColour(border);g.fillRect(1390.0f+i*6.2f,914.0f,4.0f,4.0f);g.fillRect(1390.0f+i*6.2f,920.0f,4.0f,4.0f);}
   label(g,u("Interface uniquement · aucun son ni MIDI émis"),{20,939,850,19},11,muted);
-  label(g,"FACTORY BANK / STYLE  /  v0.1.2.15",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
+  label(g,"FACTORY BANK / STYLE  /  v0.1.2.16",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
  }
 };
 #ifdef STYLE_UI_QA
