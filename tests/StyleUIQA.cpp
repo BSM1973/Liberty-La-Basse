@@ -8,6 +8,29 @@ bool styleHasArtwork(juce::AudioProcessorEditor&);
 bool styleHasReferenceArtwork(juce::AudioProcessorEditor&);
 bool runStyleFretClickQA(juce::AudioProcessorEditor&,juce::String&);
 bool runStyleInteractionQA(juce::AudioProcessorEditor&,juce::String&);
+void seedStyleUiState(juce::AudioProcessorEditor&);
+juce::String snapshotStyleUiState(juce::AudioProcessorEditor&);
+void syncStyleUiState(juce::AudioProcessorEditor&);
+bool stateQA(juce::String& report){
+ report="test,result\n";bool pass=true;auto record=[&](const char* name,bool ok){report+=juce::String(name)+","+(ok?"PASS":"FAIL")+"\n";pass=pass&&ok;};
+ std::unique_ptr<juce::AudioProcessor> first(createPluginFilter()),second(createPluginFilter());
+ std::unique_ptr<juce::AudioProcessorEditor> a(first->createEditor()),b(second->createEditor());
+ if(!a||!b)return false;
+ const auto baseline=snapshotStyleUiState(*b);
+ seedStyleUiState(*a);const auto expected=snapshotStyleUiState(*a);
+ juce::MemoryBlock saved;first->getStateInformation(saved);
+ record("nonempty-state",saved.getSize()>0&&expected!=baseline);
+ record("independent-instance",snapshotStyleUiState(*b)==baseline);
+ a.reset();a.reset(first->createEditor());record("editor-reopen",a&&snapshotStyleUiState(*a)==expected);
+ second->setStateInformation(saved.getData(),int(saved.getSize()));syncStyleUiState(*b);
+ record("restore-open-editor",snapshotStyleUiState(*b)==expected);
+ b.reset();b.reset(second->createEditor());record("restore-new-editor",b&&snapshotStyleUiState(*b)==expected);
+ const char bad[]="invalid JSON";second->setStateInformation(bad,int(sizeof(bad)-1));syncStyleUiState(*b);
+ record("invalid-state-ignored",snapshotStyleUiState(*b)==expected);
+ juce::MemoryBlock roundtrip;second->getStateInformation(roundtrip);
+ record("serialized-roundtrip",roundtrip==saved);
+ return pass;
+}
 int main(){
  juce::ScopedJuceInitialiser_GUI gui;
  std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
@@ -26,7 +49,9 @@ int main(){
  juce::String interactions;
  const bool interactionsOk=runStyleInteractionQA(*editor,interactions);
  if(!out.getChildFile("ui-interactions.csv").replaceWithText(interactions))return 11;
- if(!fretOk||!clickOk||!interactionsOk)return 9;
+ juce::String stateReport;const bool stateOk=stateQA(stateReport);
+ if(!out.getChildFile("ui-state.csv").replaceWithText(stateReport))return 12;
+ if(!fretOk||!clickOk||!interactionsOk||!stateOk)return 9;
  const int widths[]={1157,1542,1928};
  for(auto w:widths){
   editor->setSize(w,juce::roundToInt(w*960.0/1542.0));

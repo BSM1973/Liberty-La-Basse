@@ -12,9 +12,15 @@ const auto bg=juce::Colour(0xff101821), panel=juce::Colour(0xff1b242e), border=j
 const auto copper=juce::Colour(0xffc58d62), ink=juce::Colour(0xffeffcfd), muted=juce::Colour(0xff9aa8b4), ice=juce::Colour(0xff79c9e2);
 juce::String u(const char* s){return juce::String::fromUTF8(s);}
 using R=juce::Rectangle<float>;
+struct UiStateStore {
+ juce::CriticalSection mutex; juce::String json; uint64_t revision=0;
+ std::pair<juce::String,uint64_t> read(){const juce::ScopedLock l(mutex);return {json,revision};}
+ bool publish(const juce::String& value,uint64_t& seen){const juce::ScopedLock l(mutex);if(seen!=revision)return false;if(json!=value){json=value;++revision;}seen=revision;return true;}
+ void restore(const juce::String& value){const juce::ScopedLock l(mutex);json=value;++revision;}
+};
 class FoundationEditor final: public juce::AudioProcessorEditor, private juce::Timer {
 public:
- explicit FoundationEditor(juce::AudioProcessor& p):AudioProcessorEditor(p) {
+ explicit FoundationEditor(juce::AudioProcessor& p,UiStateStore& store):AudioProcessorEditor(p),uiStore(store) {
 #ifdef LA_BASSE_ARTWORK
  artwork=juce::ImageFileFormat::loadFrom(BinaryData::StyleArtwork_png,BinaryData::StyleArtwork_pngSize);
 #endif
@@ -23,7 +29,7 @@ public:
  setResizable(true,true);setResizeLimits(1000,622,2400,1494);
  if(auto* c=getConstrainer())c->setFixedAspectRatio(1542.0/960.0);
  search.setColour(juce::TextEditor::backgroundColourId,bg);search.setColour(juce::TextEditor::textColourId,ink);search.setColour(juce::TextEditor::outlineColourId,border);search.setTextToShowWhenEmpty(u("Rechercher un preset..."),muted);search.onTextChange=[this]{repaint();};addChildComponent(search);
- setSize(1542,960);startTimerHz(30);
+ setSize(1542,960);syncUi();publishUi();startTimerHz(30);
  }
  void resized() override {search.setBounds(juce::Rectangle<float>(402,287,656,30).transformedBy(juce::AffineTransform::scale(getWidth()/1542.0f,getHeight()/960.0f)).toNearestInt());}
  void paint(juce::Graphics& g) override {
@@ -34,7 +40,7 @@ public:
   songTrack(g);transport(g);
   if(presetOpen) presetDialog(g);
  }
- void mouseDown(const juce::MouseEvent& e) override { dispatchClick(point(e)); }
+ void mouseDown(const juce::MouseEvent& e) override { syncUi();dispatchClick(point(e));publishUi(); }
  void dispatchClick(juce::Point<float> p){
   hover=p;activeDrag=-1;
   if(!presetOpen&&tab==0&&!allArts&&velocityBounds().contains(p)){activeDrag=13;setVelocity(p.x);repaint();return;}
@@ -42,7 +48,7 @@ public:
   for(int i=int(dragZones.size())-1;i>=0;--i)if(dragZones[size_t(i)].r.contains(p)){activeDrag=dragZones[size_t(i)].index;dragStart=p.y;dragValue=values[size_t(activeDrag)];return;}
   for(auto it=hits.rbegin();it!=hits.rend();++it)if(it->r.contains(p)){auto fn=it->fn;fn();repaint();return;}
  }
- void mouseDrag(const juce::MouseEvent& e) override { dragTo(point(e)); }
+ void mouseDrag(const juce::MouseEvent& e) override { syncUi();dragTo(point(e));publishUi(); }
  void dragTo(juce::Point<float> pos){
   if(activeDrag==13){setVelocity(pos.x);repaint();return;}
   if(activeDrag==12){values[12]=1.0f-juce::jlimit(0.0f,1.0f,(pos.x-1203)/278);repaint();return;}
@@ -51,8 +57,14 @@ public:
  void mouseUp(const juce::MouseEvent&) override{activeDrag=-1;}
  void mouseMove(const juce::MouseEvent& e) override {hover=point(e);repaint();}
  void mouseExit(const juce::MouseEvent&) override {hover={-100,-100};repaint();}
- void mouseDoubleClick(const juce::MouseEvent& e) override {if(presetOpen){auto pos=point(e);if(R(402,378,610,273).contains(pos)){int row=int((pos.y-378)/39);for(int i=0;i<int(presets.size());++i)if(visiblePreset(i)){if(row--==0){selectPreset(i);closePresets();repaint();break;}}}}else if(!allArts){auto pos=point(e);for(const auto& d:dragZones)if(d.r.contains(pos)){values[size_t(d.index)]=defaults[size_t(d.index)];repaint();break;}}}
+ void mouseDoubleClick(const juce::MouseEvent& e) override {syncUi();if(presetOpen){auto pos=point(e);if(R(402,378,610,273).contains(pos)){int row=int((pos.y-378)/39);for(int i=0;i<int(presets.size());++i)if(visiblePreset(i)){if(row--==0){selectPreset(i);closePresets();repaint();break;}}}}else if(!allArts){auto pos=point(e);for(const auto& d:dragZones)if(d.r.contains(pos)){values[size_t(d.index)]=defaults[size_t(d.index)];repaint();break;}}publishUi();}
 #ifdef STYLE_UI_QA
+ juce::String qaStateSnapshot() const {return captureUi();}
+ void qaSyncState(){syncUi();}
+ void qaSeedState(){
+  selectPreset(2);art=21;selectFret(3,10);velocity=117;values[1]=.31f;values[12]=.82f;favourites[2]=true;bpm=147;beatsPerBar=3;mode=1;collapsed=true;follow=false;loop=false;
+  editTrack(0,12,"Pocket Motif");editTrack(1,12,u("Pré-refrain"));editTrack(2,12,"G7");publishUi();
+ }
  void qaState(int state){tab=0;mode=state==1?1:0;allArts=state==2;closePresets();collapsed=state==4;if(state==3)openPresets();repaint();}
  bool qaFret(juce::String& report){
   int checks=0,failed=0;
@@ -186,6 +198,37 @@ public:
 
 #endif
 private:
+ UiStateStore& uiStore; uint64_t uiRevision=0;
+ juce::String captureUi() const {
+  auto object=std::make_unique<juce::DynamicObject>();
+  object->setProperty("schema",1);object->setProperty("preset",preset);object->setProperty("articulation",art);
+  object->setProperty("string",stringIndex);object->setProperty("fret",fret);object->setProperty("velocity",velocity);
+  object->setProperty("bpm",bpm);object->setProperty("beats",beatsPerBar);object->setProperty("mode",mode);
+  object->setProperty("collapsed",collapsed);object->setProperty("follow",follow);object->setProperty("loop",loop);
+  juce::Array<juce::var> vals,favs,rec,sections,clips,chords;
+  for(float v:values)vals.add(juce::var(double(v)));for(bool v:favourites)favs.add(juce::var(v));for(int v:recent)rec.add(juce::var(v));
+  for(const auto& v:sectionNames)sections.add(juce::var(v));for(const auto& v:clipNames)clips.add(juce::var(v));for(const auto& v:chordNames)chords.add(juce::var(v));
+  object->setProperty("values",juce::var(vals));object->setProperty("favourites",juce::var(favs));object->setProperty("recent",juce::var(rec));
+  object->setProperty("sections",juce::var(sections));object->setProperty("clips",juce::var(clips));object->setProperty("chords",juce::var(chords));
+  return juce::JSON::toString(juce::var(object.release()),true);
+ }
+ void restoreUi(const juce::String& json){
+  auto root=juce::JSON::parse(json);auto* o=root.getDynamicObject();if(!o||int(o->getProperty("schema"))!=1)return;
+  auto number=[&](const char* name,int current,int lo,int hi){const auto v=o->getProperty(name);return v.isInt()||v.isInt64()?juce::jlimit(lo,hi,int(v)):current;};
+  auto flag=[&](const char* name,bool current){const auto v=o->getProperty(name);return v.isBool()?bool(v):current;};
+  preset=number("preset",preset,0,6);art=number("articulation",art,0,21);
+  selectFret(number("string",stringIndex,0,3),number("fret",fret,0,21));velocity=number("velocity",velocity,1,127);
+  bpm=number("bpm",bpm,40,240);beatsPerBar=number("beats",beatsPerBar,3,4);mode=number("mode",mode,0,1);
+  collapsed=flag("collapsed",collapsed);follow=flag("follow",follow);loop=flag("loop",loop);
+  auto vals=o->getProperty("values");if(auto* a=vals.getArray();a&&a->size()==int(values.size()))for(int i=0;i<a->size();++i){auto v=a->getReference(i);if(v.isDouble()||v.isInt()||v.isInt64()){double d=double(v);if(std::isfinite(d))values[size_t(i)]=float(juce::jlimit(0.0,1.0,d));}}
+  auto favs=o->getProperty("favourites");if(auto* a=favs.getArray();a&&a->size()==int(favourites.size()))for(int i=0;i<a->size();++i)if(a->getReference(i).isBool())favourites[size_t(i)]=bool(a->getReference(i));
+  auto rec=o->getProperty("recent");if(auto* a=rec.getArray();a&&a->size()<=7){recent.clear();for(const auto& v:*a){int n=int(v);if(v.isInt()&&n>=0&&n<7&&std::find(recent.begin(),recent.end(),n)==recent.end())recent.push_back(n);}if(recent.empty())recent.push_back(preset);}
+  auto strings=[&](const char* name,auto& target){auto data=o->getProperty(name);if(auto* a=data.getArray();a&&a->size()==int(target.size()))for(int i=0;i<a->size();++i)if(a->getReference(i).isString())target[size_t(i)]=a->getReference(i).toString().substring(0,80);};
+  strings("sections",sectionNames);strings("clips",clipNames);strings("chords",chordNames);
+  undoTrack.clear();redoTrack.clear();play=false;beatPosition=0;activeDrag=-1;allArts=false;closePresets();repaint();
+ }
+ void syncUi(){auto state=uiStore.read();if(state.second==uiRevision)return;uiRevision=state.second;if(state.first.isNotEmpty())restoreUi(state.first);}
+ void publishUi(){if(!uiStore.publish(captureUi(),uiRevision))syncUi();}
  struct Hit{R r;std::function<void()> fn;};struct Drag{R r;int index;};
  std::vector<Hit> hits;std::vector<Drag> dragZones;
  static constexpr std::array<const char*,9> tabs={"BASS","GROOVES","ÉDITEUR","DRUMS & KEYS","AUDIO TRACKER","MIXEUR","EFFETS","BIBLIOTHÈQUES","RÉGLAGES"};
@@ -241,9 +284,9 @@ private:
  }
  void undoArrangement(){if(undoTrack.empty())return;pushTrack(redoTrack);restoreTrack(undoTrack.back());undoTrack.pop_back();repaint();}
  void redoArrangement(){if(redoTrack.empty())return;pushTrack(undoTrack);restoreTrack(redoTrack.back());redoTrack.pop_back();repaint();}
- void timerCallback() override {double now=juce::Time::getMillisecondCounterHiRes();if(play&&lastTick>0){beatPosition+=(now-lastTick)*bpm/60000.0;double end=16.0*beatsPerBar;if(beatPosition>=end){if(loop)beatPosition=std::fmod(beatPosition,end);else{beatPosition=end-0.001;play=false;}}repaint();}lastTick=now;}
+ void timerCallback() override {syncUi();double now=juce::Time::getMillisecondCounterHiRes();if(play&&lastTick>0){beatPosition+=(now-lastTick)*bpm/60000.0;double end=16.0*beatsPerBar;if(beatPosition>=end){if(loop)beatPosition=std::fmod(beatPosition,end);else{beatPosition=end-0.001;play=false;}}repaint();}lastTick=now;}
  juce::String positionText() const {int measure=int(beatPosition/beatsPerBar)+1,beat=int(beatPosition)%beatsPerBar+1,part=int((beatPosition-std::floor(beatPosition))*4)+1;return juce::String(measure).paddedLeft('0',3)+"."+juce::String(beat)+"."+juce::String(part).paddedLeft('0',2);}
- void chooseTrack(int kind){juce::PopupMenu m;juce::StringArray names;if(kind==0)names=juce::StringArray{"Late Night","Pocket Motif","Open Lines"};else if(kind==1)names=juce::StringArray{"Intro","Couplet",u("Pré-refrain"),"Refrain","Pont","Solo","Outro"};else names=juce::StringArray{"Am7","Cmaj7","Dm7","E7","Fmaj7","G","G7","Am","C","Dm","Em"};for(int i=0;i<names.size();++i)m.addItem(i+1,names[i]);m.addSeparator();m.addItem(100,u("Effacer"));int bar=selectedBar;m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this),[safe=juce::Component::SafePointer<FoundationEditor>(this),kind,bar,names](int result){if(safe==nullptr||result==0)return;juce::String v=result==100?juce::String():names[result-1];safe->editTrack(kind,bar,v);});}
+ void chooseTrack(int kind){juce::PopupMenu m;juce::StringArray names;if(kind==0)names=juce::StringArray{"Late Night","Pocket Motif","Open Lines"};else if(kind==1)names=juce::StringArray{"Intro","Couplet",u("Pré-refrain"),"Refrain","Pont","Solo","Outro"};else names=juce::StringArray{"Am7","Cmaj7","Dm7","E7","Fmaj7","G","G7","Am","C","Dm","Em"};for(int i=0;i<names.size();++i)m.addItem(i+1,names[i]);m.addSeparator();m.addItem(100,u("Effacer"));int bar=selectedBar;m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this),[safe=juce::Component::SafePointer<FoundationEditor>(this),kind,bar,names](int result){if(safe==nullptr||result==0)return;juce::String v=result==100?juce::String():names[result-1];safe->syncUi();safe->editTrack(kind,bar,v);safe->publishUi();});}
  float dragStart=0,dragValue=0;
  juce::Image artwork,displayArtwork;
  void prepareArtwork(){
@@ -544,7 +587,7 @@ private:
   button(g,{787,894,40,34},play?"II":u("▶"),play,[this]{play=!play;lastTick=juce::Time::getMillisecondCounterHiRes();});label(g,u("Aperçu visuel"),{930,895,160,32},12,muted);button(g,{885,894,34,34},u("↔"),loop,[this]{loop=!loop;});
   label(g,"SORTIE MASTER", {1248,890,125,25},10,muted,true);label(g,u("— dB"),{1376,890,61,25},11,muted,true);for(int i=0;i<18;++i){g.setColour(border);g.fillRect(1390.0f+i*6.2f,914.0f,4.0f,4.0f);g.fillRect(1390.0f+i*6.2f,920.0f,4.0f,4.0f);}
   label(g,u("Interface uniquement · aucun son ni MIDI émis"),{20,939,850,19},11,muted);
-  label(g,"FACTORY BANK / STYLE  /  v0.1.2.14",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
+  label(g,"FACTORY BANK / STYLE  /  v0.1.2.15",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
  }
 };
 #ifdef STYLE_UI_QA
@@ -562,14 +605,16 @@ public:
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 0; }
     bool hasEditor() const override { return true; }
-    juce::AudioProcessorEditor* createEditor() override { return new FoundationEditor(*this); }
+    juce::AudioProcessorEditor* createEditor() override { return new FoundationEditor(*this,uiState); }
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram(int) override {}
     const juce::String getProgramName(int) override { return "Style"; }
     void changeProgramName(int,const juce::String&) override {}
-    void getStateInformation(juce::MemoryBlock& b) override { b.setSize(0); }
-    void setStateInformation(const void*,int) override {}
+    void getStateInformation(juce::MemoryBlock& b) override {const auto json=uiState.read().first;b.replaceAll(json.toRawUTF8(),size_t(json.getNumBytesAsUTF8()));}
+    void setStateInformation(const void* data,int bytes) override {if(data==nullptr||bytes<=0||bytes>65536)return;auto json=juce::String::fromUTF8(static_cast<const char*>(data),bytes);auto parsed=juce::JSON::parse(json);if(auto* o=parsed.getDynamicObject();o&&int(o->getProperty("schema"))==1)uiState.restore(json);}
+private:
+    UiStateStore uiState;
 };
 }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new Processor(); }
@@ -581,4 +626,7 @@ bool styleHasArtwork(juce::AudioProcessorEditor& e){return static_cast<Foundatio
 bool styleHasReferenceArtwork(juce::AudioProcessorEditor& e){return static_cast<FoundationEditor&>(e).qaReferenceArtwork();}
 bool runStyleFretClickQA(juce::AudioProcessorEditor& e,juce::String& report){return static_cast<FoundationEditor&>(e).qaFretClicks(report);}
 bool runStyleInteractionQA(juce::AudioProcessorEditor& e,juce::String& report){return static_cast<FoundationEditor&>(e).qaInteractions(report);}
+void seedStyleUiState(juce::AudioProcessorEditor& e){static_cast<FoundationEditor&>(e).qaSeedState();}
+juce::String snapshotStyleUiState(juce::AudioProcessorEditor& e){return static_cast<FoundationEditor&>(e).qaStateSnapshot();}
+void syncStyleUiState(juce::AudioProcessorEditor& e){static_cast<FoundationEditor&>(e).qaSyncState();}
 #endif
