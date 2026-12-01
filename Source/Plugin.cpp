@@ -67,7 +67,7 @@ public:
   selectPreset(2);art=21;selectFret(3,10);velocity=117;values[1]=.31f;values[12]=.82f;favourites[2]=true;bpm=147;beatsPerBar=3;mode=1;collapsed=true;follow=false;loop=false;
   editTrack(0,12,"Pocket Motif");editTrack(1,12,u("Pré-refrain"));editTrack(2,12,"G7");publishUi();
  }
- void qaState(int state){setTab(state==5?1:0);mode=state==1?1:0;allArts=state==2;closePresets();collapsed=state==4;if(state==3)openPresets();if(state==5){resetGrooveFilters();grooveAuto=false;grooveSwing=16;grooveHuman=12;grooveVariation=0;selectGroove(0);groovePlaying=false;}repaint();}
+ void qaState(int state){setTab(state==5?1:0);mode=state==1?1:0;allArts=state==2;closePresets();collapsed=state==4;if(state==3)openPresets();if(state==5){resetGrooveFilters();rhythmOpen=false;grooveAuto=false;grooveSwing=16;grooveHuman=12;grooveVariation=0;selectGroove(0);grooveTempo=grooveBank[0].tempo;groovePlaying=false;}repaint();}
  bool qaFret(juce::String& report){
   int checks=0,failed=0;
   report="width,height,collapsed,string,fret,midi,x,y,result\n";
@@ -176,15 +176,15 @@ public:
    qaState(0);setSize(w,juce::roundToInt(w*960.0/1542.0));
    restoreTrack(initialTrack);undoTrack.clear();redoTrack.clear();
    editTrack(0,12,"Pocket Motif");editTrack(1,12,"Outro");editTrack(2,12,"Dm7");
-   record(w,"arrangement-edit",clipNames[3]=="Pocket Motif"&&sectionNames[3]=="Outro"&&chordNames[12]=="Dm7");
+   record(w,"arrangement-edit",trackClips[12].name=="Pocket Motif"&&sectionNames[3]=="Outro"&&chordNames[12]=="Dm7");
    if(!paintNow())return false;dispatchClick({1022,38});
    record(w,"undo-chord",chordNames[12]==initialTrack.chords[12]&&sectionNames[3]=="Outro");
    if(!paintNow())return false;dispatchClick({1022,38});
-   record(w,"undo-section",sectionNames[3]==initialTrack.sections[3]&&clipNames[3]=="Pocket Motif");
+   record(w,"undo-section",sectionNames[3]==initialTrack.sections[3]&&trackClips[12].name=="Pocket Motif");
    if(!paintNow())return false;dispatchClick({1022,38});
-   record(w,"undo-clip",clipNames[3]==initialTrack.clips[3]&&undoTrack.empty());
+   record(w,"undo-clip",trackClips[12].name==initialTrack.clips[12].name&&undoTrack.empty());
    if(!paintNow())return false;dispatchClick({1060,38});
-   record(w,"redo-clip",clipNames[3]=="Pocket Motif"&&sectionNames[3]==initialTrack.sections[3]);
+   record(w,"redo-clip",trackClips[12].name=="Pocket Motif"&&sectionNames[3]==initialTrack.sections[3]);
    if(!paintNow())return false;dispatchClick({1060,38});
    record(w,"redo-section",sectionNames[3]=="Outro");
    if(!paintNow())return false;dispatchClick({1060,38});
@@ -223,9 +223,9 @@ public:
    grooveGenre=7;refreshGrooveSelection();record(w,"groove-genre",grooveVisible(0)&&!grooveVisible(1));resetGrooveFilters();
    selectGroove(0);if(!paintNow())return false;dispatchClick({1474,261});record(w,"groove-preview",groovePlaying);dispatchClick({1474,261});record(w,"groove-preview-stop",!groovePlaying);
    setGrooveSlider(0,1480);record(w,"groove-tempo-max",grooveTempo==240);setGrooveSlider(1,1190);record(w,"groove-swing-min",grooveSwing==0);
-   selectedBar=12;insertGroove(0,selectedBar);record(w,"groove-insert",clipNames[3]=="Midnight Pocket");undoArrangement();record(w,"groove-undo",clipNames[3]==savedTrack.clips[3]);
-   record(w,"groove-length-guard",!grooveCanInsert(3)&&!grooveCanInsert(5));
-   if(!paintNow())return false;dispatchClick({400,330});dragTo({1250,840});finishGrooveDrag({1250,840});record(w,"groove-drop",clipNames[3]=="Midnight Pocket");restoreTrack(savedTrack);undoTrack.clear();redoTrack.clear();grooveFavourites=savedFavourites;
+   selectedBar=12;insertGroove(0,selectedBar);record(w,"groove-insert",trackClips[12].name=="Midnight Pocket");undoArrangement();record(w,"groove-undo",trackClips[12].name==savedTrack.clips[12].name);
+   record(w,"groove-length-guard",!grooveCanPlace(3,12)&&grooveCanPlace(5,12));
+   if(!paintNow())return false;dispatchClick({400,330});dragTo({1250,840});finishGrooveDrag({1250,840});record(w,"groove-drop",trackClips[12].name=="Midnight Pocket");restoreTrack(savedTrack);undoTrack.clear();redoTrack.clear();grooveFavourites=savedFavourites;
    openPresets();record(w,"groove-modal-hide",!grooveSearch.isVisible());closePresets();setTab(0);record(w,"groove-leave",!grooveSearch.isVisible()&&!groovePlaying);
   }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
@@ -239,10 +239,30 @@ public:
    resetGrooveFilters();grooveSection=3;refreshGrooveSelection();record(w,"groove-section-filter",grooveVisible(2)&&grooveVisible(4)&&!grooveVisible(0));
    resetGrooveFilters();selectGroove(0);similarGrooves();record(w,"groove-similar-genre",grooveGenre==7&&grooveVisible(0)&&!grooveVisible(1));
    resetGrooveFilters();selectGroove(0);if(!paintNow())return false;dispatchClick({1111,330});record(w,"groove-inline-preview",groovePlaying);dispatchClick({1111,330});record(w,"groove-inline-stop",!groovePlaying);
-   selectedBar=12;if(!paintNow())return false;dispatchClick({1391,631});record(w,"groove-add-button",clipNames[3]=="Midnight Pocket");restoreTrack(savedTrack);undoTrack.clear();redoTrack.clear();
+   selectedBar=12;if(!paintNow())return false;dispatchClick({1391,631});record(w,"groove-add-button",trackClips[12].name=="Midnight Pocket");restoreTrack(savedTrack);undoTrack.clear();redoTrack.clear();
   }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
-  return checks==456&&failures==0;
+  for(int w:{1157,1542,1928}){
+   qaState(5);setSize(w,juce::roundToInt(w*960.0/1542.0));if(!paintNow())return false;
+   dispatchClick({1310,210});record(w,"rhythm-open",rhythmOpen);if(!paintNow())return false;dispatchClick({658,210});record(w,"rhythm-step",rhythmMask==1u);
+   rhythmMask=0;for(int j=0;j<16;++j)if(grooveVisualNote(2,j,0))rhythmMask|=1u<<j;refreshGrooveSelection();record(w,"rhythm-match",grooveVisible(2)&&!grooveVisible(0));
+   clearRhythm();record(w,"rhythm-clear",rhythmMask==0&&grooveVisible(0)&&grooveVisible(2));
+   trackClips={};undoTrack.clear();redoTrack.clear();selectGroove(5);grooveVariation=2;grooveSwing=63;grooveHuman=41;grooveTempo=111;
+   record(w,"clip-two-bars",insertGroove(5,1)&&trackClips[1].bars==2&&clipAt(trackClips,2)==1);
+   record(w,"clip-parameters",trackClips[1].variation==2&&trackClips[1].swing==63&&trackClips[1].human==41&&trackClips[1].tempo==111);
+   selectGroove(0);record(w,"clip-four-bars",insertGroove(0,3)&&trackClips[3].bars==4&&clipAt(trackClips,6)==3);
+   selectGroove(3);record(w,"clip-eight-bars",insertGroove(3,8)&&trackClips[8].bars==8&&clipAt(trackClips,15)==8);
+   auto before=trackClips;auto hist=undoTrack.size();record(w,"clip-overlap-guard",!insertGroove(3,4)&&trackClips==before&&undoTrack.size()==hist);
+   record(w,"clip-end-guard",!insertGroove(3,9)&&trackClips==before);
+   undoArrangement();record(w,"clip-undo-eight",clipAt(trackClips,15)==-1);redoArrangement();record(w,"clip-redo-eight",trackClips==before);
+   auto json=juce::var(serializeClips());trackClips={};record(w,"clip-roundtrip",restoreClips(json)&&trackClips==before);
+   removeClip(2);record(w,"clip-remove-covered-bar",clipAt(trackClips,1)==-1&&clipAt(trackClips,2)==-1);undoArrangement();record(w,"clip-undo-remove",trackClips==before);
+   juce::Array<juce::var> legacy;legacy.add("Legacy A");legacy.add("");legacy.add("Legacy B");legacy.add("");migrateLegacyClips(juce::var(legacy));record(w,"clip-legacy-migration",trackClips[0].name=="Legacy A"&&trackClips[8].bars==4&&clipAt(trackClips,7)==-1);
+   trackClips={};resetGrooveFilters();selectGroove(5);if(!paintNow())return false;dispatchClick({400,330+34*5});dragTo({159+84.7f*10+10,840});finishGrooveDrag({159+84.7f*10+10,840});record(w,"clip-drop-two",trackClips[10].bars==2&&trackClips[10].groove==5);
+   restoreTrack(savedTrack);undoTrack.clear();redoTrack.clear();
+  }
+  qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
+  return checks==507&&failures==0;
  }
 
 #endif
@@ -256,9 +276,9 @@ private:
   object->setProperty("collapsed",collapsed);object->setProperty("follow",follow);object->setProperty("loop",loop);
   juce::Array<juce::var> vals,favs,rec,sections,clips,chords;
   for(float v:values)vals.add(juce::var(double(v)));for(bool v:favourites)favs.add(juce::var(v));for(int v:recent)rec.add(juce::var(v));
-  for(const auto& v:sectionNames)sections.add(juce::var(v));for(const auto& v:clipNames)clips.add(juce::var(v));for(const auto& v:chordNames)chords.add(juce::var(v));
+  for(const auto& v:sectionNames)sections.add(juce::var(v));for(int i=0;i<4;++i){const auto& c=trackClips[size_t(i*4)];clips.add(juce::var(c.bars==4?c.name:juce::String()));}for(const auto& v:chordNames)chords.add(juce::var(v));
   object->setProperty("values",juce::var(vals));object->setProperty("favourites",juce::var(favs));object->setProperty("recent",juce::var(rec));
-  object->setProperty("sections",juce::var(sections));object->setProperty("clips",juce::var(clips));object->setProperty("chords",juce::var(chords));
+  object->setProperty("sections",juce::var(sections));object->setProperty("clips",juce::var(clips));object->setProperty("trackClips",juce::var(serializeClips()));object->setProperty("chords",juce::var(chords));
   juce::Array<juce::var> gf;for(bool v:grooveFavourites)gf.add(juce::var(v));object->setProperty("grooveFavourites",juce::var(gf));
   return juce::JSON::toString(juce::var(object.release()),true);
  }
@@ -274,7 +294,7 @@ private:
   auto favs=o->getProperty("favourites");if(auto* a=favs.getArray();a&&a->size()==int(favourites.size()))for(int i=0;i<a->size();++i)if(a->getReference(i).isBool())favourites[size_t(i)]=bool(a->getReference(i));
   auto rec=o->getProperty("recent");if(auto* a=rec.getArray();a&&a->size()<=7){recent.clear();for(const auto& v:*a){int n=int(v);if(v.isInt()&&n>=0&&n<7&&std::find(recent.begin(),recent.end(),n)==recent.end())recent.push_back(n);}if(recent.empty())recent.push_back(preset);}
   auto strings=[&](const char* name,auto& target){auto data=o->getProperty(name);if(auto* a=data.getArray();a&&a->size()==int(target.size()))for(int i=0;i<a->size();++i)if(a->getReference(i).isString())target[size_t(i)]=a->getReference(i).toString().substring(0,80);};
-  strings("sections",sectionNames);strings("clips",clipNames);strings("chords",chordNames);
+  strings("sections",sectionNames);if(o->hasProperty("trackClips")){restoreClips(o->getProperty("trackClips"));}else migrateLegacyClips(o->getProperty("clips"));strings("chords",chordNames);
   auto gf=o->getProperty("grooveFavourites");if(auto* a=gf.getArray();a&&a->size()==9)for(int i=0;i<9;++i)if(a->getReference(i).isBool())grooveFavourites[size_t(i)]=bool(a->getReference(i));refreshGrooveSelection();groovePlaying=false;
   undoTrack.clear();redoTrack.clear();play=false;beatPosition=0;activeDrag=-1;allArts=false;closePresets();repaint();
  }
@@ -318,19 +338,50 @@ private:
  double beatPosition=0,lastTick=0;
  int beatsPerBar=4,selectedBar=0;
  std::array<juce::String,4> sectionNames={ "Intro","Couplet","Refrain","" };
- std::array<juce::String,4> clipNames={ "Late Night","Pocket Motif","Open Lines","" };
+ struct TrackClip {
+  juce::String name;int bars=0,groove=-1,variation=0,swing=16,human=12,tempo=108;
+  bool operator==(const TrackClip&) const = default;
+ };
+ using ClipArray=std::array<TrackClip,16>;
+ ClipArray trackClips=[] {ClipArray a{};a[0]={"Late Night",4};a[4]={"Pocket Motif",4};a[8]={"Open Lines",4};return a;}();
+ static int clipAt(const ClipArray& clips,int bar){if(bar<0||bar>=16)return -1;for(int i=0;i<=bar;++i)if(clips[size_t(i)].bars>0&&i+clips[size_t(i)].bars>bar)return i;return -1;}
+ static bool canPlaceClip(const ClipArray& clips,int start,int length){
+  if(start<0||start>=16||(length!=2&&length!=4&&length!=8)||start+length>16)return false;
+  for(int i=0;i<16;++i){const auto& c=clips[size_t(i)];if(i!=start&&c.bars>0&&i<start+length&&start<i+c.bars)return false;}return true;
+ }
+ bool putClip(int start,const TrackClip& clip){
+  if(!canPlaceClip(trackClips,start,clip.bars))return false;
+  if(trackClips[size_t(start)]==clip)return true;
+  pushTrack(undoTrack);redoTrack.clear();trackClips[size_t(start)]=clip;repaint();return true;
+ }
+ void removeClip(int bar){int start=clipAt(trackClips,bar);if(start<0)return;pushTrack(undoTrack);redoTrack.clear();trackClips[size_t(start)]={};repaint();}
+ void migrateLegacyClips(const juce::var& legacy){if(auto* a=legacy.getArray();a&&a->size()==4){ClipArray next{};for(int i=0;i<4;++i){auto v=a->getReference(i);if(v.isString()&&v.toString().isNotEmpty())next[size_t(i*4)]={v.toString().substring(0,80),4};}trackClips=next;}}
+ juce::Array<juce::var> serializeClips() const {
+  juce::Array<juce::var> out;for(int i=0;i<16;++i){const auto& c=trackClips[size_t(i)];if(!c.bars)continue;auto o=std::make_unique<juce::DynamicObject>();o->setProperty("start",i);o->setProperty("name",c.name);o->setProperty("bars",c.bars);o->setProperty("groove",c.groove);o->setProperty("variation",c.variation);o->setProperty("swing",c.swing);o->setProperty("human",c.human);o->setProperty("tempo",c.tempo);out.add(juce::var(o.release()));}return out;
+ }
+ bool restoreClips(const juce::var& data){
+  auto* a=data.getArray();if(!a||a->size()>8)return false;ClipArray next{};
+  for(const auto& entry:*a){auto* o=entry.getDynamicObject();if(!o)return false;
+   auto n=[&](const char* key,int lo,int hi,int& dst){auto v=o->getProperty(key);if(!v.isInt()&&!v.isInt64())return false;auto x=static_cast<juce::int64>(v);if(x<lo||x>hi)return false;dst=int(x);return true;};
+   int start=0;TrackClip c;auto name=o->getProperty("name");if(!name.isString())return false;c.name=name.toString().substring(0,80);
+   if(c.name.isEmpty()||!n("start",0,15,start)||!n("bars",2,8,c.bars)||!n("groove",-1,8,c.groove)||!n("variation",0,2,c.variation)||!n("swing",0,100,c.swing)||!n("human",0,100,c.human)||!n("tempo",40,240,c.tempo)||next[size_t(start)].bars||!canPlaceClip(next,start,c.bars))return false;
+   if(c.groove>=0&&(c.name!=u(grooveBank[size_t(c.groove)].name)||c.bars!=grooveBank[size_t(c.groove)].bars))return false;
+   next[size_t(start)]=c;
+  }trackClips=next;return true;
+ }
  std::array<juce::String,16> chordNames={"Am7","Am7","Dm7","E7","Am7","Cmaj7","Dm7","G7","Fmaj7","G","Am7","Am7","","","",""};
  struct TrackState {
-  std::array<juce::String,4> sections,clips;
+  std::array<juce::String,4> sections;ClipArray clips;
   std::array<juce::String,16> chords;
  };
  std::vector<TrackState> undoTrack,redoTrack;
- TrackState trackState() const {return {sectionNames,clipNames,chordNames};}
- void restoreTrack(const TrackState& state){sectionNames=state.sections;clipNames=state.clips;chordNames=state.chords;}
+ TrackState trackState() const {return {sectionNames,trackClips,chordNames};}
+ void restoreTrack(const TrackState& state){sectionNames=state.sections;trackClips=state.clips;chordNames=state.chords;}
  void pushTrack(std::vector<TrackState>& history){if(history.size()>=64)history.erase(history.begin());history.push_back(trackState());}
  void editTrack(int kind,int bar,const juce::String& value){
   if(bar<0||bar>=16||kind<0||kind>2)return;
-  auto& slot=kind==0?clipNames[size_t(bar/4)]:kind==1?sectionNames[size_t(bar/4)]:chordNames[size_t(bar)];
+  if(kind==0){if(value.isEmpty())removeClip(bar);else putClip((bar/4)*4,{value,4});return;}
+  auto& slot=kind==1?sectionNames[size_t(bar/4)]:chordNames[size_t(bar)];
   if(slot==value)return;
   pushTrack(undoTrack);redoTrack.clear();slot=value;repaint();
  }
@@ -678,13 +729,14 @@ private:
  {"Chrome & Dust","Disco","4/4",114,4,"Slap","Refrain",4},
  {"Signal After Dark","R&B","4/4",82,2,"Paume","Intro",2},
  {"Golden Hour","Pop","4/4",104,4,"Doigts","Refrain",2},
- {"Southbound Reel","Blues","12/8",92,4,"Doigts","Couplet",3},
+ {"Southbound Reel","Blues","12/8",92,8,"Doigts","Couplet",3},
  {"Mercury Bend","Fusion","7/8",118,4,"Slap","Pont",5}}};
  static constexpr std::array<const char*,18> grooveGenres={"Tous","Pop","Rock","Hard Rock","Metal","Blues","Jazz","Funk","Soul","R&B","Fusion","Country","Reggae","Disco","Latin","Progressive","Electronic","Cinematic"};
  juce::TextEditor grooveSearch;
  std::array<bool,9> grooveFavourites{};
  int grooveGenre=0,grooveTechnique=0,grooveSection=0,grooveSignature=0,grooveTempoFilter=0,grooveSelected=0,grooveTempo=96,grooveSwing=16,grooveHuman=12,grooveVariation=0,grooveSlider=-1,grooveDragItem=-1;
- bool grooveOnlyFavourites=false,grooveAuto=false,groovePlaying=false,grooveDragging=false;
+ bool grooveOnlyFavourites=false,grooveAuto=false,groovePlaying=false,grooveDragging=false,rhythmOpen=false;
+ unsigned rhythmMask=0;juce::String grooveNotice;
  double groovePreviewStart=0;
  juce::Point<float> grooveDragOrigin{},grooveDragPoint{};
  void setupGrooves(){
@@ -697,7 +749,7 @@ private:
   switch(kind){case 0:return {"Toutes","Doigts",u("Médiator"),"Slap","Paume"};case 1:return {"Toutes","Intro","Couplet","Refrain","Pont"};case 2:return {"Toutes","4/4","6/8","12/8","7/8"};case 3:return {"Tous","Moins de 90","90 - 110","Plus de 110"};default:return {"A / Original","B / Variation","C / Variation"};}
  }
  int& grooveFilterValue(int kind){if(kind==0)return grooveTechnique;if(kind==1)return grooveSection;if(kind==2)return grooveSignature;if(kind==3)return grooveTempoFilter;return grooveVariation;}
- bool grooveVisible(int i) const{
+ bool grooveBaseVisible(int i) const{
   if(i<0||i>=int(grooveBank.size()))return false;const auto& d=grooveBank[size_t(i)];
   if(grooveOnlyFavourites&&!grooveFavourites[size_t(i)])return false;
   if(grooveGenre&&u(d.genre)!=u(grooveGenres[size_t(grooveGenre)]))return false;
@@ -707,33 +759,47 @@ private:
   if(grooveTempoFilter==1&&d.tempo>=90)return false;if(grooveTempoFilter==2&&(d.tempo<90||d.tempo>110))return false;if(grooveTempoFilter==3&&d.tempo<=110)return false;
   auto q=grooveSearch.getText().trim();return q.isEmpty()||u(d.name).containsIgnoreCase(q)||u(d.genre).containsIgnoreCase(q)||u(d.technique).containsIgnoreCase(q);
  }
+ int rhythmDistance(int id) const{int d=0;for(int j=0;j<16;++j)if(bool(rhythmMask&(1u<<j))!=grooveVisualNote(id,j,0))++d;return d;}
+ bool grooveVisible(int i) const{
+  if(!grooveBaseVisible(i))return false;if(!rhythmMask)return true;int d=rhythmDistance(i);for(int k=0;k<9;++k)if(grooveBaseVisible(k)&&rhythmDistance(k)<d)return false;return true;
+ }
+ void setRhythmStep(int i){if(i<0||i>=16)return;rhythmMask^=(1u<<i);refreshGrooveSelection();repaint();}
+ void clearRhythm(){rhythmMask=0;refreshGrooveSelection();repaint();}
  void startGroovePreview(){if(grooveVisible(grooveSelected)){groovePlaying=true;groovePreviewStart=juce::Time::getMillisecondCounterHiRes();}}
  void toggleGroovePreview(){if(groovePlaying)groovePlaying=false;else startGroovePreview();repaint();}
- void selectGroove(int i){if(!grooveVisible(i))return;grooveSelected=i;grooveTempo=grooveBank[size_t(i)].tempo;groovePlaying=false;if(grooveAuto)startGroovePreview();}
+ void selectGroove(int i){if(!grooveVisible(i))return;if(grooveSelected!=i){grooveTempo=grooveBank[size_t(i)].tempo;grooveNotice.clear();}grooveSelected=i;groovePlaying=false;if(grooveAuto)startGroovePreview();}
  void refreshGrooveSelection(){if(grooveVisible(grooveSelected))return;groovePlaying=false;grooveSelected=-1;for(int i=0;i<9;++i)if(grooveVisible(i)){selectGroove(i);break;}}
- void resetGrooveFilters(){grooveGenre=grooveTechnique=grooveSection=grooveSignature=grooveTempoFilter=0;grooveOnlyFavourites=false;grooveSearch.setText("",false);refreshGrooveSelection();}
+ void resetGrooveFilters(){rhythmMask=0;grooveNotice.clear();grooveGenre=grooveTechnique=grooveSection=grooveSignature=grooveTempoFilter=0;grooveOnlyFavourites=false;grooveSearch.setText("",false);refreshGrooveSelection();}
  void chooseGrooveFilter(int kind){auto opts=grooveOptions(kind);juce::PopupMenu m;for(int i=0;i<opts.size();++i)m.addItem(i+1,opts[i],true,grooveFilterValue(kind)==i);
   m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this),[safe=juce::Component::SafePointer<FoundationEditor>(this),kind,opts](int result){if(safe==nullptr||result<1||result>opts.size()||safe->tab!=1||safe->presetOpen)return;safe->grooveFilterValue(kind)=result-1;safe->refreshGrooveSelection();safe->repaint();});}
- bool grooveCanInsert(int i) const{return grooveVisible(i)&&grooveBank[size_t(i)].bars==4;}
- void insertGroove(int i,int bar){if(!grooveCanInsert(i)||bar<0||bar>=16)return;selectedBar=bar;editTrack(0,bar,u(grooveBank[size_t(i)].name));}
+ bool grooveCanPlace(int i,int bar) const{return grooveVisible(i)&&canPlaceClip(trackClips,bar,grooveBank[size_t(i)].bars);}
+ bool grooveCanInsert(int i) const{return grooveCanPlace(i,selectedBar);}
+ bool insertGroove(int i,int bar){
+  if(!grooveCanPlace(i,bar)){grooveNotice=u("Emplacement indisponible : chevauchement ou fin de piste.");repaint();return false;}
+  const auto& d=grooveBank[size_t(i)];TrackClip c{u(d.name),d.bars,i,grooveVariation,grooveSwing,grooveHuman,grooveTempo};
+  if(!putClip(bar,c))return false;selectedBar=bar;grooveNotice=u("Groove ajouté : mesure ")+juce::String(bar+1)+" / "+juce::String(d.bars)+u(" mesures.");return true;
+ }
  void similarGrooves(){if(!grooveVisible(grooveSelected))return;auto genre=u(grooveBank[size_t(grooveSelected)].genre);resetGrooveFilters();for(int i=1;i<int(grooveGenres.size());++i)if(u(grooveGenres[size_t(i)])==genre){grooveGenre=i;break;}refreshGrooveSelection();}
  static R grooveSliderBounds(int i){return R(1190,480.0f+38.0f*i,290,18);}
  void setGrooveSlider(int i,float x){auto r=grooveSliderBounds(i);float v=juce::jlimit(0.0f,1.0f,(x-r.getX())/r.getWidth());if(i==0){grooveTempo=40+juce::roundToInt(v*200);if(groovePlaying)groovePreviewStart=juce::Time::getMillisecondCounterHiRes();}else if(i==1)grooveSwing=juce::roundToInt(v*100);else grooveHuman=juce::roundToInt(v*100);}
- void beginGrooveDrag(int i){selectGroove(i);if(!grooveCanInsert(i)||collapsed)return;grooveDragItem=i;grooveDragOrigin=hover;grooveDragPoint=hover;grooveDragging=false;}
+ void beginGrooveDrag(int i){selectGroove(i);if(!grooveVisible(i)||collapsed)return;grooveDragItem=i;grooveDragOrigin=hover;grooveDragPoint=hover;grooveDragging=false;}
  void updateGrooveDrag(juce::Point<float> pos){grooveDragPoint=pos;if(pos.getDistanceFrom(grooveDragOrigin)>5)grooveDragging=true;repaint();}
  void finishGrooveDrag(juce::Point<float> pos){if(grooveDragging&&!collapsed&&R(159,809,1355.2f,61).contains(pos))insertGroove(grooveDragItem,juce::jlimit(0,15,int((pos.x-159)/84.7f)));grooveDragItem=-1;grooveDragging=false;repaint();}
  static bool grooveVisualNote(int id,int step,int variation){return (step+id+variation)%7!=6;}
- static float grooveVisualPitch(int id,int step,int variation,int human){return .30f+.115f*((step*3+id+variation+(human/25)*(step%3))%5);}
+ static float grooveVisualPitch(int id,int step,int variation){return .30f+.115f*((step*3+id+variation)%5);}
+ static float grooveVisualOffset(int id,int j,int swing,int human){return juce::jlimit(0.0f,.20f,(j%2?swing*.0015f:0.0f)+human*.0005f*float((id+j*3)%3));}
  void groovePreviewGrid(juce::Graphics& g,R r,int id){
   box(g,r,bg,border,3);if(id<0)return;const auto& d=grooveBank[size_t(id)];auto inner=r.reduced(7,8).withTrimmedBottom(13);float step=inner.getWidth()/16;
   g.setColour(border);for(int i=0;i<=16;++i)g.drawVerticalLine(int(inner.getX()+step*i),inner.getY(),inner.getBottom());for(int j=0;j<=4;++j)g.drawHorizontalLine(int(inner.getY()+inner.getHeight()*j/4),inner.getX(),inner.getRight());
-  for(int j=0;j<16;++j){if(!grooveVisualNote(id,j,grooveVariation))continue;float x=inner.getX()+step*j+1+(j%2?grooveSwing*.015f:0);float y=inner.getY()+inner.getHeight()*grooveVisualPitch(id,j,grooveVariation,grooveHuman);g.setColour(copper.withAlpha(j%3==0?.95f:.72f));g.fillRoundedRectangle(R(x,y,step*.78f,5),1);}
-  for(int i=0;i<4;++i)label(g,juce::String(1+i*d.bars/4).paddedLeft('0',2),R(inner.getX()+i*inner.getWidth()/4,inner.getBottom()+1,40,12),9,muted);
+  for(int j=0;j<16;++j){if(!grooveVisualNote(id,j,grooveVariation))continue;float x=inner.getX()+step*(j+grooveVisualOffset(id,j,grooveSwing,grooveHuman))+1;float y=inner.getY()+inner.getHeight()*grooveVisualPitch(id,j,grooveVariation);g.setColour(copper.withAlpha(j%3==0?.95f:.72f));g.fillRoundedRectangle(R(x,y,step*.78f,5),1);}
+  for(int i=0;i<d.bars;++i)label(g,juce::String(i+1).paddedLeft('0',2),R(inner.getX()+i*inner.getWidth()/d.bars,inner.getBottom()+1,inner.getWidth()/d.bars,12),9,muted);
   if(groovePlaying){double beats=d.bars*juce::String(d.sig).getIntValue();double duration=juce::jmax(1.0,beats*60000.0/grooveTempo);float progress=float(std::fmod(juce::jmax(0.0,juce::Time::getMillisecondCounterHiRes()-groovePreviewStart),duration)/duration);g.setColour(ice);g.drawVerticalLine(int(inner.getX()+progress*inner.getWidth()),inner.getY(),inner.getBottom());}
  }
  void grooves(juce::Graphics& g){
-  box(g,{20,138,1500,550},bg,border,4);tracked(g,u("02 / SONGWRITING   ·   APERÇU"),{41,150,650,23},11,copper);label(g,"Navigateur de grooves",{41,176,950,39},28,ink,true);label(g,u("Trouvez le mouvement juste, du premier motif au dernier refrain."),{41,216,960,20},14,muted);
-  button(g,{1333,194,163,32},u("Aperçu auto"),grooveAuto,[this]{grooveAuto=!grooveAuto;if(grooveAuto)startGroovePreview();else groovePlaying=false;});
+  box(g,{20,138,1500,550},bg,border,4);tracked(g,u("02 / SONGWRITING   ·   APERÇU"),{41,150,650,23},11,copper);label(g,"Navigateur de grooves",{41,176,565,39},28,ink,true);label(g,u("Trouvez le mouvement juste, du premier motif au dernier refrain."),{41,216,590,20},14,muted);
+  button(g,{1236,194,152,32},u("Recherche rythmique"),rhythmOpen,[this]{rhythmOpen=!rhythmOpen;if(!rhythmOpen)clearRhythm();});
+  button(g,{1395,194,101,32},u("Aperçu auto"),grooveAuto,[this]{grooveAuto=!grooveAuto;if(grooveAuto)startGroovePreview();else groovePlaying=false;});
+  if(rhythmOpen){tracked(g,u("RYTHME / 16 PAS"),{645,174,280,18},10,copper);for(int j=0;j<16;++j){R r(645+30.0f*j,196,26,29);bool on=(rhythmMask&(1u<<j))!=0;box(g,r,on?copper:panel,j%4==0?copper.darker(.3f):border,3);label(g,juce::String(j+1),r,10,on?bg:muted,true,juce::Justification::centred);hit(r,[this,j]{setRhythmStep(j);});}button(g,{1130,196,92,29},u("Effacer"),false,[this]{clearRhythm();});}
   box(g,{41,242,217,412});box(g,{53,250,24,24},bg,border,3);tracked(g,"01",{53,250,24,24},10,copper,juce::Justification::centred);label(g,"Filtres",{85,247,72,30},13,ink,true);button(g,{165,248,81,27},u("Réinitialiser"),false,[this]{resetGrooveFilters();});
   tracked(g,"GENRE MUSICAL",{53,284,190,20},10,muted);
   for(int i=0;i<int(grooveGenres.size());++i){float x=53+65.0f*(i%3),y=309+33.0f*(i/3);R r(x,y,62,29);bool active=grooveGenre==i;box(g,r,active?panel.overlaidWith(copper.withAlpha(.16f)):(r.contains(hover)?panel.brighter(.05f):panel.darker(.06f)),active?copper.darker(.30f):border,3);label(g,u(grooveGenres[size_t(i)]),r.reduced(3,0),11,active?copper:ink,active,juce::Justification::centred);hit(r,[this,i]{grooveGenre=i;refreshGrooveSelection();});}
@@ -755,7 +821,7 @@ private:
    {R r(1093,ry+4,36,26);g.setColour(groovePlaying&&selected?ice:muted);float x=r.getCentreX(),y=r.getCentreY();if(groovePlaying&&selected){g.fillRect(R(x-4,y-5,2.5f,10));g.fillRect(R(x+1.5f,y-5,2.5f,10));}else{juce::Path playIcon;playIcon.addTriangle(x-3,y-5,x-3,y+5,x+5,y);g.strokePath(playIcon,juce::PathStrokeType(1.1f));}hit(r,[this,i]{if(grooveSelected==i&&groovePlaying)groovePlaying=false;else{selectGroove(i);startGroovePreview();}});}ry+=34;
   }
   if(count==0)label(g,"Aucun groove ne correspond aux filtres.",{291,329,849,55},15,muted,false,juce::Justification::centred);
-  g.setColour(border);g.drawHorizontalLine(622,279,1153);label(g,u("Glissez un groove de 4 mesures dans la piste de composition."),{283,623,860,25},12,muted);
+  g.setColour(border);g.drawHorizontalLine(622,279,1153);label(g,u("Glissez un groove de 2, 4 ou 8 mesures dans la piste de composition."),{283,623,860,25},12,muted);
   box(g,{1173,242,326,412});box(g,{1187,250,24,24},bg,border,3);tracked(g,"03",{1187,250,24,24},10,copper,juce::Justification::centred);label(g,u("Aperçu du groove"),{1219,247,223,30},13,ink,true);g.setColour(border);g.drawHorizontalLine(282,1187,1488);bool valid=grooveVisible(grooveSelected);
   button(g,{1460,247,28,28},groovePlaying?"II":u("▶"),groovePlaying,valid?std::function<void()>([this]{toggleGroovePreview();}):std::function<void()>{});
   if(valid){const auto& d=grooveBank[size_t(grooveSelected)];tracked(g,u("FACTORY BANK / ")+u(d.genre).toUpperCase(),{1189,289,290,19},10,copper);label(g,u(d.name),{1189,311,290,35},23,ink,true);label(g,juce::String(d.sig)+"  /  "+juce::String(d.tempo)+" BPM  /  "+juce::String(d.bars)+u(" mesures"),{1189,350,290,20},12,muted);}
@@ -766,9 +832,9 @@ private:
   label(g,"Variation",{1190,583,85,25},11,muted);button(g,{1278,583,202,25},grooveOptions(4)[grooveVariation],false,valid?std::function<void()>([this]{chooseGrooveFilter(4);}):std::function<void()>{});
   button(g,{1189,617,104,29},"Similaires",false,valid?std::function<void()>([this]{similarGrooves();}):std::function<void()>{});
   {R r(1301,617,181,29);bool enabled=grooveCanInsert(grooveSelected);box(g,r,enabled?copper:panel,enabled?copper.brighter(.10f):border,3);label(g,u("+ Ajouter à la piste"),r.reduced(5,0),12,enabled?bg:muted.withAlpha(.45f),true,juce::Justification::centred);if(enabled)hit(r,[this]{insertGroove(grooveSelected,selectedBar);});}
-  label(g,valid&&!grooveCanInsert(grooveSelected)?u("Aperçu seul : longueur de 2 ou 8 mesures non prise en charge par la Song Track actuelle."):u("Grooves de démonstration · Aperçu visuel uniquement"),{42,659,1400,24},12,muted);
+  label(g,grooveNotice.isNotEmpty()?grooveNotice:valid&&!grooveCanInsert(grooveSelected)?u("Sélectionnez un emplacement libre adapté à la longueur du groove."):u("Grooves de démonstration · Aperçu visuel uniquement"),{42,659,1400,24},12,muted);
  }
- void grooveDragOverlay(juce::Graphics& g){if(tab!=1||presetOpen||!grooveDragging||grooveDragItem<0)return;R r(juce::jlimit(20.0f,1300.0f,grooveDragPoint.x+12),juce::jlimit(138.0f,860.0f,grooveDragPoint.y-12),210,28);box(g,r,bg.overlaidWith(copper.withAlpha(.25f)),copper,4);label(g,u(grooveBank[size_t(grooveDragItem)].name),r.reduced(8,0),12,ink,true);}
+ void grooveDragOverlay(juce::Graphics& g){if(tab!=1||presetOpen||!grooveDragging||grooveDragItem<0)return;if(!collapsed&&R(159,809,1355.2f,61).contains(grooveDragPoint)){int bar=juce::jlimit(0,15,int((grooveDragPoint.x-159)/84.7f));int len=grooveBank[size_t(grooveDragItem)].bars;auto col=grooveCanPlace(grooveDragItem,bar)?ice:juce::Colour(0xffcf7771);R target(159+84.7f*bar,809,84.7f*juce::jmin(len,16-bar)-2,61);g.setColour(col.withAlpha(.16f));g.fillRect(target);g.setColour(col);g.drawRect(target,1.5f);}R r(juce::jlimit(20.0f,1300.0f,grooveDragPoint.x+12),juce::jlimit(138.0f,860.0f,grooveDragPoint.y-12),210,28);box(g,r,bg.overlaidWith(copper.withAlpha(.25f)),copper,4);label(g,u(grooveBank[size_t(grooveDragItem)].name),r.reduced(8,0),12,ink,true);}
 
  void songTrack(juce::Graphics& g){
   float top=collapsed?839.0f:700.0f;
@@ -784,8 +850,15 @@ private:
   for(int i=0;i<4;++i){
    float x=start+step*4*i;auto col=i==1?ice:i==2?juce::Colour(0xffc6b184):copper;
    if(sectionNames[size_t(i)].isNotEmpty()){box(g,{x,gy+21,step*4-2,28},bg.overlaidWith(col.withAlpha(.20f)),col.withAlpha(.45f),2);label(g,sectionNames[size_t(i)],{x+8,gy+21,step*4-16,28},12,col,true);}
-   if(clipNames[size_t(i)].isNotEmpty()){box(g,{x,gy+70,step*4-2,61},bg.overlaidWith(col.withAlpha(.11f)),col.withAlpha(.5f),2);label(g,clipNames[size_t(i)],{x+9,gy+74,step*4-65,24},13,col,true);label(g,"4 mes.",{x+step*4-56,gy+74,47,24},10,muted,false,juce::Justification::centredRight);int grooveId=-1;for(int k=0;k<int(grooveBank.size());++k)if(clipNames[size_t(i)]==u(grooveBank[size_t(k)].name)){grooveId=k;break;}if(grooveId>=0){float st=(step*4-20)/16;for(int j=0;j<16;++j)if(grooveVisualNote(grooveId,j,0)){g.setColour(col.withAlpha(.78f));g.fillRect(x+10+st*j,gy+100+18*grooveVisualPitch(grooveId,j,0,12),st*.78f,2.0f);}}else for(int j=0;j<14;++j){g.setColour(col.withAlpha(.7f));g.fillRect(x+10+float(j)*22,gy+108+float((j*7)%4)*3,15.0f,2.0f);}}
-   else {box(g,{x,gy+70,step*4-2,61},bg,border,2);g.setColour(muted.withAlpha(.22f));for(float dx=4;dx<step*4-8;dx+=8){g.fillRect(x+dx,gy+74,4.0f,1.0f);g.fillRect(x+dx,gy+126,4.0f,1.0f);}label(g,u("+ Ajouter un groove"),{x,gy+70,step*4-4,61},12,muted,false,juce::Justification::centred);}
+  }
+  for(int i=0;i<16;){
+   const auto& c=trackClips[size_t(i)];float x=start+step*i;int len=c.bars;
+   if(!len){int next=i+1;while(next<16&&!trackClips[size_t(next)].bars)++next;float w=step*(next-i)-2;box(g,{x,gy+70,w,61},bg,border,2);label(g,u("+ Glisser un groove"),{x+3,gy+70,w-6,61},12,muted,false,juce::Justification::centred);i=next;continue;}
+   const float w=step*len-2;auto col=(i/4)%3==1?ice:(i/4)%3==2?juce::Colour(0xffc6b184):copper;
+   box(g,{x,gy+70,w,61},bg.overlaidWith(col.withAlpha(.11f)),col.withAlpha(.5f),2);label(g,c.name,{x+9,gy+74,w-65,24},13,col,true);label(g,juce::String(len)+" mes.",{x+w-52,gy+74,46,24},10,muted,false,juce::Justification::centredRight);
+   if(c.groove>=0){float st=(w-20)/16;for(int j=0;j<16;++j)if(grooveVisualNote(c.groove,j,c.variation)){g.setColour(col.withAlpha(.78f));g.fillRect(x+10+st*(j+grooveVisualOffset(c.groove,j,c.swing,c.human)),gy+100+18*grooveVisualPitch(c.groove,j,c.variation),st*.74f,2.0f);}}
+   else {float st=(w-20)/14;for(int j=0;j<14;++j){g.setColour(col.withAlpha(.7f));g.fillRect(x+10+float(j)*st,gy+108+float((j*7)%4)*3,st*.68f,2.0f);}}
+   i+=len;
   }
   for(int i=0;i<16;++i){float x=start+step*i;label(g,chordNames[size_t(i)],{x+4,gy+50,step-8,17},11,muted);hit({x,gy,step,132},[this,i]{selectedBar=i;});hit({x,gy,step,20},[this,i]{selectedBar=i;beatPosition=double(i*beatsPerBar);});}
   g.setColour(copper.withAlpha(.045f));g.fillRect(R(start+step*selectedBar,gy,step,132));g.setColour(copper.withAlpha(.55f));g.drawRect(R(start+step*selectedBar,gy,step,132),.8f);
@@ -801,7 +874,7 @@ private:
   button(g,{787,894,40,34},play?"II":u("▶"),play,[this]{play=!play;lastTick=juce::Time::getMillisecondCounterHiRes();});label(g,u("Aperçu visuel"),{930,895,160,32},12,muted);button(g,{885,894,34,34},u("↔"),loop,[this]{loop=!loop;});
   label(g,"SORTIE MASTER", {1248,890,125,25},10,muted,true);label(g,u("— dB"),{1376,890,61,25},11,muted,true);for(int i=0;i<18;++i){g.setColour(border);g.fillRect(1390.0f+i*6.2f,914.0f,4.0f,4.0f);g.fillRect(1390.0f+i*6.2f,920.0f,4.0f,4.0f);}
   label(g,u("Interface uniquement · aucun son ni MIDI émis"),{20,939,850,19},11,muted);
-  label(g,"FACTORY BANK / STYLE  /  v0.1.3.1",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
+  label(g,"FACTORY BANK / STYLE  /  v0.1.3.2",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
  }
 };
 #ifdef STYLE_UI_QA
