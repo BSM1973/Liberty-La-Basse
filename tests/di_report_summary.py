@@ -1,0 +1,32 @@
+"""Expose actual measured DI diagnostics in CI without downloading binary artifacts."""
+import json
+import pathlib
+import sys
+
+def main():
+    report = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+    print("DI_REPORT_STATUS", report["status"])
+    if report["status"] != "MEASURED_ISOLATED_NOT_CERTIFIED":
+        print("DI_REPORT_ERROR", report.get("error", "incomplete"))
+        return 1
+    clips = report["clips"]
+    if len(clips) != 8 or len({c["path"] for c in clips}) != 8:
+        raise ValueError("Expected eight distinct measured clips")
+    summary = dict(samples=len(clips),
+                   with_detection=sum(c["metrics"]["detected_dominant_midi"] is not None for c in clips),
+                   nominal_mapping_matches=sum(c["metrics"]["dominant_minus_sfz_semitones"] == 0 for c in clips),
+                   octave_disparities=sum(c["metrics"]["octave_disparity"] is True for c in clips))
+    if summary != report["summary"]:
+        raise ValueError("Report summary inconsistent with measured clips")
+    print("DI_REPORT_SUMMARY", json.dumps(summary, sort_keys=True))
+    for clip in clips:
+        m = clip["metrics"]
+        print("DI_REPORT_CLIP", json.dumps(dict(path=clip["path"], nominal=m["nominal_sfz_midi"],
+              dominant=m["detected_dominant_midi"], delta=m["dominant_minus_sfz_semitones"],
+              segments=m["note_segments"], voiced_fraction=m["nominal_voiced_duration_fraction"],
+              unpitched=m["unpitched_candidates"]), sort_keys=True, allow_nan=False))
+    print("DI_REPORT_LIMITATION nominal SFZ mapping only; no annotated phrase certification")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

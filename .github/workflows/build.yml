@@ -33,6 +33,9 @@ jobs:
         run: ctest --test-dir build -C Release -R TrackerAcousticMetrics --output-on-failure --no-tests=error
       - name: Tracker real isolated DI measurements (not certification)
         run: ctest --test-dir build -C Release -R TrackerRealIsolatedDI --output-on-failure --no-tests=error
+      - name: Expose measured DI report in job logs
+        if: always()
+        run: python tests/di_report_summary.py style-ui-qa/di-isolated-metrics.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
