@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "source": "Karoryfer Samples — Growlybass",
+  "license": "CC0-1.0",
+  "repository": "sfzinstruments/karoryfer.growlybass",
+  "revision": "4f483268fc66b5a6d5781d421c0d11b8d08d3fc6",
+  "recording": "Squier Jazz Bass, 4 strings, recorded direct; edited isolated samples, no independent onset/offset annotations",
+  "mapping": "growlybass_clean.sfz; nominal pitch_keycenter only, not independently calibrated",
+  "clips": [
+    {
+      "path": "sustain/a2_f_rr1.wav",
+      "git_blob_sha1": "a5e573691aa06ac30c21544374a46037c4ef28a4",
+      "bytes": 796606,
+      "sfz_keycenter": 45
+    },
+    {
+      "path": "sustain/a2_p_rr1.wav",
+      "git_blob_sha1": "62f5001bce10bfdf2f515be7aa06c3f5fa9c12f3",
+      "bytes": 796606,
+      "sfz_keycenter": 45
+    },
+    {
+      "path": "sustain/a3_f_rr1.wav",
+      "git_blob_sha1": "ec0c04ebb6254bfbaf55107da4a986bb3622ae9c",
+      "bytes": 796608,
+      "sfz_keycenter": 57
+    },
+    {
+      "path": "sustain/a3_p_rr1.wav",
+      "git_blob_sha1": "40e000a910fbb97889dad42bedea24552150d1cf",
+      "bytes": 796608,
+      "sfz_keycenter": 57
+    },
+    {
+      "path": "sustain/db2_f_rr1.wav",
+      "git_blob_sha1": "6c9ef40f284242defb8d2768fca96aba432e972b",
+      "bytes": 796606,
+      "sfz_keycenter": 37
+    },
+    {
+      "path": "sustain/db2_p_rr1.wav",
+      "git_blob_sha1": "ab5ddb91b687cf37ec6d34b5551a4429d5dba6a8",
+      "bytes": 796606,
+      "sfz_keycenter": 37
+    },
+    {
+      "path": "sustain/e2_f_rr1.wav",
+      "git_blob_sha1": "6ce5f45b31802bedd9f8271dd8b4a6328297677c",
+      "bytes": 796608,
+      "sfz_keycenter": 40
+    },
+    {
+      "path": "sustain/e2_p_rr1.wav",
+      "git_blob_sha1": "419bcedb1b61a721365fde6afeecb7615f526781",
+      "bytes": 796608,
+      "sfz_keycenter": 40
+    }
+  ]
+}

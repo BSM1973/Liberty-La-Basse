@@ -63,3 +63,9 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME TrackerAcousticMetrics COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_benchmark.py" --self-test --exe "$<TARGET_FILE:StyleUIQA>")
   set_tests_properties(TrackerAcousticMetrics PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 endif()
+
+# Real isolated DI diagnostics: separate from annotated phrase certification.
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerRealIsolatedDI COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_isolated_reference.py" --exe "$<TARGET_FILE:StyleUIQA>" --report "${CMAKE_SOURCE_DIR}/style-ui-qa/di-isolated-metrics.json")
+  set_tests_properties(TrackerRealIsolatedDI PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1500)
+endif()

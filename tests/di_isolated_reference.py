@@ -1,0 +1,82 @@
+"""Supplementary real isolated-note diagnostics, NOT acoustic certification."""
+import argparse
+import collections
+import hashlib
+import json
+import pathlib
+import tempfile
+import urllib.parse
+import urllib.request
+
+from di_benchmark import analyse, require, validate_notes
+
+def download_verified(url, size, sha):
+    require(type(size) is int and 0 < size <= 2_000_000, "invalid declared size")
+    req = urllib.request.Request(url, headers={"User-Agent": "Liberty-AudioTracker-QA/1"})
+    with urllib.request.urlopen(req, timeout=30) as response:
+        payload = response.read(size + 1)
+    require(len(payload) == size, "unexpected file size")
+    git_blob = b"blob " + str(size).encode("ascii") + b"\0" + payload
+    require(hashlib.sha1(git_blob).hexdigest() == sha, "source blob mismatch")
+    require(payload[:4] == b"RIFF" and payload[8:12] == b"WAVE", "not a WAV file")
+    return payload
+
+def measure_isolated(pred, nominal):
+    validate_notes(pred["notes"], pred["duration_ms"])
+    duration_by_pitch = collections.defaultdict(float)
+    for note in pred["notes"]:
+        duration_by_pitch[note["pitch"]] += note["end_ms"] - note["start_ms"]
+    total = sum(duration_by_pitch.values())
+    ranked = sorted(duration_by_pitch.items(), key=lambda p: (-p[1], p[0]))
+    dominant = ranked[0][0] if ranked else None
+    difference = dominant - nominal if dominant is not None else None
+    return dict(duration_ms=pred["duration_ms"], bin_ms=pred["bin_ms"],
+                nominal_sfz_midi=nominal, detected_dominant_midi=dominant,
+                dominant_minus_sfz_semitones=difference,
+                nominal_voiced_duration_fraction=duration_by_pitch[nominal]/total if total else None,
+                dominant_voiced_duration_fraction=ranked[0][1]/total if total else None,
+                octave_disparity=(difference != 0 and difference % 12 == 0) if difference is not None else None,
+                note_segments=len(pred["notes"]), unpitched_candidates=len(pred["unpitched_candidates"]),
+                pitch_duration_ms={str(k):v for k,v in ranked}, detected_notes=pred["notes"])
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--exe", required=True, type=pathlib.Path)
+    parser.add_argument("--report", required=True, type=pathlib.Path)
+    args = parser.parse_args()
+    manifest = json.loads(pathlib.Path(__file__).with_name("di-isolated-reference.json").read_text(encoding="utf-8"))
+    report = dict(status="INCOMPLETE", license=manifest["license"], source=manifest["source"],
+                  revision=manifest["revision"], scope="real isolated four-string direct recordings",
+                  reference="SFZ mapping; nominal pitch only, no independent timing or octave calibration",
+                  real_phrase_status="NOT_TESTED", six_string_status="NOT_TESTED",
+                  five_string_status="NOT_TESTED", clips=[])
+    try:
+        require(manifest["schema"] == 1 and len(manifest["clips"]) == 8, "invalid source manifest")
+        with tempfile.TemporaryDirectory() as tmp:
+            for clip in manifest["clips"]:
+                path = clip["path"]
+                url = ("https://raw.githubusercontent.com/" + manifest["repository"] + "/" +
+                       manifest["revision"] + "/" + urllib.parse.quote(path, safe="/"))
+                payload = download_verified(url, clip["bytes"], clip["git_blob_sha1"])
+                audio = pathlib.Path(tmp) / pathlib.PurePosixPath(path).name
+                audio.write_bytes(payload)
+                native = analyse(args.exe.resolve(), audio)
+                report["clips"].append(dict(path=path, git_blob_sha1=clip["git_blob_sha1"],
+                                           metrics=measure_isolated(native, clip["sfz_keycenter"])))
+        report["status"] = "MEASURED_ISOLATED_NOT_CERTIFIED"
+        report["summary"] = dict(samples=len(report["clips"]),
+            with_detection=sum(c["metrics"]["detected_dominant_midi"] is not None for c in report["clips"]),
+            nominal_mapping_matches=sum(c["metrics"]["dominant_minus_sfz_semitones"] == 0 for c in report["clips"]),
+            octave_disparities=sum(c["metrics"]["octave_disparity"] is True for c in report["clips"]))
+    except Exception as exc:
+        report["status"] = "SOURCE_OR_MEASUREMENT_FAILED"
+        report["error"] = str(exc)
+    finally:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False)+"\n", encoding="utf-8")
+    print(report["status"])
+    if report["status"] != "MEASURED_ISOLATED_NOT_CERTIFIED":
+        raise SystemExit(1)
+
+if __name__ == "__main__":
+    main()
