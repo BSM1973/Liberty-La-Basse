@@ -542,7 +542,30 @@ public:
    if(!paintNow())return false;atReset();
   }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
-  return checks==1089&&failures==0;
+  for(int w:{1157,1542,1928}){
+   qaState(14);setSize(w,juce::roundToInt(w*960.0/1542.0));if(!paintNow())return false;
+   atName="articulation.wav";atHasAnalysis=true;atDuration=2560;atValues[5]=20;atRms.fill(0);atPitch.fill(0);atConfidence.fill(0);atPitchLevel.fill(0);
+   auto fill=[&](int a,int b,int p){for(int i=a;i<b;++i){atPitch[size_t(i)]=p;atConfidence[size_t(i)]=100;atPitchLevel[size_t(i)]=500;atRms[size_t(i)]=500;}};
+   fill(16,96,4000);ATDetectedNote n{16,96,40,false};
+   record(w,"at-art-steady",atArticulation(n).kind==ATArt::none);
+   for(int i=16;i<96;++i)atPitch[size_t(i)]=4000+juce::roundToInt(35*std::sin(6.283185307179586*(i-16)*.05));
+   record(w,"at-art-vibrato",atArticulation(n).kind==ATArt::vibrato);
+   fill(16,96,4000);n.reattack=true;record(w,"at-art-repeat",atArticulation(n).kind==ATArt::reattack);n.reattack=false;
+   fill(16,40,4000);fill(40,64,4200);for(int i=37;i<43;++i)atPitch[size_t(i)]=4000+(i-37)*40;
+   ATDetectedNote next{40,64,42,false};record(w,"at-art-slide-up",atArticulation(next).kind==ATArt::slideUp);
+   fill(16,40,4200);fill(40,64,4000);for(int i=37;i<43;++i)atPitch[size_t(i)]=4200-(i-37)*40;
+   next.pitch=40;record(w,"at-art-slide-down",atArticulation(next).kind==ATArt::slideDown);
+   fill(16,40,4000);fill(40,64,4200);next.pitch=42;record(w,"at-art-link-up",atArticulation(next).kind==ATArt::linkUp);
+   fill(16,40,4200);fill(40,64,4000);next.pitch=40;record(w,"at-art-link-down",atArticulation(next).kind==ATArt::linkDown);
+   atConfidence[44]=92;record(w,"at-art-score-bounded",atArticulation(next).score==60);
+   atPitch[39]=0;atConfidence[39]=0;record(w,"at-art-no-link-across-gap",atArticulation(next).kind==ATArt::none);
+   atPitch.fill(0);atConfidence.fill(0);atPitchLevel.fill(0);atRms.fill(0);fill(100,110,4000);atRms[109]=100;ATDetectedNote shortNote{100,110,40,false};
+   record(w,"at-art-short-decay",atArticulation(shortNote).kind==ATArt::shortDecay);
+   atRms[109]=450;record(w,"at-art-no-fake-mute",atArticulation(shortNote).kind==ATArt::none);
+   if(!paintNow())return false;atReset();
+  }
+  qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
+  return checks==1122&&failures==0;
  }
 
 #endif
@@ -1443,6 +1466,34 @@ private:
   if(atValues[4]>=20){auto raw=filtered;for(int i=1;i<255;++i)if(raw[size_t(i)]>0&&raw[size_t(i-1)]>0&&raw[size_t(i-1)]==raw[size_t(i+1)])filtered[size_t(i)]=raw[size_t(i-1)];}
   std::vector<ATDetectedNote> out;int start=-1,note=0;bool reattack=false;auto finish=[&](int end){if(start>=0&&(end-start)*atDuration/256.0>=juce::jmax(1,atValues[5]))out.push_back({start,end,note,reattack});};for(int i=0;i<=256;++i){int pitch=i<256?filtered[size_t(i)]:0;bool split=pitch>0&&pitch==note&&start>=0&&i-start>=2&&atReattackAt(i);if(pitch!=note||split){finish(i);start=pitch?i:-1;note=pitch;reattack=split;}}return out;
  }
+ // Offline descriptors only: these are evidence scores, not calibrated probabilities
+ // and never modify the graphical MIDI transfer or assign playing techniques.
+ enum class ATArt{none,reattack,vibrato,slideUp,slideDown,linkUp,linkDown,shortDecay};
+ struct ATArtResult{ATArt kind=ATArt::none;int score=0;};
+ ATArtResult atArticulation(const ATDetectedNote& n)const{
+  if(n.start<0||n.end>256||n.end<=n.start||!atHasAnalysis||atName.isEmpty())return {};
+  const double bin=atDuration/256.0,ms=(n.end-n.start)*bin;
+  int quality=100,minPitch=10000,maxPitch=0;double sum=0;
+  for(int i=n.start;i<n.end;++i){if(!atPitchVisible(i))return {};int p=atPitch[size_t(i)];minPitch=juce::jmin(minPitch,p);maxPitch=juce::jmax(maxPitch,p);sum+=p;quality=juce::jmin(quality,atConfidence[size_t(i)]);}
+  auto result=[quality](ATArt kind,int evidence){return ATArtResult{kind,juce::jmin(quality,evidence)};};
+  if(n.reattack)return result(ATArt::reattack,85);
+  if(n.start>=3&&n.start+3<=256&&bin*5>=25&&bin*5<=400){
+   int first=n.start-3,last=n.start+2;bool continuous=true;int positive=0,negative=0,largest=0;
+   for(int i=first;i<=last;++i){if(!atPitchVisible(i))continuous=false;if(i>first){int delta=atPitch[size_t(i)]-atPitch[size_t(i-1)];largest=juce::jmax(largest,std::abs(delta));if(delta>=8)++positive;if(delta<=-8)++negative;}}
+   int change=atPitch[size_t(last)]-atPitch[size_t(first)];
+   if(continuous&&std::abs(change)>=100&&largest<=80&&((change>0&&positive>=4&&negative==0)||(change<0&&negative>=4&&positive==0)))return result(change>0?ATArt::slideUp:ATArt::slideDown,80);
+   int jump=atPitch[size_t(n.start)]-atPitch[size_t(n.start-1)];
+   if(continuous&&std::abs(jump)>=100&&std::abs(jump)<=500&&largest==std::abs(jump)&&atRms[size_t(n.start-1)]>=150&&std::abs(atRms[size_t(n.start)]-atRms[size_t(n.start-1)])<=50&&std::abs(atPitch[size_t(first)]-atPitch[size_t(n.start-1)])<=35&&std::abs(atPitch[size_t(last)]-atPitch[size_t(n.start)])<=35)return result(jump>0?ATArt::linkUp:ATArt::linkDown,60);
+  }
+  if(ms>=250&&n.end-n.start>=12&&bin<=40&&maxPitch-minPitch>=25&&maxPitch-minPitch<=100){
+   double mean=sum/(n.end-n.start);int lastSign=0,changes=0;for(int i=n.start;i<n.end;++i){double dev=atPitch[size_t(i)]-mean;int sign=dev>=8?1:dev<=-8?-1:0;if(!sign)continue;if(lastSign&&sign!=lastSign)++changes;lastSign=sign;}double hz=changes*500.0/ms;if(changes>=4&&hz>=3&&hz<=10)return result(ATArt::vibrato,80);
+  }
+  if(ms>=35&&ms<=160&&n.end-n.start>=4&&maxPitch-minPitch<=50){
+   int peak=0;for(int i=n.start;i<n.end;++i)peak=juce::jmax(peak,atRms[size_t(i)]);int tail=atRms[size_t(n.end-1)];bool ends=n.end==256||!atPitchVisible(n.end);if(ends&&peak>=150&&tail*4<=peak&&atRms[size_t(n.start)]*2>=peak)return result(ATArt::shortDecay,55);
+  }
+  return {};
+ }
+ juce::String atArtLabel(ATArt kind)const{switch(kind){case ATArt::reattack:return u("Réatt.");case ATArt::vibrato:return u("Vibrato");case ATArt::slideUp:return u("Gliss. +");case ATArt::slideDown:return u("Gliss. -");case ATArt::linkUp:return u("Lié + ?");case ATArt::linkDown:return u("Lié - ?");case ATArt::shortDecay:return u("Court ?");default:return {};}}
  double atPreviewBin(int step)const{const double steps=atDuration*bpm/15000.0;return steps>0?step*256.0/steps:0.0;}
  int atClipBars()const{if(atName.isEmpty())return 4;if(!atHasAnalysis||beatsPerBar!=4)return 0;double steps=atDuration*bpm/15000.0;return steps<=32.0?2:steps<=64.0?4:steps<=128.0?8:0;}
  EditNotes atTransferNotes()const{
@@ -1463,7 +1514,7 @@ private:
  void atSetSlider(int i,float x){if(i<0||i>=7)return;auto r=atSliderBounds(i);atValues[size_t(i)]=juce::roundToInt(100*juce::jlimit(0.0f,1.0f,(x-r.getX())/r.getWidth()));atNotice.clear();repaint();}
  void audioTracker(juce::Graphics& g){
   box(g,{20,138,1500,550},bg,border,4);tracked(g,"05 / TRANSCRIPTION",{42,151,126,23},11,copper);box(g,{170,152,59,18},bg,border,3);g.setColour(ice);g.fillEllipse(176,159,4,4);tracked(g,u("APERÇU"),{185,152,42,18},9,muted);
-  label(g,u("Analyse audio"),{42,176,920,39},28,ink,true);if(atName.isNotEmpty()&&atHasAnalysis){auto detected=atDetectedNotes();int attacks=int(std::count_if(detected.begin(),detected.end(),[](const auto& n){return n.reattack;}));label(g,juce::String(int(detected.size()))+u(" notes / ")+juce::String(attacks)+u(" réatt. estimées"),{970,176,210,22},11,ice,true,juce::Justification::centredRight);}label(g,u("Visualisez les transitoires, les inflexions et les notes d'une prise de basse."),{42,216,1100,20},14,muted);
+  label(g,u("Analyse audio"),{42,176,920,39},28,ink,true);if(atName.isNotEmpty()&&atHasAnalysis){auto detected=atDetectedNotes();int hints=int(std::count_if(detected.begin(),detected.end(),[this](const auto& n){return atArticulation(n).kind!=ATArt::none;}));label(g,juce::String(int(detected.size()))+u(" notes / ")+juce::String(hints)+u(" indices de jeu"),{970,176,210,22},11,ice,true,juce::Justification::centredRight);}label(g,u("Visualisez les transitoires, les inflexions et les notes d'une prise de basse."),{42,216,1100,20},14,muted);
   button(g,{1190,194,113,32},"Transitoires",atMarkers,[this]{atMarkers=!atMarkers;});
   button(g,{1310,194,188,32},atName.isEmpty()?u("MIDI · Maquette"):u("Vers Song Track"),atCanAdd(),atCanAdd()?std::function<void()>([this]{atAdd();}):std::function<void()>{});
   box(g,{42,242,1141,411},panel,border,4);box(g,{51,248,385,34},bg,border,3);g.setColour(copper.withAlpha(.55f));for(int x=55;x<431;x+=8){g.drawHorizontalLine(249,float(x),float(x+4));g.drawHorizontalLine(280,float(x),float(x+4));}
@@ -1484,7 +1535,7 @@ private:
   for(int j=0;j<atWindow();++j){int k=atStart+j;float h=atPeaks[size_t(k)]*.083f,rms=atRms[size_t(k)]*.083f;float x=left+j*dx;R bar(x+.7f,399-h,juce::jmax(1.0f,dx-1.4f),juce::jmax(1.0f,h*2));g.setColour(copper.withAlpha(.62f));g.fillRoundedRectangle(bar,.9f);if(rms>.5f){g.setColour(copper.brighter(.22f).withAlpha(.92f));g.fillRoundedRectangle(R(bar.getX(),399-rms,bar.getWidth(),rms*2),.9f);}}
   if(atMarkers){int index=0;float lastLabel=-100;for(int k:atTransients()){++index;if(k<atStart||k>=atStart+atWindow())continue;float x=left+(k-atStart)*dx;g.setColour(ice.withAlpha(.75f));for(int y=317;y<487;y+=9)g.drawVerticalLine(int(x),float(y),float(y+5));juce::Path tri;tri.addTriangle(x-3,312,x+3,312,x,319);g.fillPath(tri);if(x-lastLabel>24&&x<left+width-24){label(g,juce::String(index),{x+3,318,22,15},9,ice);lastLabel=x;}}}
   if(atName.isEmpty()){auto notes=atDemoNotes();{juce::Graphics::ScopedSaveState save(g);g.reduceClipRegion(148,488,1034,80);juce::Path curve;bool first=true;float prevY=548;for(const auto& n:notes){float x=left+(n.start*4-atStart)*dx,nw=n.length*4*dx,y=557-(n.pitch-28)*1.6f;if(first){curve.startNewSubPath(x,y+3);first=false;}else curve.lineTo(x,y+3);curve.lineTo(x+nw*.16f,y-2);curve.lineTo(x+nw*.45f,y+.7f);curve.lineTo(x+nw*.72f,y-1.1f);curve.lineTo(x+nw,y+1.5f);prevY=y;}if(!first){g.setColour(ice.withAlpha(.85f));g.strokePath(curve,juce::PathStrokeType(1.6f));auto bounds=curve.getBounds();curve.lineTo(bounds.getRight(),568);curve.lineTo(bounds.getX(),568);curve.closeSubPath();g.setColour(ice.withAlpha(.1f));g.fillPath(curve);}}for(const auto& n:notes){float x=left+(n.start*4-atStart)*dx,nw=n.length*4*dx;R nr=R(x,574,nw-1,21).getIntersection({left,570,width,29});if(!nr.isEmpty()){box(g,nr,copper.withAlpha(.7f),copper,2);if(nr.getWidth()>28)label(g,noteName(n.pitch),nr.reduced(3,0),10,bg,true);}R mr=R(x,645-(n.pitch-28)*.95f,nw-1,3).getIntersection({left,601,width,51});g.setColour(juce::Colour(0xff9cb59a));if(!mr.isEmpty())g.fillRect(mr);}}
-  else if(atHasAnalysis){auto notes=atDetectedNotes();{juce::Graphics::ScopedSaveState save(g);g.reduceClipRegion(148,488,1034,80);juce::Path curve;bool active=false;for(int j=0;j<atWindow();++j){int k=atStart+j;if(!atPitchVisible(k)){active=false;continue;}float x=left+(j+.5f)*dx,y=563-(atPitch[size_t(k)]-2250)*72.0f/4850.0f;if(!active){curve.startNewSubPath(x,y);active=true;}else curve.lineTo(x,y);g.setColour(ice.withAlpha(.7f));g.fillEllipse(x-1,y-1,2,2);}g.setColour(ice);g.strokePath(curve,juce::PathStrokeType(1.7f));}for(const auto& n:notes){float x=left+(n.start-atStart)*dx,nw=(n.end-n.start)*dx;R nr=R(x,574,juce::jmax(1.0f,nw-1),21).getIntersection({left,570,width,29});if(!nr.isEmpty()){box(g,nr,copper.withAlpha(.7f),copper,2);if(nr.getWidth()>28)label(g,noteName(n.pitch),nr.reduced(3,0),10,bg,true);if(n.reattack&&nr.getWidth()>9){g.setColour(ice);g.fillRect(nr.getX()+1,nr.getY()+2,2.0f,nr.getHeight()-4);}}}const auto preview=atTransferNotes();for(const auto& n:preview){float x=left+float(atPreviewBin(n.start)-atStart)*dx,nw=float(atPreviewBin(n.start+n.length)-atPreviewBin(n.start))*dx;R mr=R(x,648-(n.pitch-22)*.95f,juce::jmax(1.0f,nw-1),3).getIntersection({left,601,width,51});g.setColour(juce::Colour(0xff9cb59a));if(!mr.isEmpty())g.fillRect(mr);}if(preview.empty())label(g,u("Transfert indisponible"),{left+16,606,width-32,36},11,muted);if(notes.empty())label(g,u("Aucune note suffisamment fiable"),{left+16,570,width-32,29},11,muted);}
+  else if(atHasAnalysis){auto notes=atDetectedNotes();{juce::Graphics::ScopedSaveState save(g);g.reduceClipRegion(148,488,1034,80);juce::Path curve;bool active=false;for(int j=0;j<atWindow();++j){int k=atStart+j;if(!atPitchVisible(k)){active=false;continue;}float x=left+(j+.5f)*dx,y=563-(atPitch[size_t(k)]-2250)*72.0f/4850.0f;if(!active){curve.startNewSubPath(x,y);active=true;}else curve.lineTo(x,y);g.setColour(ice.withAlpha(.7f));g.fillEllipse(x-1,y-1,2,2);}g.setColour(ice);g.strokePath(curve,juce::PathStrokeType(1.7f));}for(const auto& n:notes){float x=left+(n.start-atStart)*dx,nw=(n.end-n.start)*dx;R nr=R(x,574,juce::jmax(1.0f,nw-1),21).getIntersection({left,570,width,29});if(!nr.isEmpty()){box(g,nr,copper.withAlpha(.7f),copper,2);auto artHint=atArticulation(n);if(nr.getWidth()>132&&artHint.kind!=ATArt::none)label(g,noteName(n.pitch)+u(" · ")+atArtLabel(artHint.kind)+u(" ")+juce::String(artHint.score)+"/100",nr.reduced(5,0),10,bg,true);else if(nr.getWidth()>28)label(g,noteName(n.pitch),nr.reduced(3,0),10,bg,true);if(artHint.kind!=ATArt::none&&nr.getWidth()>9){g.setColour(ice.withAlpha(.4f+.006f*artHint.score));g.fillRect(nr.getX()+1,nr.getY()+2,2.0f,nr.getHeight()-4);}}}const auto preview=atTransferNotes();for(const auto& n:preview){float x=left+float(atPreviewBin(n.start)-atStart)*dx,nw=float(atPreviewBin(n.start+n.length)-atPreviewBin(n.start))*dx;R mr=R(x,648-(n.pitch-22)*.95f,juce::jmax(1.0f,nw-1),3).getIntersection({left,601,width,51});g.setColour(juce::Colour(0xff9cb59a));if(!mr.isEmpty())g.fillRect(mr);}if(preview.empty())label(g,u("Transfert indisponible"),{left+16,606,width-32,36},11,muted);if(notes.empty())label(g,u("Aucune note suffisamment fiable"),{left+16,570,width-32,29},11,muted);}
   else {label(g,u("Ancienne analyse · réimporter le fichier pour estimer les hauteurs"),{left+16,495,width-32,32},13,muted);label(g,u("Aucune note calculée pour cette source"),{left+16,570,width-32,29},11,muted);label(g,u("Aperçu MIDI indisponible"),{left+16,606,width-32,36},12,muted);}
   if(atPlaying){float f=float(std::fmod((juce::Time::getMillisecondCounterHiRes()-atPlayStart)/(atDuration*atWindow()/256.0),1.0));g.setColour(ice);g.drawVerticalLine(int(left+f*width),288,652);}
   box(g,{1193,242,305,411},panel,border,4);tracked(g,"IN",{1207,252,25,23},11,copper);label(g,u("Détection"),{1239,249,165,30},17,ink,true);label(g,juce::String(int(atTransients().size()))+" TR.",{1403,249,81,30},10,ice,true,juce::Justification::centredRight);
@@ -1533,7 +1584,7 @@ private:
   button(g,{787,894,40,34},play?"II":u("▶"),play,[this]{play=!play;lastTick=juce::Time::getMillisecondCounterHiRes();});label(g,u("Aperçu visuel"),{930,895,160,32},12,muted);button(g,{885,894,34,34},u("↔"),loop,[this]{loop=!loop;});
   label(g,"SORTIE MASTER", {1248,890,125,25},10,muted,true);label(g,u("— dB"),{1376,890,61,25},11,muted,true);for(int i=0;i<18;++i){g.setColour(border);g.fillRect(1390.0f+i*6.2f,914.0f,4.0f,4.0f);g.fillRect(1390.0f+i*6.2f,920.0f,4.0f,4.0f);}
   label(g,u("Interface uniquement · aucun son ni MIDI émis"),{20,939,850,19},11,muted);
-  label(g,"FACTORY BANK / STYLE  /  v0.1.6.4",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
+  label(g,"FACTORY BANK / STYLE  /  v0.1.6.5",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
  }
 };
 #ifdef STYLE_UI_QA
