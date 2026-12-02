@@ -133,6 +133,19 @@ public:
   collapsed=false;setSize(1542,960);selectFret(1,12);hover={-100,-100};
   return checks==528&&failed==0;
  }
+ // QA-only export: identical importer, estimator and default detection settings as the UI.
+ bool qaExportAcoustic(const juce::File& file,juce::String& report){
+  atReset();if(!atImport(file))return false;
+  auto root=std::make_unique<juce::DynamicObject>();root->setProperty("duration_ms",atDuration);root->setProperty("bin_ms",atDuration/256.0);root->setProperty("pitch_window_ms",120);root->setProperty("sample_rate",atRate);
+  juce::Array<juce::var> rows,events;
+  for(const auto& n:atDetectedNotes()){
+   auto row=std::make_unique<juce::DynamicObject>();row->setProperty("start_ms",n.start*atDuration/256.0);row->setProperty("end_ms",n.end*atDuration/256.0);row->setProperty("pitch",n.pitch);row->setProperty("velocity",atNoteVelocity(n));
+   std::vector<int> cents;for(int i=n.start;i<n.end;++i)if(atPitchVisible(i))cents.push_back(atPitch[size_t(i)]);std::sort(cents.begin(),cents.end());if(!cents.empty())row->setProperty("median_cents",cents[cents.size()/2]);
+   auto hint=atArticulation(n);row->setProperty("hint",int(hint.kind));row->setProperty("score",hint.score);rows.add(juce::var(row.release()));
+  }
+  for(const auto& event:atUnpitchedEvents()){auto row=std::make_unique<juce::DynamicObject>();row->setProperty("start_ms",event.start*atDuration/256.0);row->setProperty("end_ms",event.end*atDuration/256.0);row->setProperty("score",event.score);events.add(juce::var(row.release()));}
+  root->setProperty("notes",rows);root->setProperty("unpitched_candidates",events);report=juce::JSON::toString(juce::var(root.release()),true);atReset();return true;
+ }
  bool qaInteractions(juce::String& report){
   report="width,test,result\n";int failures=0,checks=0;
   auto record=[&](int w,const juce::String& name,bool ok){++checks;if(!ok)++failures;report<<w<<","<<name<<","<<(ok?"PASS":"FAIL")<<"\n";};
@@ -1803,7 +1816,7 @@ private:
   button(g,{787,894,40,34},play?"II":u("▶"),play,[this]{play=!play;lastTick=juce::Time::getMillisecondCounterHiRes();});label(g,u("Aperçu visuel"),{930,895,160,32},12,muted);button(g,{885,894,34,34},u("↔"),loop,[this]{loop=!loop;});
   label(g,"SORTIE MASTER", {1248,890,125,25},10,muted,true);label(g,u("— dB"),{1376,890,61,25},11,muted,true);for(int i=0;i<18;++i){g.setColour(border);g.fillRect(1390.0f+i*6.2f,914.0f,4.0f,4.0f);g.fillRect(1390.0f+i*6.2f,920.0f,4.0f,4.0f);}
   label(g,u("Interface uniquement · aucun son ni MIDI émis"),{20,939,850,19},11,muted);
-  label(g,"FACTORY BANK / STYLE  /  v0.1.6.12",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
+  label(g,"FACTORY BANK / STYLE  /  v0.1.6.13",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
  }
 };
 #ifdef STYLE_UI_QA
@@ -1841,6 +1854,7 @@ bool runStyleFretQA(juce::AudioProcessorEditor& e,juce::String& report){return s
 bool styleHasArtwork(juce::AudioProcessorEditor& e){return static_cast<FoundationEditor&>(e).qaArtwork();}
 bool styleHasReferenceArtwork(juce::AudioProcessorEditor& e){return static_cast<FoundationEditor&>(e).qaReferenceArtwork();}
 bool runStyleFretClickQA(juce::AudioProcessorEditor& e,juce::String& report){return static_cast<FoundationEditor&>(e).qaFretClicks(report);}
+bool runStyleAcousticExport(juce::AudioProcessorEditor& e,const juce::File& file,juce::String& report){return static_cast<FoundationEditor&>(e).qaExportAcoustic(file,report);}
 bool runStyleInteractionQA(juce::AudioProcessorEditor& e,juce::String& report){return static_cast<FoundationEditor&>(e).qaInteractions(report);}
 void seedStyleUiState(juce::AudioProcessorEditor& e){static_cast<FoundationEditor&>(e).qaSeedState();}
 juce::String snapshotStyleUiState(juce::AudioProcessorEditor& e){return static_cast<FoundationEditor&>(e).qaStateSnapshot();}

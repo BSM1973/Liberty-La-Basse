@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(LibertyLaBasse VERSION 0.1.6.12 LANGUAGES C CXX)
+project(LibertyLaBasse VERSION 0.1.6.13 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(MSVC)
@@ -56,3 +56,10 @@ endif()
 enable_testing()
 add_test(NAME StyleNativeSnapshots COMMAND StyleUIQA)
 set_tests_properties(StyleNativeSnapshots PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+
+# Metrics self-test and synthetic audio smoke test are distinct from real DI validation.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerAcousticMetrics COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_benchmark.py" --self-test --exe "$<TARGET_FILE:StyleUIQA>")
+  set_tests_properties(TrackerAcousticMetrics PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+endif()
