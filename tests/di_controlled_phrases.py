@@ -100,6 +100,12 @@ def run_case(exe, root, name, events, provider, source):
     recovery=analyse(exe,path,3)
     validate_notes(recovery["notes"],recovery["duration_ms"])
     require(recovery["duration_ms"]==native["duration_ms"],"recovery duration mismatch")
+    short=analyse(exe,path,4)
+    validate_notes(short["notes"],short["duration_ms"])
+    require(short["duration_ms"]==native["duration_ms"],"short recovery duration mismatch")
+    for j,(before,after) in enumerate(zip(pruned["pitch_bins"],short["pitch_bins"])):
+        if before[0]>0 and before[1]>=90 and before[2]>=1000*10**(-52/20):
+            require(before==after,"short recovery changed visible bin "+str(j))
     # The isolation experiment must never be enabled for phrase scopes.
     guarded=compare_isolated(pred,ref[-1]["pitch"] if ref else None,"controlled_phrase")
     require(not guarded["changed"] and guarded["candidate_notes"]==pred,"phrase guard violated")
@@ -118,7 +124,10 @@ def run_case(exe, root, name, events, provider, source):
                 pruned_equivalent=True,hybrid_evaluations=hybrid["short_frames_evaluated"],pruned_evaluations=pruned["short_frames_evaluated"],
                 recovery_predicted=recovery["notes"],recovery_metrics=measure(ref,recovery["notes"],50),
                 recovered_frames=recovery["rescued_frames"],recovery_unpitched=len(recovery["unpitched_candidates"]),
-                timings={key:timing(value) for key,value in (("fixed120",native),("fixed100",candidate),("adaptive120_80",adaptive),("adaptive100_80",hybrid),("pruned",pruned),("recovery70",recovery))},
+                short_predicted=short["notes"],short_metrics=measure(ref,short["notes"],50),short_unpitched=len(short["unpitched_candidates"]),
+                short_recovery_counters={k:short[k] for k in ("recovery_tried_frames","recovery_accepted_frames","rescued_frames")},
+                recovery70_counters={k:recovery[k] for k in ("recovery_tried_frames","recovery_accepted_frames","rescued_frames")},
+                timings={key:timing(value) for key,value in (("fixed120",native),("fixed100",candidate),("adaptive120_80",adaptive),("adaptive100_80",hybrid),("pruned",pruned),("recovery70",recovery),("recovery50",short))},
                 unpitched_candidates=len(native["unpitched_candidates"]),
                 guarded_unchanged=True,misapplied_isolation_would_change=unsafe["changed"],
                 misapplied_metrics=measure(ref,unsafe["candidate_notes"],50))
@@ -175,8 +184,11 @@ def main():
         totals[source]["candidate_adaptive"]={k:sum(r["adaptive_metrics"][k] for r in group) for k in keys}
         totals[source]["candidate_hybrid"]={k:sum(r["hybrid_metrics"][k] for r in group) for k in keys}
         totals[source]["candidate_recovery"]={k:sum(r["recovery_metrics"][k] for r in group) for k in keys}
+        totals[source]["candidate_short"]={k:sum(r["short_metrics"][k] for r in group) for k in keys}
+        totals[source]["short_recovery_counters"]={k:sum(r["short_recovery_counters"][k] for r in group) for k in ("recovery_tried_frames","recovery_accepted_frames","rescued_frames")}
+        totals[source]["recovery70_counters"]={k:sum(r["recovery70_counters"][k] for r in group) for k in ("recovery_tried_frames","recovery_accepted_frames","rescued_frames")}
         totals[source]["pruning"]={k:sum(r[k] for r in group) for k in ("hybrid_evaluations","pruned_evaluations","recovered_frames")}
-        totals[source]["timings"]={key:timing_summary([r["timings"][key] for r in group]) for key in ("fixed120","fixed100","adaptive120_80","adaptive100_80","pruned","recovery70")}
+        totals[source]["timings"]={key:timing_summary([r["timings"][key] for r in group]) for key in ("fixed120","fixed100","adaptive120_80","adaptive100_80","pruned","recovery70","recovery50")}
     report=dict(status="MEASURED_CONTROLLED_NOT_CERTIFIED",real_performed_phrase_status="NOT_TESTED",
                 onset_tolerance_ms=50,guarded_cases=len(rows),totals=totals,clips=rows)
     args.report.parent.mkdir(parents=True,exist_ok=True)
