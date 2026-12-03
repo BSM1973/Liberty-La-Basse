@@ -55,6 +55,18 @@ int main(int argc,char** argv){
  juce::String stateReport;const bool stateOk=stateQA(stateReport);
  if(!out.getChildFile("ui-state.csv").replaceWithText(stateReport))return 12;
  if(!fretOk||!clickOk||!interactionsOk||!stateOk)return 9;
+ juce::String visualReport="state,width,height,decoded,non_uniform\n";
+ auto verifySnapshot=[&](const juce::Image& original,const juce::File& file,const juce::String& name,int width){
+  const auto decoded=juce::ImageFileFormat::loadFrom(file);
+  const int height=juce::roundToInt(width*960.0/1542.0);
+  const bool dimensions=original.getWidth()==width&&original.getHeight()==height&&decoded.isValid()&&decoded.getWidth()==width&&decoded.getHeight()==height;
+  bool varied=false;if(dimensions){
+   const auto first=decoded.getPixelAt(0,0);
+   for(int y=0;y<height&&!varied;y+=8)for(int x=0;x<width;x+=8)if(decoded.getPixelAt(x,y)!=first){varied=true;break;}
+  }
+  visualReport+=name+","+juce::String(width)+","+juce::String(height)+","+(dimensions?"PASS":"FAIL")+","+(varied?"PASS":"FAIL")+"\n";
+  return dimensions&&varied;
+ };
  const int widths[]={1157,1542,1928};
  for(auto w:widths){
   editor->setSize(w,juce::roundToInt(w*960.0/1542.0));
@@ -64,6 +76,7 @@ int main(int argc,char** argv){
   auto stream=file.createOutputStream();juce::PNGImageFormat png;
   if(!stream||!png.writeImageToStream(snapshot,*stream))return 4;
   stream->flush();
+  stream.reset();if(!verifySnapshot(snapshot,file,"bass",w))return 15;
   std::cout<<"Captured "<<w<<" x "<<editor->getHeight()<<"\n";
  }
  const char* names[]={"bass","performance","articulations","presets","collapsed","grooves","grooves-rhythm","grooves-clips","editor","editor-fretboard","drums-keys-a","drums-keys-b","drums-keys-three-four","drums-keys-six-eight","audio-tracker","audio-tracker-zoom","audio-tracker-corrections","audio-tracker-original","audio-tracker-hd","audio-tracker-hd-zoom"};
@@ -75,7 +88,9 @@ int main(int argc,char** argv){
   auto file=out.getChildFile(juce::String(names[state])+"-"+juce::String(w)+".png");file.deleteFile();
   auto stream=file.createOutputStream();juce::PNGImageFormat png;
   if(!stream||!png.writeImageToStream(snapshot,*stream))return 6;
-  stream->flush();
+  stream->flush();stream.reset();
+  if(!verifySnapshot(snapshot,file,juce::String(names[state]),w))return 15;
  }
+ if(!out.getChildFile("native-snapshot-integrity.csv").replaceWithText(visualReport))return 16;
  return 0;
 }
