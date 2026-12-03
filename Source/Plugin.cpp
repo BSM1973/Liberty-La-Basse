@@ -283,8 +283,9 @@ public:
   const double rate=sr/dec;
   const double threshold=juce::jmax(.045,std::pow(10.0,(atValues[3]-100)/20.0));
   std::vector<ATDenseRow> extra;
+  juce::AudioBuffer<float> chunk(int(reader.numChannels),hop*128);
   auto inspect=[&](juce::int64 a,juce::int64 b,int leftPitch,int rightPitch,juce::int64 gapStart,juce::int64 gapEnd){
-   if(b-a<sr*.020||b-a>sr*.065)return;
+   if(b-a<sr*.020||b-a>sr*.100)return;
    a=juce::jmax(gapStart,a-hop);b=juce::jmin(gapEnd,b+hop);
    const int count=int((b-a)/dec);if(count<84)return;
    juce::AudioBuffer<float> data(int(reader.numChannels),count*dec);data.clear();
@@ -292,15 +293,19 @@ public:
    const int ch=reader.numChannels==2&&data.getRMSLevel(1,0,count*dec)>data.getRMSLevel(0,0,count*dec)?1:0;
    std::vector<float> mono(size_t(count),0.f);
    for(int i=0;i<count;++i){double sum=0;for(int j=0;j<dec;++j){const float v=data.getSample(ch,i*dec+j);if(!std::isfinite(v))return;sum+=v;}mono[size_t(i)]=float(sum/dec);}
-   const auto first=atEstimatePitch(mono,rate,2,true);
-   const int trim=juce::jmax(1,juce::roundToInt(rate*.001));
-   if(count-2*trim<80)return;
-   const std::vector<float> inner(mono.begin()+trim,mono.end()-trim);
-   const auto second=atEstimatePitch(inner,rate,2,true);
-   if(first.cents<4000||first.cents>6400||first.confidence<95||second.confidence<95||std::abs(first.cents-second.cents)>35||first.level<100)return;
+   // Use the stable interior to avoid onset/offset envelope decorrelation.
+   const int trim=juce::jmax(1,juce::roundToInt(rate*.002));
+   const int leftTrim=juce::jmin(trim*2,juce::jmax(0,(count-80)/2));
+   const int rightTrim=juce::jmin(trim*2,juce::jmax(0,count-80-leftTrim));
+   const std::vector<float> inner(mono.begin()+leftTrim,mono.end()-rightTrim);
+   const auto first=atEstimatePitch(inner,rate,2,true);
+   const int trim2=juce::jmin(trim,juce::jmax(0,(count-80)/2));
+   const std::vector<float> wider(mono.begin()+trim2,mono.end()-trim2);
+   const auto second=atEstimatePitch(wider,rate,2,true);
+   if(first.cents<2800||first.cents>6400||first.confidence<92||second.confidence<82||std::abs(first.cents-second.cents)>35||first.level<100)return;
    const int pitch=juce::roundToInt(first.cents/100.0);
    const double hz=440.0*std::pow(2.0,(first.cents/100.0-69)/12.0);
-   if((b-a)*hz/sr<2.2)return;
+   if((b-a)*hz/sr<2.3||(first.cents<4000&&(b-a)*hz/sr<3.0))return;
    if((pitch==leftPitch&&a-gapStart<sr*.012)||(pitch==rightPitch&&gapEnd-b<sr*.012))return;
    const int vel=juce::jlimit(1,127,juce::roundToInt(127*std::sqrt(first.level/1000.0)));
    if(!extra.empty()&&a<extra.back().end)return; // avoid overlapping padded candidates
@@ -312,7 +317,7 @@ public:
    const auto end=i<result.notes.size()?juce::int64(std::floor(result.notes[i].start)):total;
    const int rightPitch=i<result.notes.size()?result.notes[i].pitch:-1;
    if(end-previous>=sr*.020){
-    juce::int64 run=-1;juce::AudioBuffer<float> chunk(int(reader.numChannels),hop*128);
+    juce::int64 run=-1,lastVoiced=-1;
     for(auto offset=previous;offset<end;){
      const int n=int(juce::jmin(juce::int64(hop*128),end-offset));chunk.clear();
      if(!reader.read(&chunk,0,n,offset,true,reader.numChannels>1))return false;
@@ -320,11 +325,11 @@ public:
       const int len=juce::jmin(hop,n-k);double energy=0;
       for(int ch=0;ch<chunk.getNumChannels();++ch)for(int j=0;j<len;++j){const float x=chunk.getSample(ch,k+j);if(!std::isfinite(x))return false;energy+=double(x)*x;}
       const bool voiced=std::sqrt(energy/(len*chunk.getNumChannels()))>=threshold;
-      if(voiced){if(run<0)run=offset+k;}else if(run>=0){inspect(run,offset+k,leftPitch,rightPitch,previous,end);run=-1;}
+      if(voiced){if(run<0)run=offset+k;lastVoiced=offset+k+len;}else if(run>=0&&offset+k+len-lastVoiced>2*hop){inspect(run,lastVoiced,leftPitch,rightPitch,previous,end);run=lastVoiced=-1;}
      }
      offset+=n;
     }
-    if(run>=0)inspect(run,end,leftPitch,rightPitch,previous,end);
+    if(run>=0)inspect(run,lastVoiced,leftPitch,rightPitch,previous,end);
    }
    if(i<result.notes.size()){previous=juce::int64(std::ceil(result.notes[i].end));leftPitch=result.notes[i].pitch;}
   }
@@ -399,6 +404,21 @@ public:
   root->setProperty("analysis_process_cpu_ms",cpuStart>=0&&cpuEnd>=cpuStart?juce::var(cpuEnd-cpuStart):juce::var());
   root->setProperty("peak_process_resident_bytes",qaPeakResidentBytes());root->setProperty("notes",rows);
   juce::Array<juce::var> model;for(size_t k=0;k<timeline.source().size();++k){const auto& n=timeline.source()[k];auto row=std::make_unique<juce::DynamicObject>();row->setProperty("start_tick",juce::int64(n.start));row->setProperty("end_tick",juce::int64(n.end));row->setProperty("pitch",n.pitch);row->setProperty("velocity",n.velocity);row->setProperty("origin",n.origin);row->setProperty("ambiguous",n.ambiguous);row->setProperty("manual_art",n.manualArt);row->setProperty("context_hint",n.contextHint);row->setProperty("context_score",n.contextScore);model.add(juce::var(row.release()));}root->setProperty("timeline_ticks_per_sample",256);root->setProperty("timeline_duration_ticks",juce::int64(total*256));root->setProperty("timeline_notes",model);root->setProperty("timeline_self_test",true);root->setProperty("timeline_state_roundtrip",true);root->setProperty("timeline_state_bytes",juce::var(juce::int64(encoded.getNumBytesAsUTF8())));root->setProperty("timeline_viewport_verified",true);root->setProperty("timeline_midi_bridge_eligible",transferable);root->setProperty("timeline_midi_bridge_notes",int(bridge.size()));root->setProperty("timeline_song_editor_verified",transferVerified);
+  if(fast){
+   // Paired experiment on the same input and base detections. No baseline mutation.
+   auto experiment=dense;
+   const auto recoveryBegin=std::chrono::steady_clock::now();const double recoveryCpu=qaProcessCpuMs();
+   if(!atRecoverDenseShort(*reader,experiment))return false;
+   const double recoveryCpuEnd=qaProcessCpuMs();
+   at_timeline::Timeline trial;if(!trial.reset(total*256,atDenseNativeNotes(experiment),juce::roundToInt(sr)))return false;
+   juce::Array<juce::var> recoveredRows;
+   for(const auto& n:experiment.notes){auto row=std::make_unique<juce::DynamicObject>();row->setProperty("start_ms",1000.0*n.start/sr);row->setProperty("end_ms",1000.0*n.end/sr);row->setProperty("pitch",n.pitch);row->setProperty("velocity",n.velocity);recoveredRows.add(juce::var(row.release()));}
+   root->setProperty("short_recovery_notes",recoveredRows);
+   root->setProperty("short_recovered_count",experiment.shortRecovered);
+   root->setProperty("short_recovery_wall_ms",std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-recoveryBegin).count());
+   root->setProperty("short_recovery_cpu_ms",recoveryCpu>=0&&recoveryCpuEnd>=recoveryCpu?juce::var(recoveryCpuEnd-recoveryCpu):juce::var());
+   root->setProperty("short_recovery_peak_resident_bytes",qaPeakResidentBytes());
+  }
   report=juce::JSON::toString(juce::var(root.release()),true);atReset();return true;
  }
  bool qaExportAcoustic(const juce::File& file,juce::String& report,int windowMs){
@@ -1070,29 +1090,30 @@ public:
    auto badDense=juce::JSON::parse(denseProject);badDense.getProperty("audioTrackerHD",juce::var()).getDynamicObject()->setProperty("frames",5376);restoreUi(juce::JSON::toString(badDense,true));
    record(w,"hd-dense-invalid-frames",!atHdReady&&atDetectedNotes()==original&&atNotice.isNotEmpty());
    // Real generated WAV inputs: diagnostic only, never assert an unmeasured recall target.
-   for(int ms:{25,50,75,100}){
+   for(int ms:{25,50,75,100,150,175,200}){
     juce::MemoryOutputStream shortBytes;constexpr int sr=16000,total=sr;
     shortBytes.write("RIFF",4);shortBytes.writeInt(36+total*2);shortBytes.write("WAVEfmt ",8);shortBytes.writeInt(16);shortBytes.writeShort(1);shortBytes.writeShort(1);shortBytes.writeInt(sr);shortBytes.writeInt(sr*2);shortBytes.writeShort(2);shortBytes.writeShort(16);shortBytes.write("data",4);shortBytes.writeInt(total*2);
-    const int shortStart=sr/4,shortEnd=shortStart+ms*sr/1000;
+    const int expectedPitch=ms>100?33:45;const int duration=ms>100?ms-100:ms;
+    const int shortStart=sr/4,shortEnd=shortStart+duration*sr/1000;
     for(int i=0;i<total;++i){
      const bool on=i>=shortStart&&i<shortEnd;const int j=i-shortStart;
      const double env=on?juce::jlimit(0.0,1.0,juce::jmin((j+1)/(sr*.004),(shortEnd-i)/(sr*.006))):0.0;
-     shortBytes.writeShort(short(12000*env*std::sin(6.283185307179586*110*j/sr)));
+     shortBytes.writeShort(short(12000*env*std::sin(6.283185307179586*(expectedPitch==33?55:110)*j/sr)));
     }
     juce::TemporaryFile shortFile(".wav");atReset();
     const bool ok=shortFile.getFile().replaceWithData(shortBytes.getData(),shortBytes.getDataSize())&&atImport(shortFile.getFile(),atDefaultImportMode,true);
     const auto& found=qaHdTimeline.source();const bool valid=ok&&atHdReady&&atHdOpen&&atHdFrames==256&&at_timeline::Timeline::valid(found,qaHdTimeline.length());
-    const bool heard=std::any_of(found.begin(),found.end(),[](const auto& n){return n.pitch==45;});
+    const bool heard=std::any_of(found.begin(),found.end(),[&](const auto& n){return n.pitch==expectedPitch;});
     juce::Logger::writeToLog("HD_SHORT_NOTE_DIAGNOSTIC ms="+juce::String(ms)+" pitch45="+juce::String(heard?1:0)+" notes="+juce::String(int(found.size())));
     const auto shortProject=captureUi();const auto shortState=qaHdTimeline.save();atReset();restoreUi(shortProject);
-    record(w,"hd-short-"+juce::String(ms)+(heard?"-pitch45-detected":"-pitch45-missed"),valid&&atHdReady&&qaHdTimeline.save()==shortState);
+    record(w,"hd-short-"+juce::String(duration)+"-pitch"+juce::String(expectedPitch)+(heard?"-detected":"-missed"),valid&&atHdReady&&qaHdTimeline.save()==shortState);
     const auto baseline=qaHdTimeline.source();atReset();
     const bool recovered=atImport(shortFile.getFile(),atDefaultImportMode,true,true);
-    const auto after=qaHdTimeline.source();const bool foundPitch=std::any_of(after.begin(),after.end(),[](const auto& n){return n.pitch==45;});
+    const auto after=qaHdTimeline.source();const bool foundPitch=std::any_of(after.begin(),after.end(),[&](const auto& n){return n.pitch==expectedPitch;});
     const bool preserved=std::all_of(baseline.begin(),baseline.end(),[&](const auto& n){return std::any_of(after.begin(),after.end(),[&](const auto& m){return n.start==m.start&&n.end==m.end&&n.pitch==m.pitch&&n.velocity==m.velocity;});});
-    record(w,"hd-short-recovery-"+juce::String(ms)+(foundPitch?"-pitch45-detected":"-pitch45-missed"),recovered&&atHdReady&&atHdOpen&&preserved&&at_timeline::Timeline::valid(after,qaHdTimeline.length()));
+    record(w,"hd-short-recovery-"+juce::String(duration)+"-pitch"+juce::String(expectedPitch)+(foundPitch?"-detected":"-missed"),recovered&&atHdReady&&atHdOpen&&preserved&&at_timeline::Timeline::valid(after,qaHdTimeline.length()));
     const auto recoveredState=qaHdTimeline.save();auto recoveredProject=captureUi();atReset();restoreUi(recoveredProject);
-    record(w,"hd-short-recovery-state-"+juce::String(ms),atHdReady&&qaHdTimeline.save()==recoveredState);
+    record(w,"hd-short-recovery-state-"+juce::String(duration)+"-pitch"+juce::String(expectedPitch),atHdReady&&qaHdTimeline.save()==recoveredState);
    }
 #endif
    editorDetach();restoreTrack(priorTrack);undoTrack.clear();redoTrack.clear();bpm=oldBpm;beatsPerBar=oldBeats;atReset();
@@ -1198,7 +1219,7 @@ public:
   }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
   #ifdef LIBERTY_AT_HYBRID_PREVIEW
-  return checks==1683&&failures==0;
+  return checks==1710&&failures==0;
 #else
   return checks==1563&&failures==0;
 #endif
@@ -2110,7 +2131,7 @@ private:
  static ATPitchResult atEstimatePitch(const std::vector<float>& input,double rate,int periods=3,bool cacheCentred=false){
   if(input.size()<(periods==2?80u:128u)||rate<3500||rate>5000)return {};int n=int(input.size());double mean=0;for(float v:input)mean+=v;mean/=n;double energy=0;for(float v:input){double x=v-mean;energy+=x*x;}int level=juce::roundToInt(1000*std::sqrt(energy/n));if(level<2)return {};
   int lo=juce::jmax(2,int(rate/500.0)),hi=juce::jmin(n/periods,int(std::ceil(rate/30.0)));if(hi<=lo+2)return {};std::vector<double> corr(size_t(hi+2),0.0);
-#ifdef STYLE_UI_QA
+#if defined(STYLE_UI_QA) || defined(LIBERTY_AT_HYBRID_PREVIEW)
   if(cacheCentred){std::vector<double> centred(size_t(n),0.0);for(int i=0;i<n;++i)centred[size_t(i)]=double(input[size_t(i)])-mean;
    for(int lag=lo-1;lag<=hi+1;++lag){double ab=0,aa=0,bb=0;for(int i=0;i<n-lag;++i){const double a=centred[size_t(i)],b=centred[size_t(i+lag)];ab+=a*b;aa+=a*a;bb+=b*b;}if(aa>1e-12&&bb>1e-12)corr[size_t(lag)]=ab/std::sqrt(aa*bb);}
   }else
