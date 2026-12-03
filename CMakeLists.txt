@@ -106,3 +106,9 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME TrackerImportMode COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_default_import.py" --exe "$<TARGET_FILE:StyleUIQA>" --expected ${TRACKER_DEFAULT_MODE} --report "${CMAKE_SOURCE_DIR}/style-ui-qa/di-default-import.json")
   set_tests_properties(TrackerImportMode PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 300)
 endif()
+
+# Short-note resolution and articulation stress (synthetic diagnostics only).
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerResolutionStress COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_resolution_stress.py" --exe "$<TARGET_FILE:StyleUIQA>" --report "${CMAKE_SOURCE_DIR}/style-ui-qa/di-resolution-stress.json")
+  set_tests_properties(TrackerResolutionStress PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1500)
+endif()

@@ -48,6 +48,8 @@ jobs:
         run: ctest --test-dir build -C Release -R TrackerControlledPhrases --verbose --no-tests=error
       - name: Held-out phrase and duration-weighted pitch diagnostics
         run: ctest --test-dir build -C Release -R TrackerHeldoutPhrases --verbose --no-tests=error
+      - name: Short-note temporal resolution and articulation stress
+        run: ctest --test-dir build -C Release -R TrackerResolutionStress --verbose --no-tests=error
       - name: Verify standard default import route
         run: ctest --test-dir build -C Release -R TrackerImportMode --verbose --no-tests=error
       - uses: actions/upload-artifact@v4

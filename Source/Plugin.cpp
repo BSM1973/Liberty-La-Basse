@@ -153,9 +153,9 @@ public:
  }
  bool qaExportAcoustic(const juce::File& file,juce::String& report,int windowMs){
   const bool defaultImport=windowMs==-1;if(defaultImport)windowMs=atDefaultImportMode;
-  if(windowMs!=120&&windowMs!=100&&windowMs!=0&&windowMs!=1&&windowMs!=2&&windowMs!=3&&windowMs!=4)return false;
+  if(windowMs!=120&&windowMs!=100&&windowMs!=0&&windowMs!=1&&windowMs!=2&&windowMs!=3&&windowMs!=4&&windowMs!=5)return false;
   atQAShortFrames=atQAShortEvaluated=atQARescuedFrames=atQARecoveryTried=atQARecoveryAccepted=0;atQARecovered.fill(false);atReset();const auto timeStart=std::chrono::steady_clock::now();const double cpuStart=qaProcessCpuMs();if(!(defaultImport?atImport(file):atImport(file,windowMs)))return false;
-  auto root=std::make_unique<juce::DynamicObject>();root->setProperty("duration_ms",atDuration);root->setProperty("bin_ms",atDuration/256.0);root->setProperty("pitch_window_ms",windowMs);root->setProperty("analysis_mode",windowMs==0?"adaptive_120_80_qa":windowMs==1?"adaptive_100_80_qa":windowMs==2?"adaptive_100_80_pruned_qa":windowMs==3?"adaptive_100_80_recovery_qa":windowMs==4?"adaptive_100_80_recovery50_qa":"fixed");root->setProperty("short_frames_selected",atQAShortFrames);root->setProperty("short_frames_evaluated",atQAShortEvaluated);root->setProperty("rescued_frames",atQARescuedFrames);root->setProperty("recovery_tried_frames",atQARecoveryTried);root->setProperty("recovery_accepted_frames",atQARecoveryAccepted);juce::Array<juce::var> bins;for(int j=0;j<256;++j){juce::Array<juce::var> bin;bin.add(atPitch[size_t(j)]);bin.add(atConfidence[size_t(j)]);bin.add(atPitchLevel[size_t(j)]);bins.add(juce::var(bin));}root->setProperty("pitch_bins",bins);root->setProperty("sample_rate",atRate);
+  auto root=std::make_unique<juce::DynamicObject>();root->setProperty("duration_ms",atDuration);root->setProperty("bin_ms",atDuration/256.0);root->setProperty("pitch_window_ms",windowMs);root->setProperty("analysis_mode",windowMs==0?"adaptive_120_80_qa":windowMs==1?"adaptive_100_80_qa":windowMs==2?"adaptive_100_80_pruned_qa":windowMs==3?"adaptive_100_80_recovery_qa":windowMs==4?"adaptive_100_80_recovery50_qa":windowMs==5?"adaptive_100_80_recovery40_qa":"fixed");root->setProperty("short_frames_selected",atQAShortFrames);root->setProperty("short_frames_evaluated",atQAShortEvaluated);root->setProperty("rescued_frames",atQARescuedFrames);root->setProperty("recovery_tried_frames",atQARecoveryTried);root->setProperty("recovery_accepted_frames",atQARecoveryAccepted);juce::Array<juce::var> bins;for(int j=0;j<256;++j){juce::Array<juce::var> bin;bin.add(atPitch[size_t(j)]);bin.add(atConfidence[size_t(j)]);bin.add(atPitchLevel[size_t(j)]);bins.add(juce::var(bin));}root->setProperty("pitch_bins",bins);root->setProperty("sample_rate",atRate);
   juce::Array<juce::var> rows,events;
   for(const auto& n:atDetectedNotes()){
    auto row=std::make_unique<juce::DynamicObject>();row->setProperty("start_ms",n.start*atDuration/256.0);row->setProperty("end_ms",n.end*atDuration/256.0);row->setProperty("pitch",n.pitch);row->setProperty("velocity",atNoteVelocity(n));
@@ -1781,18 +1781,18 @@ private:
  juce::String atTransferStatus()const{if(atCompareOriginal)return u("Comparaison A : original · revenir à B pour transférer.");if(atName.isEmpty())return u("Maquette · sélectionner quatre mesures libres.");if(!atHasAnalysis)return u("Réimporter le fichier pour analyser les hauteurs.");if(!atClipBars())return u("Transfert limité au 4/4 et à huit mesures au tempo actuel.");auto notes=atEffectiveNotes();if(notes.empty())return u("Aucune note suffisamment fiable.");for(const auto& n:notes)if(n.pitch<28||n.pitch>64||editorStringForPitch(n.pitch)<0)return u("Notes hors du manche quatre cordes · transfert bloqué sans transposition.");if(atTransferNotes().empty())return u("Quantification incompatible · choisir une grille plus fine.");return u("Sélectionner un emplacement libre de ")+juce::String(atClipBars())+u(" mesures.");}
  bool atAnalyseReader(juce::AudioFormatReader& reader,const juce::String& name,int windowMs=120){
 #ifdef STYLE_UI_QA
- if(windowMs!=120&&windowMs!=100&&windowMs!=0&&windowMs!=1&&windowMs!=2&&windowMs!=3&&windowMs!=4)return false;
+ if(windowMs!=120&&windowMs!=100&&windowMs!=0&&windowMs!=1&&windowMs!=2&&windowMs!=3&&windowMs!=4&&windowMs!=5)return false;
 #elif defined(LIBERTY_AT_HYBRID_PREVIEW)
  if(windowMs!=120&&windowMs!=2)return false;
 #else
  if(windowMs!=120)return false;
 #endif
- if(name.isEmpty()||!std::isfinite(reader.sampleRate)||reader.sampleRate<8000||reader.sampleRate>192000||reader.bitsPerSample<1||reader.bitsPerSample>64||reader.numChannels<1||reader.numChannels>2||reader.lengthInSamples<256||reader.lengthInSamples>reader.sampleRate*30.0)return false;std::array<int,256> peaks{},rms{};for(int i=0;i<256;++i){auto begin=reader.lengthInSamples*i/256,end=reader.lengthInSamples*(i+1)/256;int count=int(end-begin);juce::AudioBuffer<float> data(int(reader.numChannels),count);data.clear();if(!reader.read(&data,0,count,begin,true,reader.numChannels>1))return false;float peak=0;double sum=0;for(int ch=0;ch<data.getNumChannels();++ch){const float* samples=data.getReadPointer(ch);for(int n=0;n<count;++n){float v=samples[n];if(!std::isfinite(v))return false;peak=juce::jmax(peak,std::abs(v));sum+=double(v)*v;}}peaks[size_t(i)]=juce::roundToInt(1000*juce::jlimit(0.0f,1.0f,peak));rms[size_t(i)]=juce::jlimit(0,peaks[size_t(i)],juce::roundToInt(1000*juce::jlimit(0.0,1.0,std::sqrt(sum/(count*data.getNumChannels())))));}std::array<int,256> pitch{},confidence{},level{};const int decimation=juce::jmax(1,juce::roundToInt(reader.sampleRate/4000.0));double rate=reader.sampleRate/decimation;int frame=juce::roundToInt(rate*((windowMs==100||windowMs==1||windowMs==2||windowMs==3||windowMs==4)?.100:.120)),raw=frame*decimation;juce::AudioBuffer<float> window(int(reader.numChannels),raw);std::vector<float> mono(size_t(frame),0.0f);
+ if(name.isEmpty()||!std::isfinite(reader.sampleRate)||reader.sampleRate<8000||reader.sampleRate>192000||reader.bitsPerSample<1||reader.bitsPerSample>64||reader.numChannels<1||reader.numChannels>2||reader.lengthInSamples<256||reader.lengthInSamples>reader.sampleRate*30.0)return false;std::array<int,256> peaks{},rms{};for(int i=0;i<256;++i){auto begin=reader.lengthInSamples*i/256,end=reader.lengthInSamples*(i+1)/256;int count=int(end-begin);juce::AudioBuffer<float> data(int(reader.numChannels),count);data.clear();if(!reader.read(&data,0,count,begin,true,reader.numChannels>1))return false;float peak=0;double sum=0;for(int ch=0;ch<data.getNumChannels();++ch){const float* samples=data.getReadPointer(ch);for(int n=0;n<count;++n){float v=samples[n];if(!std::isfinite(v))return false;peak=juce::jmax(peak,std::abs(v));sum+=double(v)*v;}}peaks[size_t(i)]=juce::roundToInt(1000*juce::jlimit(0.0f,1.0f,peak));rms[size_t(i)]=juce::jlimit(0,peaks[size_t(i)],juce::roundToInt(1000*juce::jlimit(0.0,1.0,std::sqrt(sum/(count*data.getNumChannels())))));}std::array<int,256> pitch{},confidence{},level{};const int decimation=juce::jmax(1,juce::roundToInt(reader.sampleRate/4000.0));double rate=reader.sampleRate/decimation;int frame=juce::roundToInt(rate*((windowMs==100||windowMs==1||windowMs==2||windowMs==3||windowMs==4||windowMs==5)?.100:.120)),raw=frame*decimation;juce::AudioBuffer<float> window(int(reader.numChannels),raw);std::vector<float> mono(size_t(frame),0.0f);
  for(int i=0;i<256;++i){if(reader.lengthInSamples<raw)break;if(rms[size_t(i)]<2)continue;auto center=reader.lengthInSamples*(2*i+1)/512;auto begin=juce::jlimit(juce::int64(0),juce::int64(reader.lengthInSamples-raw),juce::int64(center-raw/2));window.clear();if(!reader.read(&window,0,raw,begin,true,reader.numChannels>1))return false;
  int channel=0;if(reader.numChannels==2&&window.getRMSLevel(1,0,raw)>window.getRMSLevel(0,0,raw))channel=1;const float* samples=window.getReadPointer(channel);for(int j=0;j<frame;++j){double sum=0;for(int k=0;k<decimation;++k){float v=samples[j*decimation+k];if(!std::isfinite(v))return false;sum+=v;}mono[size_t(j)]=float(sum/decimation);}auto result=atEstimatePitch(mono,rate);pitch[size_t(i)]=result.cents;confidence[size_t(i)]=result.confidence;level[size_t(i)]=result.level;}
  #if defined(STYLE_UI_QA) || defined(LIBERTY_AT_HYBRID_PREVIEW)
  // Offline hybrid: preserve the selected long-window result for low or conflicting estimates.
- if(windowMs==0||windowMs==1||windowMs==2||windowMs==3||windowMs==4){
+ if(windowMs==0||windowMs==1||windowMs==2||windowMs==3||windowMs==4||windowMs==5){
   const int shortFrame=juce::roundToInt(rate*.080),shortRaw=shortFrame*decimation;
   if(reader.lengthInSamples>=raw&&reader.lengthInSamples>=shortRaw){
    juce::AudioBuffer<float> shortWindow(int(reader.numChannels),shortRaw);std::vector<float> shortMono(size_t(shortFrame),0.0f);std::array<ATPitchResult,256> secondary{};
@@ -1822,9 +1822,9 @@ private:
  #ifdef STYLE_UI_QA
  // QA-only recovery: two-period 70 ms estimation for currently invisible,
  // locally voiced bins. Never replace a visible pitch; no bridging silent bins.
- if(windowMs==3||windowMs==4){
-  const bool shortExperiment=windowMs==4;
-  const int count=juce::roundToInt(rate*(shortExperiment?.050:.070)),size=count*decimation;
+ if(windowMs==3||windowMs==4||windowMs==5){
+  const bool shortExperiment=windowMs==4||windowMs==5,upperExperiment=windowMs==5;
+  const int count=juce::roundToInt(rate*(upperExperiment?.040:shortExperiment?.050:.070)),size=count*decimation;
   const int floor=juce::jlimit(55,95,55+atValues[2]*40/100);
   const double noise=1000*std::pow(10.0,(atValues[3]-100)/20.0);
   if(reader.lengthInSamples>=size&&reader.lengthInSamples>=raw){
@@ -1839,8 +1839,8 @@ private:
     int channel=0;if(reader.numChannels==2&&w.getRMSLevel(1,0,size)>w.getRMSLevel(0,0,size))channel=1;
     const float* samples=w.getReadPointer(channel);
     for(int k=0;k<count;++k){double sum=0;for(int z=0;z<decimation;++z){const float v=samples[k*decimation+z];if(!std::isfinite(v))return false;sum+=v;}m[size_t(k)]=float(sum/decimation);}
-    ++atQARecoveryTried;const auto r=atEstimatePitch(m,rate,2);
-    if(r.cents>=(shortExperiment?2800:2300)&&r.confidence>=juce::jmax(shortExperiment?95:97,floor)&&r.level>=noise){rescue[size_t(j)]=r;++atQARecoveryAccepted;}
+    ++atQARecoveryTried;const auto r=atEstimatePitch(m,rate,upperExperiment?3:2);
+    if(r.cents>=(upperExperiment?4000:shortExperiment?2800:2300)&&r.confidence>=juce::jmax(upperExperiment?97:shortExperiment?95:97,floor)&&r.level>=noise){rescue[size_t(j)]=r;++atQARecoveryAccepted;}
    }
    for(int j=0;j<256;){
     const auto first=rescue[size_t(j)];if(first.cents==0){++j;continue;}
@@ -1951,7 +1951,11 @@ private:
   button(g,{787,894,40,34},play?"II":u("▶"),play,[this]{play=!play;lastTick=juce::Time::getMillisecondCounterHiRes();});label(g,u("Aperçu visuel"),{930,895,160,32},12,muted);button(g,{885,894,34,34},u("↔"),loop,[this]{loop=!loop;});
   label(g,"SORTIE MASTER", {1248,890,125,25},10,muted,true);label(g,u("— dB"),{1376,890,61,25},11,muted,true);for(int i=0;i<18;++i){g.setColour(border);g.fillRect(1390.0f+i*6.2f,914.0f,4.0f,4.0f);g.fillRect(1390.0f+i*6.2f,920.0f,4.0f,4.0f);}
   label(g,u("Interface uniquement · aucun son ni MIDI émis"),{20,939,850,19},11,muted);
+#ifdef LIBERTY_AT_HYBRID_PREVIEW
+  label(g,"HYBRID PREVIEW / v0.1.6.13",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
+#else
   label(g,"FACTORY BANK / STYLE  /  v0.1.6.13",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
+#endif
  }
 };
 #ifdef STYLE_UI_QA

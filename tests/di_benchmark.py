@@ -89,7 +89,7 @@ def measure(ref, pred, tolerance=50.0):
                 hint_confusion=[dict(expected=a, predicted=b, count=n) for (a,b),n in sorted(hints.items())])
 
 def analyse(exe, audio, window_ms=120, expected_default=120):
-    require(window_ms in (-1,0,1,2,3,4,100,120), "unsupported QA window")
+    require(window_ms in (-1,0,1,2,3,4,5,100,120), "unsupported QA window")
     require(expected_default in (2,120),"unsupported default mode")
     command=[str(exe), "--analyse-di", str(audio.resolve())]
     if window_ms==100:
@@ -104,6 +104,8 @@ def analyse(exe, audio, window_ms=120, expected_default=120):
         command.append("recovery70")
     elif window_ms==4:
         command.append("recovery50")
+    elif window_ms==5:
+        command.append("recovery40")
     elif window_ms==-1:
         command.append("default")
     result = subprocess.run(command,
@@ -113,13 +115,13 @@ def analyse(exe, audio, window_ms=120, expected_default=120):
     if window_ms==-1:
         window_ms=expected_default
     require(output["pitch_window_ms"]==window_ms,"analysis window mismatch")
-    require(output["analysis_mode"]=={0:"adaptive_120_80_qa",1:"adaptive_100_80_qa",2:"adaptive_100_80_pruned_qa",3:"adaptive_100_80_recovery_qa",4:"adaptive_100_80_recovery50_qa",100:"fixed",120:"fixed"}[window_ms],"analysis mode mismatch")
+    require(output["analysis_mode"]=={0:"adaptive_120_80_qa",1:"adaptive_100_80_qa",2:"adaptive_100_80_pruned_qa",3:"adaptive_100_80_recovery_qa",4:"adaptive_100_80_recovery50_qa",5:"adaptive_100_80_recovery40_qa",100:"fixed",120:"fixed"}[window_ms],"analysis mode mismatch")
     require(type(output["short_frames_selected"]) is int and 0<=output["short_frames_selected"]<=256,"invalid selection count")
-    require(window_ms in (0,1,2,3,4) or output["short_frames_selected"]==0,"fixed analysis changed mode")
+    require(window_ms in (0,1,2,3,4,5) or output["short_frames_selected"]==0,"fixed analysis changed mode")
     for key in ("short_frames_evaluated","rescued_frames","recovery_tried_frames","recovery_accepted_frames"):
         require(type(output[key]) is int and 0<=output[key]<=256,"invalid frame count")
     require(output["short_frames_selected"]<=output["short_frames_evaluated"],"selection exceeds evaluations")
-    require(window_ms in (3,4) or output["recovery_tried_frames"]==0,"unexpected recovery")
+    require(window_ms in (3,4,5) or output["recovery_tried_frames"]==0,"unexpected recovery")
     require(0<=output["rescued_frames"]<=output["recovery_accepted_frames"]<=output["recovery_tried_frames"],"inconsistent recovery counters")
     require(isinstance(output["pitch_bins"],list) and len(output["pitch_bins"])==256,"invalid bin export")
     wall=output["analysis_wall_ms"]
