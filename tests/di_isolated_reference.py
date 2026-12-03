@@ -9,6 +9,7 @@ import urllib.parse
 import urllib.request
 
 from di_benchmark import analyse, require, validate_notes
+from di_spectral_reference import analyse_wave, self_test
 
 def download_verified(url, size, sha):
     require(type(size) is int and 0 < size <= 2_000_000, "invalid declared size")
@@ -51,6 +52,7 @@ def main():
                   real_phrase_status="NOT_TESTED", six_string_status="NOT_TESTED",
                   five_string_status="NOT_TESTED", clips=[])
     try:
+        self_test()
         require(manifest["schema"] == 1 and len(manifest["clips"]) == 8, "invalid source manifest")
         with tempfile.TemporaryDirectory() as tmp:
             for clip in manifest["clips"]:
@@ -61,13 +63,20 @@ def main():
                 audio = pathlib.Path(tmp) / pathlib.PurePosixPath(path).name
                 audio.write_bytes(payload)
                 native = analyse(args.exe.resolve(), audio)
-                report["clips"].append(dict(path=path, git_blob_sha1=clip["git_blob_sha1"],
-                                           metrics=measure_isolated(native, clip["sfz_keycenter"])))
+                metrics = measure_isolated(native, clip["sfz_keycenter"])
+                reference = analyse_wave(audio, clip["sfz_keycenter"])
+                measured = reference.get("reference_midi_if_lower_supported")
+                metrics["spectral_reference"] = reference
+                metrics["native_minus_spectral_midi"] = (metrics["detected_dominant_midi"]-measured
+                    if measured is not None and metrics["detected_dominant_midi"] is not None else None)
+                report["clips"].append(dict(path=path, git_blob_sha1=clip["git_blob_sha1"], metrics=metrics))
         report["status"] = "MEASURED_ISOLATED_NOT_CERTIFIED"
         report["summary"] = dict(samples=len(report["clips"]),
             with_detection=sum(c["metrics"]["detected_dominant_midi"] is not None for c in report["clips"]),
             nominal_mapping_matches=sum(c["metrics"]["dominant_minus_sfz_semitones"] == 0 for c in report["clips"]),
-            octave_disparities=sum(c["metrics"]["octave_disparity"] is True for c in report["clips"]))
+            octave_disparities=sum(c["metrics"]["octave_disparity"] is True for c in report["clips"]),
+            spectral_lower_supported=sum(c["metrics"]["spectral_reference"]["status"]=="LOWER_REGISTER_SUPPORTED" for c in report["clips"]),
+            native_matches_spectral_lower=sum(c["metrics"]["native_minus_spectral_midi"]==0 for c in report["clips"]))
     except Exception as exc:
         report["status"] = "SOURCE_OR_MEASUREMENT_FAILED"
         report["error"] = str(exc)

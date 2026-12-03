@@ -15,7 +15,9 @@ def main():
     summary = dict(samples=len(clips),
                    with_detection=sum(c["metrics"]["detected_dominant_midi"] is not None for c in clips),
                    nominal_mapping_matches=sum(c["metrics"]["dominant_minus_sfz_semitones"] == 0 for c in clips),
-                   octave_disparities=sum(c["metrics"]["octave_disparity"] is True for c in clips))
+                   octave_disparities=sum(c["metrics"]["octave_disparity"] is True for c in clips),
+                   spectral_lower_supported=sum(c["metrics"]["spectral_reference"]["status"]=="LOWER_REGISTER_SUPPORTED" for c in clips),
+                   native_matches_spectral_lower=sum(c["metrics"]["native_minus_spectral_midi"]==0 for c in clips))
     if summary != report["summary"]:
         raise ValueError("Report summary inconsistent with measured clips")
     print("DI_REPORT_SUMMARY", json.dumps(summary, sort_keys=True))
@@ -24,7 +26,8 @@ def main():
         print("DI_REPORT_CLIP", json.dumps(dict(path=clip["path"], nominal=m["nominal_sfz_midi"],
               dominant=m["detected_dominant_midi"], delta=m["dominant_minus_sfz_semitones"],
               segments=m["note_segments"], voiced_fraction=m["nominal_voiced_duration_fraction"],
-              unpitched=m["unpitched_candidates"]), sort_keys=True, allow_nan=False))
+              unpitched=m["unpitched_candidates"], spectral_status=m["spectral_reference"]["status"],
+              spectral_delta=m["native_minus_spectral_midi"], windows=m["spectral_reference"]["windows"]), sort_keys=True, allow_nan=False))
     print("DI_REPORT_LIMITATION nominal SFZ mapping only; no annotated phrase certification")
     return 0
 
