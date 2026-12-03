@@ -1266,13 +1266,42 @@ public:
    record(w,"hd-click-split-cancel",!qaHdSplitArmed&&qaHdTimeline.save()==stable);
    std::vector<T::MidiNote> midi;qaHdSelected=0;const bool split=qaHdSplitMiddle();
    record(w,"hd-split-midi",split&&qaHdTimeline.quantize(120,4,1,midi)&&midi.size()==4&&midi[0].pitch==midi[1].pitch&&midi[0].start+midi[0].length<=midi[1].start);
+   // Exercise actual hit regions and all new corrections at every scale.
+   qaHdSetup(false);qaHdSelected=0;const auto beforeAdjust=qaHdTimeline.current();
+   if(!paintNow())return false;dispatchClick({390,633});
+   record(w,"hd-adjust-pitch-up",qaHdTimeline.current()[0].pitch==beforeAdjust[0].pitch+1&&qaHdTimeline.source()==beforeAdjust);
+   if(!paintNow())return false;dispatchClick({225,633});
+   record(w,"hd-adjust-pitch-down",qaHdTimeline.current()==beforeAdjust);
+   if(!paintNow())return false;dispatchClick({735,633});
+   record(w,"hd-adjust-velocity-up",qaHdTimeline.current()[0].velocity==beforeAdjust[0].velocity+5);
+   if(!paintNow())return false;dispatchClick({565,633});
+   record(w,"hd-adjust-velocity-down",qaHdTimeline.current()==beforeAdjust);
+   if(!paintNow())return false;dispatchClick({900,633});
+   const auto movedBack=qaHdTimeline.current();
+   record(w,"hd-adjust-move-back",movedBack[0].start==beforeAdjust[0].start-qaHdStep()&&movedBack[0].end==beforeAdjust[0].end-qaHdStep());
+   if(!paintNow())return false;dispatchClick({1090,633});
+   const auto shortened=qaHdTimeline.current();
+   record(w,"hd-adjust-shorten",shortened[0].start==movedBack[0].start&&shortened[0].end==movedBack[0].end-qaHdStep());
+   record(w,"hd-adjust-history",qaHdTimeline.step(false)&&qaHdTimeline.current()==movedBack&&qaHdTimeline.step(true)&&qaHdTimeline.current()==shortened);
+   const auto adjustedState=qaHdTimeline.save();T adjustedRestored;
+   record(w,"hd-adjust-roundtrip",adjustedRestored.restore(adjustedState)&&adjustedRestored.current()==shortened&&adjustedRestored.source()==beforeAdjust);
+   qaHdOriginal=true;record(w,"hd-adjust-a-lock",!qaHdAdjust(1,0,0,0)&&qaHdTimeline.save()==adjustedState);qaHdOriginal=false;
+   record(w,"hd-adjust-invalid",!qaHdAdjust(-100,0,0,0)&&!qaHdAdjust(0,100,0,0)&&!qaHdAdjust(0,0,-1000,0)&&!qaHdAdjust(0,0,0,-1000)&&qaHdTimeline.save()==adjustedState);
+   // A deep note is visible in HD, but four-string MIDI export is explicit
+   // and blocked until the user intentionally changes its pitch.
+   qaHdSetup(false);auto low=qaHdTimeline.current();low[0].pitch=23;
+   const bool lowReady=qaHdTimeline.reset(qaHdTimeline.length(),low,qaHdTimeline.rate());qaHdSelected=0;
+   std::vector<T::MidiNote> deepMidi;
+   record(w,"hd-deep-midi-veto",lowReady&&!qaHdTimeline.quantize(120,4,1,deepMidi)&&deepMidi.empty());
+   const bool manual=qaHdAdjust(5,0,0,0);
+   record(w,"hd-deep-manual-correction",manual&&qaHdTimeline.source()==low&&qaHdTimeline.current()[0].pitch==28&&qaHdTimeline.quantize(120,4,1,deepMidi)&&!deepMidi.empty()&&deepMidi[0].pitch==28);
    qaHdSnapshot=false;
   }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
   #ifdef LIBERTY_AT_HYBRID_PREVIEW
-  return checks==1809&&failures==0;
+  return checks==1845&&failures==0;
 #else
-  return checks==1563&&failures==0;
+  return checks==1599&&failures==0;
 #endif
  }
 
@@ -2468,8 +2497,9 @@ private:
  }
  juce::String atHdTransferStatus()const{
   if(qaHdOriginal)return u("A : original en lecture seule.");
+  if(qaHdTimeline.current().empty())return u("Aucune note HD à transférer.");
   if(!atHdBars())return u("Transfert limité au 4/4 et à huit mesures.");
-  if(std::any_of(qaHdTimeline.current().begin(),qaHdTimeline.current().end(),[](const auto& n){return n.pitch<28||n.pitch>64;}))return u("Transfert limité aux hauteurs MIDI 28–64.");
+  if(std::any_of(qaHdTimeline.current().begin(),qaHdTimeline.current().end(),[](const auto& n){return n.pitch<28||n.pitch>64;}))return u("MIDI 28–64 · corrigez la hauteur si souhaité.");
   if(atHdTransferNotes().empty())return u("Notes ou quantification incompatibles.");
   if(!atHdCanAdd())return u("Choisissez un emplacement libre.");
   return u("Prêt · ")+juce::String(atHdBars())+u(" mesures · grille 1/")+juce::String(16/(1<<atQuant));
@@ -2548,6 +2578,20 @@ private:
   if(qaHdCandidateValid&&!qaHdOriginal)qaHdCommit(std::move(qaHdCandidate));
   qaHdDragging=false;qaHdCandidate.clear();repaint();
  }
+ bool qaHdHasSelection()const{
+  return !qaHdOriginal&&qaHdSelected>=0&&size_t(qaHdSelected)<qaHdTimeline.current().size();
+ }
+ // Apply only explicit user corrections; the acoustic source stays immutable.
+ bool qaHdAdjust(int pitchDelta,int velocityDelta,int moveMs,int endMs){
+  if(!qaHdHasSelection()||qaHdDragging)return false;
+  auto candidate=qaHdTimeline.current();auto& n=candidate[size_t(qaHdSelected)];
+  const int pitch=n.pitch+pitchDelta,velocity=n.velocity+velocityDelta;
+  if(pitch<23||pitch>64||velocity<1||velocity>127)return false;
+  const auto unit=at_timeline::Tick(qaHdTimeline.rate())*256;
+  const auto move=unit*moveMs/1000,edge=unit*endMs/1000;
+  n.pitch=pitch;n.velocity=velocity;n.start+=move;n.end+=move+edge;
+  return qaHdCommit(std::move(candidate));
+ }
  bool qaHdSplitAt(at_timeline::Tick tick){
   if(qaHdOriginal||qaHdTimeline.current().size()>=at_timeline::Timeline::capacity)return false;
   const int index=qaHdTimeline.noteAt(tick);
@@ -2617,12 +2661,15 @@ private:
   label(g,qaHdDragging&&!qaHdCandidateValid?u("Déplacement refusé · chevauchement ou limite"):u("Glissez la note ou ses extrémités · précision HD"),{148,445,1034,25},15,ink);
   if(!qaHdOriginal&&qaHdSelected>=0&&size_t(qaHdSelected)<qaHdTimeline.current().size()){
    const auto& n=notes[size_t(qaHdSelected)];const double scale=1000.0/(256.0*qaHdTimeline.rate());
-   label(g,noteName(n.pitch)+u(" · Début : ")+juce::String(n.start*scale,2)+u(" ms · Durée : ")+juce::String((n.end-n.start)*scale,2)+u(" ms"),{148,523,1034,28},15,ice,true);
+   label(g,noteName(n.pitch)+u(" · Début : ")+juce::String(n.start*scale,2)+u(" ms · Durée : ")+juce::String((n.end-n.start)*scale,2)+u(" ms · Vélocité : ")+juce::String(n.velocity),{148,523,1034,28},15,ice,true);
   }
   box(g,{1194,242,304,411},panel,border,4);label(g,u("CORRECTIONS HD"),{1210,258,270,30},16,ink,true);
-  auto change=[this](T::Edge edge){if(!qaHdOriginal&&qaHdSelected>=0&&size_t(qaHdSelected)<qaHdTimeline.current().size()){auto candidate=qaHdTimeline.current();auto& n=candidate[size_t(qaHdSelected)];if(edge!=T::Edge::end)n.start+=qaHdStep();if(edge!=T::Edge::start)n.end+=qaHdStep();qaHdCommit(std::move(candidate));}};
-  button(g,{1210,310,270,40},u("Déplacer +10 ms"),false,[change]{change(T::Edge::move);});
-  button(g,{1210,355,270,40},u("Allonger +10 ms"),false,[change]{change(T::Edge::end);});
+  const bool selected=qaHdHasSelection()&&!qaHdDragging;
+  auto correction=[&](R bounds,const juce::String& name,int pitch,int velocity,int move,int end){
+   button(g,bounds,name,false,selected?std::function<void()>([this,pitch,velocity,move,end]{qaHdAdjust(pitch,velocity,move,end);}):std::function<void()>{});
+  };
+  correction({1210,310,270,40},u("Déplacer +10 ms"),0,0,10,0);
+  correction({1210,355,270,40},u("Allonger +10 ms"),0,0,0,10);
   button(g,{1210,400,270,40},u("Annuler"),false,[this]{if(!qaHdOriginal)qaHdTimeline.step(false);});
   button(g,{1210,445,270,40},u("Rétablir"),false,[this]{if(!qaHdOriginal)qaHdTimeline.step(true);});
   button(g,{1210,490,270,40},qaHdOriginal?u("A · Original"):u("B · Corrigé"),qaHdOriginal,[this]{qaHdSplitArmed=false;qaHdOriginal=!qaHdOriginal;});
@@ -2632,6 +2679,12 @@ private:
   const bool canArm=!qaHdOriginal&&!qaHdTimeline.current().empty()&&qaHdTimeline.current().size()<T::capacity;
   if(!canArm)qaHdSplitArmed=false;
   button(g,{390,572,230,38},qaHdSplitArmed?u("Annuler la scission"):u("Scinder au clic"),qaHdSplitArmed,canArm?std::function<void()>([this]{qaHdSplitArmed=!qaHdSplitArmed;}):std::function<void()>{});
+  correction({148,618,157,30},u("Hauteur −1"),-1,0,0,0);
+  correction({318,618,157,30},u("Hauteur +1"),1,0,0,0);
+  correction({488,618,157,30},u("Vélocité −5"),0,-5,0,0);
+  correction({658,618,157,30},u("Vélocité +5"),0,5,0,0);
+  correction({828,618,167,30},u("Déplacer −10 ms"),0,0,-10,0);
+  correction({1008,618,174,30},u("Raccourcir −10 ms"),0,0,0,-10);
   if(qaHdSplitArmed){
    label(g,u("Cliquez dans une note pour la scinder."),{632,572,535,38},15,ice);
    if(R(148,368,1034,45).contains(hover)){
