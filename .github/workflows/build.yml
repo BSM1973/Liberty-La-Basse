@@ -1,7 +1,7 @@
 name: LA BASSE - Native UI
 on:
   push:
-    branches: [main]
+    branches: [main, 'audio-tracker/midi-precision-94']
   workflow_dispatch:
 permissions:
   contents: read
