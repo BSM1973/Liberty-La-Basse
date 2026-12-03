@@ -341,8 +341,9 @@ public:
      }
      first=last=-1;pitch=-1;hits=level=cents=0;
     };
+    std::vector<float> window(size_t(width),0.f);
     for(int k=0;k+width<=count;k+=stride){
-     const std::vector<float> window(mono.begin()+k,mono.begin()+k+width);
+     std::copy_n(mono.begin()+k,width,window.begin());
      const auto estimate=atEstimatePitch(window,rate,2,true);
      const int p=juce::roundToInt(estimate.cents/100.0);
      const bool deepBass=seconds>=.068&&p>=23&&p<28;
@@ -1295,13 +1296,39 @@ public:
    record(w,"hd-deep-midi-veto",lowReady&&!qaHdTimeline.quantize(120,4,1,deepMidi)&&deepMidi.empty());
    const bool manual=qaHdAdjust(5,0,0,0);
    record(w,"hd-deep-manual-correction",manual&&qaHdTimeline.source()==low&&qaHdTimeline.current()[0].pitch==28&&qaHdTimeline.quantize(120,4,1,deepMidi)&&!deepMidi.empty()&&deepMidi[0].pitch==28);
+   qaHdSetup(false);const auto originalNav=qaHdTimeline.source();
+   if(!paintNow())return false;dispatchClick({1090,292});
+   record(w,"hd-nav-first",qaHdSelected==0&&qaHdTimeline.current()==originalNav);
+   if(!paintNow())return false;dispatchClick({1090,292});
+   record(w,"hd-nav-next",qaHdSelected==1&&qaHdCentre==originalNav[1].start+(originalNav[1].end-originalNav[1].start)/2);
+   if(!paintNow())return false;dispatchClick({930,292});
+   record(w,"hd-nav-prev",qaHdSelected==0&&!qaHdNavigate(-1));
+   if(!paintNow())return false;dispatchClick({740,590});
+   auto deleted=originalNav;deleted.erase(deleted.begin());
+   record(w,"hd-delete-native",qaHdSelected==-1&&qaHdTimeline.current()==deleted&&qaHdTimeline.source()==originalNav);
+   record(w,"hd-delete-history",qaHdTimeline.step(false)&&qaHdTimeline.current()==originalNav&&qaHdTimeline.step(true)&&qaHdTimeline.current()==deleted);
+   if(!paintNow())return false;dispatchClick({1020,590});
+   record(w,"hd-restore-native",qaHdTimeline.current()==originalNav&&qaHdSelected==-1);
+   record(w,"hd-restore-history",qaHdTimeline.step(false)&&qaHdTimeline.current()==deleted&&qaHdTimeline.step(true)&&qaHdTimeline.current()==originalNav);
+   qaHdSelected=0;qaHdOriginal=true;const auto stableNav=qaHdTimeline.save();
+   record(w,"hd-nav-a-lock",!qaHdDeleteSelected()&&!qaHdNavigate(1)&&!qaHdRestoreSource()&&qaHdTimeline.save()==stableNav);qaHdOriginal=false;
+   qaHdSetup(false);qaHdSelected=0;const auto originalArt=qaHdTimeline.source();
+   const bool artSet=qaHdSetArt(15);std::vector<T::MidiNote> artMidi;
+   record(w,"hd-manual-art",artSet&&qaHdTimeline.current()[0].manualArt==15&&qaHdTimeline.source()==originalArt);
+   record(w,"hd-art-midi",qaHdTimeline.quantize(120,4,1,artMidi)&&artMidi[0].art==15);
+   const auto artState=qaHdTimeline.save();T artRestored;
+   record(w,"hd-art-state",artRestored.restore(artState)&&artRestored.current()==qaHdTimeline.current());
+   record(w,"hd-art-history",qaHdTimeline.step(false)&&qaHdTimeline.current()==originalArt&&qaHdTimeline.step(true)&&qaHdTimeline.current()[0].manualArt==15);
+   record(w,"hd-art-invalid",!qaHdSetArt(22)&&!qaHdSetArt(-2)&&qaHdTimeline.save()==artState);
+   qaHdOriginal=true;record(w,"hd-art-a-lock",!qaHdSetArt(0)&&qaHdTimeline.save()==artState);qaHdOriginal=false;
+   record(w,"hd-art-clear",qaHdSetArt(-1)&&qaHdTimeline.current()==originalArt);
    qaHdSnapshot=false;
   }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
   #ifdef LIBERTY_AT_HYBRID_PREVIEW
-  return checks==1845&&failures==0;
+  return checks==1890&&failures==0;
 #else
-  return checks==1599&&failures==0;
+  return checks==1644&&failures==0;
 #endif
  }
 
@@ -2592,6 +2619,39 @@ private:
   n.pitch=pitch;n.velocity=velocity;n.start+=move;n.end+=move+edge;
   return qaHdCommit(std::move(candidate));
  }
+ bool qaHdSetArt(int art){
+  if(!qaHdHasSelection()||qaHdDragging||qaHdSplitArmed||art< -1||art>=22)return false;
+  auto notes=qaHdTimeline.current();notes[size_t(qaHdSelected)].manualArt=art;return qaHdCommit(std::move(notes));
+ }
+ void qaHdChooseArt(){
+  if(!qaHdHasSelection()||qaHdDragging||qaHdSplitArmed)return;
+  juce::PopupMenu menu;const auto before=qaHdTimeline.save();const int index=qaHdSelected;
+  menu.addItem(1,u("Sans affectation manuelle"),true,qaHdTimeline.current()[size_t(index)].manualArt<0);
+  for(int i=0;i<22;++i)menu.addItem(i+2,u(arts[size_t(i)]),true,qaHdTimeline.current()[size_t(index)].manualArt==i);
+  menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this),[safe=juce::Component::SafePointer<FoundationEditor>(this),before,index](int r){
+   if(safe==nullptr||r<1||r>23)return;safe->syncUi();
+   if(safe->tab!=4||safe->presetOpen||safe->qaHdSelected!=index||safe->qaHdTimeline.save()!=before)return;
+   safe->qaHdSetArt(r-2);safe->publishUi();safe->repaint();
+  });
+ }
+ bool qaHdNavigate(int direction){
+  if(qaHdOriginal||qaHdDragging||qaHdSplitArmed||qaHdTimeline.current().empty()||(direction!=1&&direction!=-1))return false;
+  const auto& notes=qaHdTimeline.current();
+  const int index=qaHdHasSelection()?qaHdSelected+direction:(direction>0?0:int(notes.size())-1);
+  if(index<0||size_t(index)>=notes.size())return false;
+  qaHdSelected=index;const auto& n=notes[size_t(index)];qaHdCentre=n.start+(n.end-n.start)/2;return true;
+ }
+ bool qaHdDeleteSelected(){
+  if(!qaHdHasSelection()||qaHdDragging||qaHdSplitArmed)return false;
+  auto notes=qaHdTimeline.current();notes.erase(notes.begin()+qaHdSelected);
+  if(!qaHdCommit(std::move(notes)))return false;
+  qaHdSelected=-1;return true;
+ }
+ bool qaHdRestoreSource(){
+  if(qaHdOriginal||qaHdDragging||qaHdSplitArmed)return false;
+  if(!qaHdCommit(qaHdTimeline.source()))return false;
+  qaHdSelected=-1;return true;
+ }
  bool qaHdSplitAt(at_timeline::Tick tick){
   if(qaHdOriginal||qaHdTimeline.current().size()>=at_timeline::Timeline::capacity)return false;
   const int index=qaHdTimeline.noteAt(tick);
@@ -2634,7 +2694,12 @@ private:
   button(g,{1012,240,28,30},"+",false,[this]{qaHdZoom=juce::jmin(8,qaHdZoom+1);});
   label(g,juce::String(1<<qaHdZoom)+"x",{1048,240,100,30},15,ice,true);
   const auto& notes=qaHdOriginal?qaHdTimeline.source():(qaHdDragging&&qaHdCandidateValid?qaHdCandidate:qaHdTimeline.current());
-  label(g,juce::String(int(notes.size()))+u(" notes · coordonnées haute résolution"),{148,280,1034,24},14,muted);
+  label(g,juce::String(int(notes.size()))+u(" notes · coordonnées haute résolution"),{148,280,690,24},14,muted);
+  const bool navigation=!qaHdOriginal&&!qaHdDragging&&!qaHdSplitArmed&&!notes.empty();
+  const bool prev=navigation&&(!qaHdHasSelection()||qaHdSelected>0);
+  const bool next=navigation&&(!qaHdHasSelection()||size_t(qaHdSelected+1)<notes.size());
+  button(g,{848,277,160,29},u("Note précédente"),false,prev?std::function<void()>([this]{qaHdNavigate(-1);}):std::function<void()>{});
+  button(g,{1018,277,160,29},u("Note suivante"),false,next?std::function<void()>([this]{qaHdNavigate(1);}):std::function<void()>{});
   // Absolute source times are derived from ticks, never from rounded MIDI.
   for(int i=0;i<=8;++i){
    const float x=148+i*1034.0f/8;g.setColour(border);g.drawVerticalLine(int(x),315,560);
@@ -2685,6 +2750,11 @@ private:
   correction({658,618,157,30},u("Vélocité +5"),0,5,0,0);
   correction({828,618,167,30},u("Déplacer −10 ms"),0,0,-10,0);
   correction({1008,618,174,30},u("Raccourcir −10 ms"),0,0,0,-10);
+  if(!qaHdSplitArmed){
+   button(g,{632,572,230,38},u("Supprimer la note"),false,selected?std::function<void()>([this]{qaHdDeleteSelected();}):std::function<void()>{});
+   button(g,{874,572,308,38},u("Restaurer toutes les notes"),false,(!qaHdOriginal&&!qaHdDragging&&qaHdTimeline.current()!=qaHdTimeline.source())?std::function<void()>([this]{qaHdRestoreSource();}):std::function<void()>{});
+  }
+  button(g,{1320,581,160,28},u("Articulation"),false,(selected&&!qaHdSplitArmed)?std::function<void()>([this]{qaHdChooseArt();}):std::function<void()>{});
   if(qaHdSplitArmed){
    label(g,u("Cliquez dans une note pour la scinder."),{632,572,535,38},15,ice);
    if(R(148,368,1034,45).contains(hover)){
@@ -2702,7 +2772,7 @@ private:
    label(g,atHdNotice,{148,486,1034,36},13,ice);
   }else
 #endif
-  label(g,u("Qualification uniquement"),{1210,590,270,22},12,muted);
+  label(g,u("Qualification uniquement"),{1210,613,270,22},12,muted);
  }
 #endif
  void audioTracker(juce::Graphics& g){
