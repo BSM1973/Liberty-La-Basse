@@ -83,3 +83,9 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME TrackerControlledPhrases COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_controlled_phrases.py" --exe "$<TARGET_FILE:StyleUIQA>" --report "${CMAKE_SOURCE_DIR}/style-ui-qa/di-controlled-phrases.json")
   set_tests_properties(TrackerControlledPhrases PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1500)
 endif()
+
+# Held-out controlled phrases; parameters fixed before evaluation.
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerHeldoutPhrases COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_heldout_phrases.py" --exe "$<TARGET_FILE:StyleUIQA>" --report "${CMAKE_SOURCE_DIR}/style-ui-qa/di-heldout-phrases.json")
+  set_tests_properties(TrackerHeldoutPhrases PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1500)
+endif()

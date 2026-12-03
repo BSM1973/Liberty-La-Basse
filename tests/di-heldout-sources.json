@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "source": "Karoryfer Growlybass — new round-robin 2 takes",
+  "license": "CC0-1.0",
+  "repository": "sfzinstruments/karoryfer.growlybass",
+  "revision": "4f483268fc66b5a6d5781d421c0d11b8d08d3fc6",
+  "clips": [
+    {
+      "path": "sustain/a2_p_rr2.wav",
+      "git_blob_sha1": "cbec849c350cfe738680eb339a45292d0088c772",
+      "bytes": 796606,
+      "sfz_keycenter": 45
+    },
+    {
+      "path": "sustain/a3_p_rr2.wav",
+      "git_blob_sha1": "24e69b10c1412cc64e662618cd4a99fcb7abb611",
+      "bytes": 796608,
+      "sfz_keycenter": 57
+    },
+    {
+      "path": "sustain/db2_p_rr2.wav",
+      "git_blob_sha1": "80ef9e2e6d609b3f133a2c00b087f230922a63d3",
+      "bytes": 796606,
+      "sfz_keycenter": 37
+    },
+    {
+      "path": "sustain/e2_p_rr2.wav",
+      "git_blob_sha1": "9ad3f9600df3b9f55f861cbdeeac43ad47b8715d",
+      "bytes": 796608,
+      "sfz_keycenter": 40
+    }
+  ]
+}
