@@ -303,6 +303,8 @@ public:
    if((b-a)*hz/sr<2.2)return;
    if((pitch==leftPitch&&a-gapStart<sr*.012)||(pitch==rightPitch&&gapEnd-b<sr*.012))return;
    const int vel=juce::jlimit(1,127,juce::roundToInt(127*std::sqrt(first.level/1000.0)));
+   if(!extra.empty()&&a<extra.back().end)return; // avoid overlapping padded candidates
+   if(result.notes.size()+extra.size()>=1024)return;
    extra.push_back({double(a),double(b),double(a),double(b),pitch,vel,0,0,first.cents,false,-1,0});
   };
   juce::int64 previous=0;int leftPitch=-1;
@@ -1051,6 +1053,17 @@ public:
    record(w,"hd-dense-pitches",std::any_of(denseSource.begin(),denseSource.end(),[](const auto& n){return n.pitch==40;})&&std::any_of(denseSource.begin(),denseSource.end(),[](const auto& n){return n.pitch==43;}));
    record(w,"hd-dense-overview",atDetectedNotes()==original&&atPitch==bins&&atDuration==4000);
    record(w,"hd-dense-valid",at_timeline::Timeline::valid(denseSource,qaHdTimeline.length())&&qaHdTimeline.current()==denseSource);
+   // Transfer real imported HD notes after splitting a long note. Keep the
+   // original analysis and arrangement intact for the rest of the fixture.
+   const auto beforeSplit=qaHdTimeline.save();const auto beforeArrangement=trackClips;
+   editorDetach();trackClips={};undoTrack.clear();redoTrack.clear();selectedBar=0;atQuant=0;
+   bool splitOk=false;if(!denseSource.empty()){const auto& n=denseSource.front();splitOk=qaHdSplitAt(n.start+(n.end-n.start)/2);}
+   const auto splitMidi=atHdTransferNotes();const bool splitAdded=splitOk&&atHdAdd();
+   record(w,"hd-dense-split-song",splitAdded&&!splitMidi.empty()&&splitMidi.size()==denseSource.size()+1&&trackClips[0].notes==splitMidi);
+   record(w,"hd-dense-split-editor",splitAdded&&editorLoadSelectedClip()&&editorNotes==splitMidi);
+   editorDetach();undoArrangement();record(w,"hd-dense-split-arrangement-undo",splitAdded&&clipAt(trackClips,0)<0);
+   redoArrangement();record(w,"hd-dense-split-arrangement-redo",splitAdded&&trackClips[0].notes==splitMidi);
+   editorDetach();trackClips=beforeArrangement;undoTrack.clear();redoTrack.clear();selectedBar=0;qaHdTimeline.restore(beforeSplit);qaHdSelected=-1;
    record(w,"hd-dense-frame-budget",atDenseBlockCount(30*rate,rate)*256==5120);
    auto denseProject=captureUi();auto denseSaved=qaHdTimeline.save();atReset();restoreUi(denseProject);
    record(w,"hd-dense-project",atHdReady&&atHdFrames==768&&qaHdTimeline.save()==denseSaved&&atDetectedNotes()==original);
@@ -1185,7 +1198,7 @@ public:
   }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
   #ifdef LIBERTY_AT_HYBRID_PREVIEW
-  return checks==1671&&failures==0;
+  return checks==1683&&failures==0;
 #else
   return checks==1563&&failures==0;
 #endif
@@ -2564,10 +2577,10 @@ private:
 #ifdef LIBERTY_AT_HYBRID_PREVIEW
   if(atHdReady)button(g,{1190,151,145,32},u("Édition HD"),false,[this]{atHdOpen=true;atPlaying=false;});
   button(g,{1343,151,155,32},u("Importer dense"),false,[this]{atChoose(true);});
-  button(g,{1190,216,308,22},u("Dense + notes courtes (exp.)"),false,[this]{atChoose(true,true);});
+  button(g,{976,151,206,32},u("Dense + notes courtes"),false,[this]{atChoose(true,true);});
 #endif
-  button(g,{1190,185,113,28},"Transitoires",atMarkers,[this]{atMarkers=!atMarkers;});
-  button(g,{1310,185,188,28},atName.isEmpty()?u("MIDI · Maquette"):u("Vers Song Track"),atCanAdd(),atCanAdd()?std::function<void()>([this]{atAdd();}):std::function<void()>{});
+  button(g,{1190,194,113,32},"Transitoires",atMarkers,[this]{atMarkers=!atMarkers;});
+  button(g,{1310,194,188,32},atName.isEmpty()?u("MIDI · Maquette"):u("Vers Song Track"),atCanAdd(),atCanAdd()?std::function<void()>([this]{atAdd();}):std::function<void()>{});
   box(g,{42,242,1141,411},panel,border,4);box(g,{51,248,385,34},bg,border,3);g.setColour(copper.withAlpha(.55f));for(int x=55;x<431;x+=8){g.drawHorizontalLine(249,float(x),float(x+4));g.drawHorizontalLine(280,float(x),float(x+4));}
   g.setColour(copper);g.drawLine(65,255,65,267,1.5f);g.drawLine(61,263,65,267,1.5f);g.drawLine(69,263,65,267,1.5f);label(g,atName.isEmpty()?u("Déposer un fichier audio"):atName,{79,249,346,17},12,ink,true);tracked(g,"WAV / AIFF / FLAC",{79,266,346,14},9,muted);hit({51,248,385,34},[this]{atChoose();});
   button(g,{443,248,80,34},u("Réinit."),false,[this]{atReset();});
