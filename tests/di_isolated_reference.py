@@ -44,16 +44,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe", required=True, type=pathlib.Path)
     parser.add_argument("--report", required=True, type=pathlib.Path)
+    parser.add_argument("--manifest", type=pathlib.Path, default=pathlib.Path(__file__).with_name("di-isolated-reference.json"))
     args = parser.parse_args()
-    manifest = json.loads(pathlib.Path(__file__).with_name("di-isolated-reference.json").read_text(encoding="utf-8"))
+    manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+    expected_count = manifest.get("expected_count", 8)
     report = dict(status="INCOMPLETE", license=manifest["license"], source=manifest["source"],
-                  revision=manifest["revision"], scope="real isolated four-string direct recordings",
+                  revision=manifest["revision"], scope=manifest.get("scope","four_string_direct_isolated"),
+                  expected_count=expected_count, strings=manifest.get("strings",4), recording=manifest["recording"],
                   reference="SFZ mapping; nominal pitch only, no independent timing or octave calibration",
                   real_phrase_status="NOT_TESTED", six_string_status="NOT_TESTED",
                   five_string_status="NOT_TESTED", clips=[])
     try:
         self_test()
-        require(manifest["schema"] == 1 and len(manifest["clips"]) == 8, "invalid source manifest")
+        require(manifest["schema"] == 1 and type(expected_count) is int and 1 <= expected_count <= 32
+                and len(manifest["clips"]) == expected_count
+                and len({c["path"] for c in manifest["clips"]}) == expected_count, "invalid source manifest")
         with tempfile.TemporaryDirectory() as tmp:
             for clip in manifest["clips"]:
                 path = clip["path"]
@@ -71,6 +76,8 @@ def main():
                     if measured is not None and metrics["detected_dominant_midi"] is not None else None)
                 report["clips"].append(dict(path=path, git_blob_sha1=clip["git_blob_sha1"], metrics=metrics))
         report["status"] = "MEASURED_ISOLATED_NOT_CERTIFIED"
+        report["five_string_status"] = ("ISOLATED_MEASURED_DI_CHAIN_UNVERIFIED" if report["scope"]=="five_string_electric_bass_isolated" else "NOT_TESTED")
+        report["bass_vi_status"] = ("ISOLATED_MEASURED_DI_CHAIN_UNVERIFIED" if report["scope"]=="bass_vi_isolated_not_modern_six_string" else "NOT_TESTED")
         report["summary"] = dict(samples=len(report["clips"]),
             with_detection=sum(c["metrics"]["detected_dominant_midi"] is not None for c in report["clips"]),
             nominal_mapping_matches=sum(c["metrics"]["dominant_minus_sfz_semitones"] == 0 for c in report["clips"]),

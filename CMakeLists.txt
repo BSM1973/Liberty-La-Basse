@@ -69,3 +69,11 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME TrackerRealIsolatedDI COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_isolated_reference.py" --exe "$<TARGET_FILE:StyleUIQA>" --report "${CMAKE_SOURCE_DIR}/style-ui-qa/di-isolated-metrics.json")
   set_tests_properties(TrackerRealIsolatedDI PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1500)
 endif()
+
+# Additional authorized electric-bass recordings, each in a distinct report.
+if(Python3_Interpreter_FOUND)
+  foreach(corpus IN ITEMS five-string bass-vi)
+    add_test(NAME TrackerIsolated-${corpus} COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_isolated_reference.py" --exe "$<TARGET_FILE:StyleUIQA>" --manifest "${CMAKE_SOURCE_DIR}/tests/di-isolated-${corpus}.json" --report "${CMAKE_SOURCE_DIR}/style-ui-qa/di-isolated-${corpus}-metrics.json")
+    set_tests_properties(TrackerIsolated-${corpus} PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1500)
+  endforeach()
+endif()

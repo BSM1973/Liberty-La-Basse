@@ -36,6 +36,14 @@ jobs:
       - name: Expose measured DI report in job logs
         if: always()
         run: python tests/di_report_summary.py style-ui-qa/di-isolated-metrics.json
+      - name: Extended isolated electric bass measurements
+        run: ctest --test-dir build -C Release -R TrackerIsolated- --output-on-failure --no-tests=error
+      - name: Expose five-string report in job logs
+        if: always()
+        run: python tests/di_report_summary.py style-ui-qa/di-isolated-five-string-metrics.json
+      - name: Expose Bass VI report in job logs
+        if: always()
+        run: python tests/di_report_summary.py style-ui-qa/di-isolated-bass-vi-metrics.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

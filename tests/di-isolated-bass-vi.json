@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "source": "Karoryfer — Pastabass / Fetuccine",
+  "license": "CC0-1.0",
+  "repository": "sfzinstruments/karoryfer.pastabass",
+  "revision": "90135cd026db5d4fa0fe538240b4203f085f5244",
+  "recording": "Squier Bass VI, fingered, neck pickup, flatwounds; EADGBE family, not modern BEADGC six-string bass; recording signal chain not independently confirmed",
+  "mapping": "fetuccine.sfz",
+  "scope": "bass_vi_isolated_not_modern_six_string",
+  "strings": 6,
+  "expected_count": 6,
+  "clips": [
+    {
+      "path": "samples/fetuccine/e2_vl1_rr1.wav",
+      "git_blob_sha1": "a166d03fcf0d481d53611f397f7b88b5264504e0",
+      "bytes": 747798,
+      "sfz_keycenter": 40
+    },
+    {
+      "path": "samples/fetuccine/e2_vl2_rr1.wav",
+      "git_blob_sha1": "ab5d55f5c36166add3a27c4fe853ac81846251ee",
+      "bytes": 747798,
+      "sfz_keycenter": 40
+    },
+    {
+      "path": "samples/fetuccine/e3_vl1_rr1.wav",
+      "git_blob_sha1": "06c2dba568841724f24e1337572ba32947c7a334",
+      "bytes": 582424,
+      "sfz_keycenter": 52
+    },
+    {
+      "path": "samples/fetuccine/e3_vl2_rr1.wav",
+      "git_blob_sha1": "0469d76fb4bd91f3ec397e17596ebc1ec106f454",
+      "bytes": 582424,
+      "sfz_keycenter": 52
+    },
+    {
+      "path": "samples/fetuccine/e4_vl1_rr1.wav",
+      "git_blob_sha1": "9556b615928d674f428429484d292767915a4ded",
+      "bytes": 499738,
+      "sfz_keycenter": 64
+    },
+    {
+      "path": "samples/fetuccine/e4_vl2_rr1.wav",
+      "git_blob_sha1": "f8b7f5cd981057c814593bfbb0d7e6a6ebadb510",
+      "bytes": 499738,
+      "sfz_keycenter": 64
+    }
+  ]
+}

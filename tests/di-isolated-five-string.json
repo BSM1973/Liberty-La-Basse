@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "source": "Karoryfer — Black And Blue Basses / Darkblack",
+  "license": "CC0-1.0",
+  "repository": "sfzinstruments/karoryfer.black-and-blue-basses",
+  "revision": "fd23ed57699adc47fd40c2a7054d7f19bfb5bb63",
+  "recording": "Five-string hollowbody electric bass, fingered, original isolated samples; recording signal chain not independently confirmed",
+  "mapping": "Programs/maps/darkblack_reg_f_map.sfz and darkblack_reg_p_map.sfz",
+  "scope": "five_string_electric_bass_isolated",
+  "strings": 5,
+  "expected_count": 6,
+  "clips": [
+    {
+      "path": "Samples/darkblack/reg/darkblack_a2_f_rr1.wav",
+      "git_blob_sha1": "215ef6448d9dbb98738867b3aca21daa0ae6c6f9",
+      "bytes": 661580,
+      "sfz_keycenter": 45
+    },
+    {
+      "path": "Samples/darkblack/reg/darkblack_a2_p_rr1.wav",
+      "git_blob_sha1": "200c18c513579c62932aeaccbca66f7773c598b3",
+      "bytes": 661580,
+      "sfz_keycenter": 45
+    },
+    {
+      "path": "Samples/darkblack/reg/darkblack_b1_f_rr1.wav",
+      "git_blob_sha1": "b285a1b1e0152f23a25ae1e78c49802f1e17210a",
+      "bytes": 661580,
+      "sfz_keycenter": 35
+    },
+    {
+      "path": "Samples/darkblack/reg/darkblack_b1_p_rr1.wav",
+      "git_blob_sha1": "194f2a462004971a7b6cc42a8988993c09d13806",
+      "bytes": 661580,
+      "sfz_keycenter": 35
+    },
+    {
+      "path": "Samples/darkblack/reg/darkblack_e2_f_rr1.wav",
+      "git_blob_sha1": "b39081db8745c9b74a9253e8af7d671debf557ac",
+      "bytes": 661580,
+      "sfz_keycenter": 40
+    },
+    {
+      "path": "Samples/darkblack/reg/darkblack_e2_p_rr1.wav",
+      "git_blob_sha1": "b48395ede8cc0d3e95a8dc71bf4cc94b8ea96920",
+      "bytes": 661580,
+      "sfz_keycenter": 40
+    }
+  ]
+}

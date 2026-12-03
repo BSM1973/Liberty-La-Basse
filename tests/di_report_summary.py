@@ -10,8 +10,10 @@ def main():
         print("DI_REPORT_ERROR", report.get("error", "incomplete"))
         return 1
     clips = report["clips"]
-    if len(clips) != 8 or len({c["path"] for c in clips}) != 8:
-        raise ValueError("Expected eight distinct measured clips")
+    expected = report.get("expected_count", 8)
+    if type(expected) is not int or expected < 1 or expected > 32 or len(clips) != expected or len({c["path"] for c in clips}) != expected:
+        raise ValueError("Unexpected number of distinct measured clips")
+    print("DI_REPORT_SCOPE", report.get("scope","unknown"))
     summary = dict(samples=len(clips),
                    with_detection=sum(c["metrics"]["detected_dominant_midi"] is not None for c in clips),
                    nominal_mapping_matches=sum(c["metrics"]["dominant_minus_sfz_semitones"] == 0 for c in clips),
