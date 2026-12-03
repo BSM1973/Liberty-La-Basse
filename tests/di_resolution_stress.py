@@ -158,6 +158,26 @@ def main():
             row["short_recovery"]=dict(metrics=measure(ref,recovered,50),duration=overlap_metrics(ref,recovered),notes=recovered,
                 added=exp["short_recovered_count"],cpu_ms=exp["short_recovery_cpu_ms"],wall_ms=exp["short_recovery_wall_ms"],peak_process_resident_bytes=exp["short_recovery_peak_resident_bytes"])
             rows.append(row)
+        # Separate held-out reattack suite, keeping the historical 99-note
+        # comparison unchanged. Positions avoid the 1500 ms core boundary.
+        reattacks=[]
+        for rate in (16000,44100,48000):
+            for onset in (500,850,1700,2100):
+                path=root/("reattack_"+str(rate)+"_"+str(onset)+".wav")
+                events=[(None,onset,""),(40,200,""),(40,200,""),(None,3000-onset-400,"")]
+                ref,duration=make_fixture(path,rate,events)
+                validate_notes(ref,duration,True)
+                base=dense_analyse(args.exe.resolve(),path,8)
+                trial=base["short_recovery_notes"]
+                validate_notes(base["notes"],duration)
+                validate_notes(trial,duration)
+                require(len(trial)==len(base["notes"])+base["short_recovered_count"],"reattack recovery accounting")
+                for n in base["notes"]:
+                    require(any(all(r[k]==n[k] for k in ("start_ms","end_ms","pitch","velocity")) for r in trial),"reattack baseline mutation")
+                reattacks.append(dict(rate=rate,onset_ms=onset,reattack_ms=onset+200,
+                    baseline=measure(ref,base["notes"],50),recovery=measure(ref,trial,50),
+                    notes=trial,added=base["short_recovered_count"]))
+        require(len(reattacks)==12,"reattack coverage")
     require(len(rows)==26,"stress coverage")
     totals={}
     for mode in MODES:
@@ -183,8 +203,10 @@ def main():
     short_totals["cpu_total_ms"]=sum(cpu) if cpu else None
     short_totals["peak_process_resident_bytes"]=max(resident) if resident else None
     report=dict(status="MEASURED_STRESS_SYNTHETIC_NOT_CERTIFIED",real_performed_phrase_status="NOT_TESTED",
-                totals=totals,short_recovery_totals=short_totals,clips=rows)
+                totals=totals,short_recovery_totals=short_totals,clips=rows,off_seam_reattacks=reattacks)
     print("DI_SHORT_RECOVERY_SUMMARY",json.dumps(short_totals,sort_keys=True))
+    for row in reattacks:
+        print("DI_OFF_SEAM_REATTACK",json.dumps(row,sort_keys=True,allow_nan=False))
     args.report.parent.mkdir(parents=True,exist_ok=True)
     args.report.write_text(json.dumps(report,indent=2,allow_nan=False)+"\n",encoding="utf-8")
     print("DI_STRESS_SUMMARY",json.dumps(totals,sort_keys=True))
