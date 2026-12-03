@@ -23,6 +23,7 @@ def dense_analyse(exe,path,mode=6):
     require(result["timeline_state_roundtrip"] is True and result["timeline_viewport_verified"] is True,"timeline state/viewport qualification")
     require(type(result["timeline_state_bytes"]) is int and result["timeline_state_bytes"]>0,"timeline serialized state size")
     require(result["timeline_midi_bridge_notes"]==(len(result["notes"]) if result["timeline_midi_bridge_eligible"] else 0),"MIDI bridge accounting")
+    require(result["timeline_song_editor_verified"]==result["timeline_midi_bridge_eligible"],"native transfer qualification")
     timeline=result["timeline_notes"]
     require(len(timeline)==len(result["notes"]),"timeline note count")
     scale=result["sample_rate"]*256/1000
@@ -147,7 +148,7 @@ def main():
                     context_hints=[dict(origin=n["origin"],hint=n["context_hint"],score=n["context_score"],ambiguous=n["ambiguous"]) for n in native.get("timeline_notes",[]) if n["ambiguous"]],
                     timeline_verified=native.get("timeline_self_test",False),timeline_state_roundtrip=native.get("timeline_state_roundtrip",False),
                     timeline_state_bytes=native.get("timeline_state_bytes",0),timeline_viewport_verified=native.get("timeline_viewport_verified",False),
-                    timeline_midi_bridge_eligible=native.get("timeline_midi_bridge_eligible",False),timeline_midi_bridge_notes=native.get("timeline_midi_bridge_notes",0))
+                    timeline_midi_bridge_eligible=native.get("timeline_midi_bridge_eligible",False),timeline_midi_bridge_notes=native.get("timeline_midi_bridge_notes",0),timeline_song_editor_verified=native.get("timeline_song_editor_verified",False))
             rows.append(row)
     require(len(rows)==26,"stress coverage")
     totals={}

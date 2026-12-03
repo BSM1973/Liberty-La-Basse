@@ -110,6 +110,28 @@ public:
   if(v.end<=v.start||!std::isfinite(pixel)||!std::isfinite(width)||width<=0)return v.start;
   return v.start+std::llround(std::clamp(pixel/width,0.0,1.0)*double(v.end-v.start));
  }
+ // Selection and edit operations retain integer source coordinates.
+ int noteAt(Tick tick,bool compareOriginal=false)const{
+  const auto& notes=compareOriginal?original:edited;
+  auto it=std::upper_bound(notes.begin(),notes.end(),tick,[](Tick t,const Note& n){return t<n.start;});
+  if(it==notes.begin())return -1;--it;
+  return tick<it->end?int(it-notes.begin()):-1;
+ }
+ enum class Edge{move,start,end};
+ bool drag(int index,Edge edge,Tick delta){
+  if(index<0||std::size_t(index)>=edited.size()||delta< -duration||delta>duration||delta==0)return false;
+  auto next=edited;auto& n=next[std::size_t(index)];
+  if(edge==Edge::move||edge==Edge::start)n.start+=delta;
+  if(edge==Edge::move||edge==Edge::end)n.end+=delta;
+  return apply(std::move(next));
+ }
+ bool split(int index,Tick tick){
+  if(index<0||std::size_t(index)>=edited.size()||edited.size()>=capacity)return false;
+  auto next=edited;auto right=next[std::size_t(index)];
+  if(tick<=right.start||tick>=right.end)return false;
+  next[std::size_t(index)].end=tick;right.start=tick;next.insert(next.begin()+index+1,right);
+  return apply(std::move(next));
+ }
  struct MidiNote{int start=0,length=0,pitch=0,velocity=0,art=0;bool operator==(const MidiNote&)const=default;};
  // Existing editor limits: 4/4, two/four/eight bars, 16th-note base,
  // four-string pitches, collision veto. No automatic articulation mapping.
@@ -158,6 +180,13 @@ inline bool selfTest(){
  std::vector<Timeline::MidiNote> notes;if(!midi.quantize(120,4,1,notes)||notes!=std::vector<Timeline::MidiNote>{{0,4,40,90,0},{8,4,43,91,15}})return false;
  if(midi.quantize(120,3,1,notes)||!notes.empty()||midi.quantize(120,4,8,notes)==false)return false;
  auto view=midi.viewport(3,second);for(double width:{776.0,1034.0,1292.0}){if(Timeline::fromPixel(Timeline::toPixel(second,view,width),view,width)!=second)return false;}
- return midi.current()==corrected&&midi.source()==phrase;
+ if(midi.current()!=corrected||midi.source()!=phrase||midi.noteAt(second)!=1||midi.noteAt(second/2)!=-1||midi.noteAt(2*second)!=-1)return false;
+ if(!midi.drag(1,Timeline::Edge::move,second/8)||midi.current()[1].start!=second+second/8||midi.current()[1].end!=second*13/8)return false;
+ if(!midi.drag(1,Timeline::Edge::start,-second/16)||!midi.drag(1,Timeline::Edge::end,second/16))return false;
+ auto before=midi.current();if(midi.drag(1,Timeline::Edge::move,-second)||midi.current()!=before)return false;
+ if(!midi.split(1,second*3/2)||midi.current().size()!=3||midi.current()[1].origin!=midi.current()[2].origin||!midi.current()[2].ambiguous)return false;
+ if(!midi.step(false)||midi.current()!=before||!midi.step(true)||midi.current().size()!=3)return false;
+ Timeline copy;if(!copy.restore(midi.save())||copy.current()!=midi.current()||copy.source()!=phrase)return false;
+ return true;
 }
 }

@@ -50,7 +50,12 @@ public:
   g.fillAll(bg);g.addTransform(juce::AffineTransform::scale(getWidth()/1542.0f,getHeight()/960.0f));
   hits.clear();dragZones.clear();
   header(g);
-  if(tab==0) bass(g);else if(tab==1)grooves(g);else if(tab==2)noteEditor(g);else if(tab==3)drumsKeys(g);else if(tab==4)audioTracker(g);else {box(g,{20,138,1500,550});label(g,u(tabs[tab]),{44,156,1400,45},28,ink,true);label(g,u("Écran en attente de reconstruction native selon la référence."),{44,210,1400,30},16,muted);}
+  if(tab==0) bass(g);else if(tab==1)grooves(g);else if(tab==2)noteEditor(g);else if(tab==3)drumsKeys(g);else if(tab==4){
+#ifdef STYLE_UI_QA
+  if(qaHdSnapshot)qaHdPaint(g);else
+#endif
+  audioTracker(g);
+ }else {box(g,{20,138,1500,550});label(g,u(tabs[tab]),{44,156,1400,45},28,ink,true);label(g,u("Écran en attente de reconstruction native selon la référence."),{44,210,1400,30},16,muted);}
   songTrack(g);transport(g);
   if(presetOpen) presetDialog(g);else grooveDragOverlay(g);
  }
@@ -87,12 +92,13 @@ public:
   selectPreset(2);art=21;selectFret(3,10);velocity=117;values[1]=.31f;values[12]=.82f;favourites[2]=true;bpm=147;beatsPerBar=3;mode=1;collapsed=true;follow=false;loop=false;
   editTrack(0,12,"Pocket Motif");editTrack(1,12,u("Pré-refrain"));editTrack(2,12,"G7");resetGrooveFilters();trackClips={};selectGroove(5);grooveVariation=2;grooveSwing=63;grooveHuman=41;grooveTempo=111;insertGroove(5,1);selectGroove(3);insertGroove(3,8);grooveFavourites[5]=true;editorNotes=demoEditorNotes();editorSelected=3;editorChange(4,119);editorAdd(63,40);TrackClip custom{"Edited Demo",4};custom.customNotes=true;custom.notes=editorNotes;putClip(4,custom);selectedBar=4;editorLoadSelectedClip();editorSelected=0;editorChange(4,123);dkTake=1;dkValues[0]=67;dkSteps[0]^=2;publishUi();
  }
- void qaState(int state){if(qaClipSnapshot){trackClips=qaSavedClips;qaClipSnapshot=false;}setTab(state>=14?4:state>=10?3:state>=8?2:state>=5?1:0);mode=state==1?1:0;allArts=state==2;closePresets();collapsed=state==4;if(state==3)openPresets();if(state>=5&&state<=7){resetGrooveFilters();rhythmOpen=state==6;grooveAuto=false;grooveSwing=16;grooveHuman=12;grooveVariation=0;selectGroove(0);grooveTempo=grooveBank[0].tempo;groovePlaying=false;}
+ void qaState(int state){qaHdSnapshot=false;if(qaClipSnapshot){trackClips=qaSavedClips;qaClipSnapshot=false;}setTab(state>=14?4:state>=10?3:state>=8?2:state>=5?1:0);mode=state==1?1:0;allArts=state==2;closePresets();collapsed=state==4;if(state==3)openPresets();if(state>=5&&state<=7){resetGrooveFilters();rhythmOpen=state==6;grooveAuto=false;grooveSwing=16;grooveHuman=12;grooveVariation=0;selectGroove(0);grooveTempo=grooveBank[0].tempo;groovePlaying=false;}
   if(state==6){for(int j=0;j<16;++j)if(grooveVisualNote(2,j,0))rhythmMask|=1u<<j;refreshGrooveSelection();}
   if(state==7){qaSavedClips=trackClips;qaClipSnapshot=true;trackClips={};trackClips[0]={u(grooveBank[5].name),2,5,1,25,18,82};trackClips[2]={u(grooveBank[0].name),4,0,0,16,12,96};trackClips[6]={u(grooveBank[3].name),8,3,2,35,20,108};selectedBar=0;}
   if(state>=14){atReset();if(state==15){atZoom=1;atMarkers=false;atStart=64;}if(state==16||state==17){atName=u("Test synthétique.wav");atHasAnalysis=true;atDuration=4000;atValues[5]=20;atPitch.fill(0);atConfidence.fill(0);atPitchLevel.fill(0);atPeaks.fill(0);atRms.fill(0);for(int i=16;i<80;++i){atPitch[size_t(i)]=4000;atConfidence[size_t(i)]=100;atPitchLevel[size_t(i)]=500;atPeaks[size_t(i)]=650;atRms[size_t(i)]=450;}for(int i=112;i<176;++i){atPitch[size_t(i)]=4300;atConfidence[size_t(i)]=100;atPitchLevel[size_t(i)]=250;atPeaks[size_t(i)]=400;atRms[size_t(i)]=200;}atBeginEdit();atSelected=0;atSetManualArt(23);atChangeVelocity(10);if(state==17)atToggleCompare();}}
   if(state>=10&&state<=13){dkReset();dkTake=state==11?1:0;if(state==12)dkSetMeter(1);if(state==13){dkSetMeter(2);dkSetBars(8);dkPage=1;dkTake=1;}}
   if(state>=8&&state<=9){editorMulti=false;editorSelection.clear();editorFretboard=state==9;editorTool=0;editorH=editorV=editorStart=0;editorTop=52;editorGrid=1;editorSelected=juce::jmin(3,int(editorNotes.size())-1);}
+  if(state==18||state==19){qaHdSnapshot=true;qaHdSetup(state==19);}
   repaint();}
  bool qaFret(juce::String& report){
   int checks=0,failed=0;
@@ -243,6 +249,20 @@ public:
   bool viewOk=true;for(int z=0;z<=8;++z){auto view=restored.viewport(z,total*128);for(double width:{775.5,1034.0,1292.5})for(auto tick:{view.start,view.start+(view.end-view.start)/2,view.end})viewOk=viewOk&&at_timeline::Timeline::fromPixel(at_timeline::Timeline::toPixel(tick,view,width),view,width)==tick;}if(!viewOk)return false;
   std::vector<at_timeline::Timeline::MidiNote> midi;const bool transferable=restored.quantize(120,4,1,midi);EditNotes bridge;
   if(transferable){for(const auto& n:midi){EditNote item{n.start,n.length,n.pitch,n.velocity,n.art,editorStringForPitch(n.pitch)};if(!validEditNote(item))return false;bridge.push_back(item);}}else if(!midi.empty())return false;
+  // Real Song Track and editor roundtrip for every compatible imported file.
+  bool transferVerified=false;
+  if(transferable){
+   const auto previous=trackState();const int previousBar=selectedBar;
+   editorDetach();trackClips={};undoTrack.clear();redoTrack.clear();selectedBar=0;
+   const double steps=double(restored.length())*120/(double(restored.rate())*256*15);
+   TrackClip clip{u("Audio transcrit HD"),steps<=32?2:steps<=64?4:8};clip.tempo=120;clip.customNotes=true;clip.notes=bridge;
+   const bool added=putClip(0,clip);const bool loaded=added&&editorLoadSelectedClip();
+   transferVerified=loaded&&trackClips[0].notes==bridge&&editorNotes==bridge&&!putClip(0,clip);
+   editorDetach();undoArrangement();transferVerified=transferVerified&&clipAt(trackClips,0)<0;
+   redoArrangement();transferVerified=transferVerified&&trackClips[0].notes==bridge;
+   editorDetach();restoreTrack(previous);undoTrack.clear();redoTrack.clear();selectedBar=previousBar;
+   if(!transferVerified)return false;
+  }
   juce::Array<juce::var> rows;
   for(const auto& n:notes){auto row=std::make_unique<juce::DynamicObject>();
    row->setProperty("start_ms",1000.0*n.start/sr);row->setProperty("end_ms",1000.0*n.end/sr);row->setProperty("pitch",n.pitch);row->setProperty("velocity",n.velocity);
@@ -256,7 +276,7 @@ public:
   root->setProperty("analysis_wall_ms",std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-beginTime).count());
   root->setProperty("analysis_process_cpu_ms",cpuStart>=0&&cpuEnd>=cpuStart?juce::var(cpuEnd-cpuStart):juce::var());
   root->setProperty("peak_process_resident_bytes",qaPeakResidentBytes());root->setProperty("notes",rows);
-  juce::Array<juce::var> model;for(size_t k=0;k<timeline.source().size();++k){const auto& n=timeline.source()[k];auto row=std::make_unique<juce::DynamicObject>();row->setProperty("start_tick",juce::int64(n.start));row->setProperty("end_tick",juce::int64(n.end));row->setProperty("pitch",n.pitch);row->setProperty("velocity",n.velocity);row->setProperty("origin",n.origin);row->setProperty("ambiguous",n.ambiguous);row->setProperty("manual_art",n.manualArt);row->setProperty("context_hint",n.contextHint);row->setProperty("context_score",n.contextScore);model.add(juce::var(row.release()));}root->setProperty("timeline_ticks_per_sample",256);root->setProperty("timeline_duration_ticks",juce::int64(total*256));root->setProperty("timeline_notes",model);root->setProperty("timeline_self_test",true);root->setProperty("timeline_state_roundtrip",true);root->setProperty("timeline_state_bytes",juce::var(juce::int64(encoded.getNumBytesAsUTF8())));root->setProperty("timeline_viewport_verified",true);root->setProperty("timeline_midi_bridge_eligible",transferable);root->setProperty("timeline_midi_bridge_notes",int(bridge.size()));
+  juce::Array<juce::var> model;for(size_t k=0;k<timeline.source().size();++k){const auto& n=timeline.source()[k];auto row=std::make_unique<juce::DynamicObject>();row->setProperty("start_tick",juce::int64(n.start));row->setProperty("end_tick",juce::int64(n.end));row->setProperty("pitch",n.pitch);row->setProperty("velocity",n.velocity);row->setProperty("origin",n.origin);row->setProperty("ambiguous",n.ambiguous);row->setProperty("manual_art",n.manualArt);row->setProperty("context_hint",n.contextHint);row->setProperty("context_score",n.contextScore);model.add(juce::var(row.release()));}root->setProperty("timeline_ticks_per_sample",256);root->setProperty("timeline_duration_ticks",juce::int64(total*256));root->setProperty("timeline_notes",model);root->setProperty("timeline_self_test",true);root->setProperty("timeline_state_roundtrip",true);root->setProperty("timeline_state_bytes",juce::var(juce::int64(encoded.getNumBytesAsUTF8())));root->setProperty("timeline_viewport_verified",true);root->setProperty("timeline_midi_bridge_eligible",transferable);root->setProperty("timeline_midi_bridge_notes",int(bridge.size()));root->setProperty("timeline_song_editor_verified",transferVerified);
   report=juce::JSON::toString(juce::var(root.release()),true);atReset();return true;
  }
  bool qaExportAcoustic(const juce::File& file,juce::String& report,int windowMs){
@@ -872,8 +892,36 @@ public:
    redoArrangement();record(w,"at-e2e-song-redo",added&&trackClips[0].notes==converted);
    editorDetach();restoreTrack(priorTrack);undoTrack.clear();redoTrack.clear();bpm=oldBpm;beatsPerBar=oldBeats;atReset();
   }
+  // Native HD editor projection exercise. The existing production tracker
+  // is deliberately untouched; this separate qualification view uses the model.
+  for(int w:{1157,1542,1928}){
+   qaState(14);setSize(w,juce::roundToInt(w*960.0/1542.0));
+   qaHdSnapshot=true;qaHdSetup(false);if(!paintNow())return false;
+   auto prior=qaHdTimeline.current();const auto tick=prior[0].start+(prior[0].end-prior[0].start)/2;
+   auto view=qaHdTimeline.viewport(qaHdZoom,qaHdCentre);
+   const float x=148.0f+float(at_timeline::Timeline::toPixel(tick,view,1034));
+   dispatchClick({x,390});record(w,"hd-native-selection",qaHdSelected==0);
+   dispatchClick({1020,255});record(w,"hd-native-zoom",qaHdZoom==1&&qaHdTimeline.current()==prior);
+   if(!paintNow())return false;
+   dispatchClick({1230,330});record(w,"hd-native-move",qaHdTimeline.current()[0].start==prior[0].start+qaHdStep());
+   if(!paintNow())return false;
+   dispatchClick({1230,375});record(w,"hd-native-resize",qaHdTimeline.current()[0].end==prior[0].end+2*qaHdStep());
+   auto corrected=qaHdTimeline.current();
+   if(!paintNow())return false;
+   dispatchClick({1230,420});record(w,"hd-native-undo",qaHdTimeline.current()[0].end==prior[0].end+qaHdStep());
+   if(!paintNow())return false;
+   dispatchClick({1230,465});record(w,"hd-native-redo",qaHdTimeline.current()==corrected);
+   if(!paintNow())return false;
+   dispatchClick({1230,510});record(w,"hd-native-original",qaHdOriginal&&qaHdTimeline.current()==corrected);
+   if(!paintNow())return false;
+   dispatchClick({1230,330});record(w,"hd-native-original-write-block",qaHdTimeline.current()==corrected);
+   dispatchClick({1230,510});record(w,"hd-native-corrected",!qaHdOriginal);
+   at_timeline::Timeline restored;record(w,"hd-native-state",restored.restore(qaHdTimeline.save())&&restored.current()==corrected&&restored.source()==prior);
+   record(w,"hd-native-nonoverlap",at_timeline::Timeline::valid(corrected,qaHdTimeline.length()));
+   record(w,"hd-native-paint",paintNow());qaHdSnapshot=false;
+  }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
-  return checks==1425&&failures==0;
+  return checks==1461&&failures==0;
  }
 
 #endif
@@ -1976,6 +2024,51 @@ private:
  bool restoreAT(const juce::var& state){auto* o=state.getDynamicObject();if(!o)return false;auto peaks=atPeaks,rms=atRms;std::array<int,256> pitch{},confidence{},level{};bool analysed=false;auto vals=atValues;auto read=[&](const char* key,auto& a,int max){auto v=o->getProperty(key);auto* list=v.getArray();if(!list||list->size()!=int(a.size()))return false;for(int i=0;i<list->size();++i){auto n=list->getReference(i);if(!n.isInt()||int(n)<0||int(n)>max)return false;a[size_t(i)]=int(n);}return true;};auto num=[&](const char* key,int lo,int hi,int& dst){auto v=o->getProperty(key);if(!v.isInt()||int(v)<lo||int(v)>hi)return false;dst=int(v);return true;};int rate,bits,duration,zoom,start,quant;auto name=o->getProperty("name"),markers=o->getProperty("markers");if(!read("peaks",peaks,1000)||!read("values",vals,100)||!num("rate",8000,192000,rate)||!num("bits",1,64,bits)||!num("duration",1,30000,duration)||!num("zoom",0,2,zoom)||!num("start",0,255,start)||start>256-256/(1<<zoom)||!num("quant",0,3,quant)||!name.isString()||!markers.isBool())return false;if(o->hasProperty("rms")){if(!read("rms",rms,1000))return false;for(int i=0;i<256;++i)if(rms[size_t(i)]>peaks[size_t(i)])return false;}else rms.fill(0);if(o->hasProperty("hasAnalysis")){auto v=o->getProperty("hasAnalysis");if(!v.isBool()||!read("pitch",pitch,7100)||!read("confidence",confidence,100)||!read("pitchLevel",level,1000))return false;analysed=bool(v);for(int i=0;i<256;++i)if((pitch[size_t(i)]!=0&&pitch[size_t(i)]<2250)||(pitch[size_t(i)]==0&&confidence[size_t(i)]!=0))return false;}ATNotes edited;bool editing=o->hasProperty("editedNotes");if(editing&&(!analysed||name.toString().isEmpty()||!atDecodeEdited(o->getProperty("editedNotes"),edited)))return false;std::vector<ATNotes> undo,redo;if(!editing&&(o->hasProperty("editUndo")||o->hasProperty("editRedo")))return false;if(editing&&((o->hasProperty("editUndo")&&!atDecodeHistory(o->getProperty("editUndo"),undo))||(o->hasProperty("editRedo")&&!atDecodeHistory(o->getProperty("editRedo"),redo))))return false;atEditClear();atEditing=editing;atEdited=std::move(edited);atEditUndo=std::move(undo);atEditRedo=std::move(redo);atPeaks=peaks;atRms=rms;atPitch=pitch;atConfidence=confidence;atPitchLevel=level;atHasAnalysis=analysed;atValues=vals;atName=name.toString().substring(0,80);atRate=rate;atBits=bits;atDuration=duration;atZoom=zoom;atStart=start;atQuant=quant;atMarkers=bool(markers);atPlaying=false;atNotice.clear();if(atEditing){auto migrate=[this](ATNotes& notes){for(auto& n:notes)if(n.vel==0)n.vel=atSourceVelocity(n.start,n.end);};migrate(atEdited);for(auto& notes:atEditUndo)migrate(notes);for(auto& notes:atEditRedo)migrate(notes);}return true;}
  R atSliderBounds(int i)const{const float ys[]={354,390,426,462,499,535,597};return {1207,ys[i],277,13};}
  void atSetSlider(int i,float x){if(i<0||i>=7)return;auto r=atSliderBounds(i);atValues[size_t(i)]=juce::roundToInt(100*juce::jlimit(0.0f,1.0f,(x-r.getX())/r.getWidth()));atNotice.clear();repaint();}
+#ifdef STYLE_UI_QA
+ // Qualification-only native view; all buttons execute real model operations.
+ at_timeline::Timeline qaHdTimeline;
+ bool qaHdSnapshot=false,qaHdOriginal=false;
+ int qaHdSelected=-1,qaHdZoom=0;
+ at_timeline::Tick qaHdCentre=0;
+ at_timeline::Tick qaHdStep()const{return at_timeline::Tick(qaHdTimeline.rate())*256/100;}
+ void qaHdSetup(bool zoomed){
+  using namespace at_timeline;
+  const Tick sec=16000*256;
+  Notes n{{sec/4,sec,40,90,1,false,-1},{sec*5/4,sec*2,43,86,2,true,-1,2,80},{sec*9/4,sec*3,45,95,3,false,-1}};
+  qaHdTimeline.reset(4*sec,n,16000);qaHdSelected=zoomed?0:-1;qaHdZoom=zoomed?2:0;qaHdCentre=zoomed?sec/2:sec;qaHdOriginal=false;
+ }
+ void qaHdPaint(juce::Graphics& g){
+  box(g,{20,138,1500,550},bg,border,4);label(g,u("AUDIO TRACKER · Qualification HD"),{42,151,1100,38},25,ink,true);
+  label(g,u("Vue expérimentale native · modèle temporel indépendant"),{42,194,1100,25},14,muted);
+  box(g,{42,242,1141,411},panel,border,4);
+  auto view=qaHdTimeline.viewport(qaHdZoom,qaHdCentre);
+  using T=at_timeline::Timeline;
+  button(g,{980,240,28,30},"-",false,[this]{qaHdZoom=juce::jmax(0,qaHdZoom-1);});
+  button(g,{1006,240,28,30},"+",false,[this]{qaHdZoom=juce::jmin(8,qaHdZoom+1);});
+  label(g,juce::String(1<<qaHdZoom)+"x",{1042,240,100,30},14,ice,true);
+  const auto& notes=qaHdOriginal?qaHdTimeline.source():qaHdTimeline.current();
+  label(g,juce::String(int(notes.size()))+u(" notes · coordonnées haute résolution"),{148,280,1034,24},14,muted);
+  g.setColour(border);for(int i=0;i<=8;++i){const float x=148+i*1034.0f/8;g.drawVerticalLine(int(x),315,560);}
+  box(g,{148,355,1034,70},bg,border,3);
+  for(size_t i=0;i<notes.size();++i){const auto& n=notes[i];if(n.end<=view.start||n.start>=view.end)continue;
+   const float x=148+float(T::toPixel(juce::jmax(n.start,view.start),view,1034));
+   const float end=148+float(T::toPixel(juce::jmin(n.end,view.end),view,1034));
+   R rect{x,368,juce::jmax(1.0f,end-x),45};
+   box(g,rect,int(i)==qaHdSelected&&!qaHdOriginal?ice:copper,border,3);
+   if(rect.getWidth()>70)label(g,noteName(n.pitch)+(n.ambiguous?" ?":""),rect.reduced(4,0),12,bg,true);
+   hit(rect,[this,intIndex=int(i)]{if(!qaHdOriginal)qaHdSelected=intIndex;});
+  }
+  label(g,u("Les notes restent à leur position exacte lors du zoom."),{148,445,1034,25},13,muted);
+  box(g,{1194,242,304,411},panel,border,4);label(g,u("CORRECTIONS HD"),{1210,258,270,30},16,ink,true);
+  auto change=[this](T::Edge edge){if(!qaHdOriginal)qaHdTimeline.drag(qaHdSelected,edge,qaHdStep());};
+  button(g,{1210,310,270,40},u("Déplacer +10 ms"),false,[change]{change(T::Edge::move);});
+  button(g,{1210,355,270,40},u("Allonger +10 ms"),false,[change]{change(T::Edge::end);});
+  button(g,{1210,400,270,40},u("Annuler"),false,[this]{if(!qaHdOriginal)qaHdTimeline.step(false);});
+  button(g,{1210,445,270,40},u("Rétablir"),false,[this]{if(!qaHdOriginal)qaHdTimeline.step(true);});
+  button(g,{1210,490,270,40},qaHdOriginal?u("A · Original"):u("B · Corrigé"),qaHdOriginal,[this]{qaHdOriginal=!qaHdOriginal;});
+  label(g,u("Qualification uniquement"),{1210,590,270,22},12,muted);
+ }
+#endif
  void audioTracker(juce::Graphics& g){
   box(g,{20,138,1500,550},bg,border,4);tracked(g,"05 / TRANSCRIPTION",{42,151,126,23},11,copper);box(g,{170,152,59,18},bg,border,3);g.setColour(ice);g.fillEllipse(176,159,4,4);tracked(g,u("APERÇU"),{185,152,42,18},9,muted);
   label(g,u("Analyse audio"),{42,176,920,39},28,ink,true);if(atName.isNotEmpty()&&atHasAnalysis){auto detected=atEffectiveNotes();int hints=int(std::count_if(detected.begin(),detected.end(),[this](const auto& n){return n.manualArt>0||(n.manualArt<0&&atArticulation(n).kind!=ATArt::none);}));label(g,juce::String(int(detected.size()))+u(" notes / ")+juce::String(hints)+u(" articulations"),{920,176,260,22},13,ice,true,juce::Justification::centredRight);}label(g,u("Visualisez les transitoires, les inflexions et les notes d'une prise de basse."),{42,216,1100,20},14,muted);
