@@ -187,21 +187,19 @@ public:
 #endif
   return {};
  }
- // QA-only adaptive resolution. Overlapping source regions are analysed through
- // the existing native pruned hybrid; disjoint cores own the exported times.
- // No persistent/UI state migration or production editing changes.
- bool qaExportDenseAcoustic(const juce::File& file,juce::String& report,bool guarded=false,bool fast=false){
-  if(!file.hasFileExtension("wav;aif;aiff;flac")||file.getSize()<=0||file.getSize()>64*1024*1024)return false;
-  juce::AudioFormatManager fm;fm.registerBasicFormats();
-  std::unique_ptr<juce::AudioFormatReader> reader(fm.createReaderFor(file));
-  if(!reader||!std::isfinite(reader->sampleRate)||reader->sampleRate<8000||reader->sampleRate>192000||reader->numChannels<1||reader->numChannels>2||reader->lengthInSamples<256||reader->lengthInSamples>reader->sampleRate*30.0)return false;
+#endif
+#if defined(STYLE_UI_QA) || defined(LIBERTY_AT_HYBRID_PREVIEW)
+ struct ATDenseRow{double start,end,contextStart,contextEnd;int pitch,velocity,hint,score,cents;bool clipped;int contextHint=-1,contextScore=0;};
+ struct ATDenseResult{std::vector<ATDenseRow> notes;int blocks=0,seams=0,ambiguous=0,frames=0,supported=0,vetoEnergy=0,vetoContext=0;double maxBin=0;};
+ static int atDenseBlockCount(juce::int64 samples,double rate){return samples<=2.0*rate?1:int(std::ceil(samples/(1.5*rate)));}
+ // Shared offline block analysis: disjoint cores own timestamps, overlapping margins supply context.
+ bool atAnalyseDense(juce::AudioFormatReader& source,const juce::String& name,bool guarded,bool fast,bool qaReset,ATDenseResult& result){
+  auto* reader=&source;result={};
   const double sr=reader->sampleRate;
   const auto total=reader->lengthInSamples;
-  const int blocks=total<=2.0*sr?1:int(std::ceil(total/(1.5*sr)));
+  const int blocks=atDenseBlockCount(total,sr);
   const auto margin=juce::int64(std::llround(sr*.250));
-  struct Row{double start,end,contextStart,contextEnd;int pitch,velocity,hint,score,cents;bool clipped;int contextHint=-1,contextScore=0;};
-  std::vector<Row> notes;notes.reserve(256);
-  int seams=0,ambiguous=0,frames=0,supported=0,vetoEnergy=0,vetoContext=0;
+  auto& notes=result.notes;notes.reserve(256);auto& seams=result.seams;auto& ambiguous=result.ambiguous;auto& frames=result.frames;auto& supported=result.supported;auto& vetoEnergy=result.vetoEnergy;auto& vetoContext=result.vetoContext;result.blocks=blocks;
   // Compare local energy on either side of the core boundary. This is a
   // conservative heuristic, not evidence of a particular playing technique.
   auto seamEnergy=[&](juce::int64 centre){
@@ -216,17 +214,19 @@ public:
    double valley=energy[5];for(int k=6;k<=10;++k)valley=juce::jmin(valley,energy[size_t(k)]);
    return valley<flank*.0625?0:1;
   };
-  double maxBin=0.0;
-  const auto beginTime=std::chrono::steady_clock::now();const double cpuStart=qaProcessCpuMs();
-  atReset();
+  auto& maxBin=result.maxBin;
+  if(qaReset)atReset();
   for(int b=0;b<blocks;++b){
    const auto coreStart=total*b/blocks,coreEnd=total*(b+1)/blocks;
    const auto start=juce::jmax(juce::int64(0),coreStart-margin),end=juce::jmin(total,coreEnd+margin);
    const auto length=end-start;
    if(length<256)return false;
    juce::AudioSubsectionReader section(reader.get(),start,length,false);
-   atReset();atQAShortFrames=atQAShortEvaluated=0;
-   if(!atAnalyseReader(section,file.getFileName(),2,fast))return false;
+   if(qaReset)atReset();
+#ifdef STYLE_UI_QA
+   atQAShortFrames=atQAShortEvaluated=0;atQARecovered.fill(false);
+#endif
+   if(!atAnalyseReader(section,name,2,fast))return false;
    maxBin=juce::jmax(maxBin,1000.0*length/(256.0*sr));frames+=256;
    for(const auto& n:atDetectedNotes()){
     const double a=start+n.start*length/256.0,z=start+n.end*length/256.0;
@@ -235,7 +235,7 @@ public:
     const bool clipped=lo>a+1e-6||hi<z-1e-6;
     auto hint=atArticulation(n);std::vector<int> cents;for(int k=n.start;k<n.end;++k)if(atPitchVisible(k))cents.push_back(atPitch[size_t(k)]);
     std::sort(cents.begin(),cents.end());
-    Row row{lo,hi,a,z,n.pitch,atNoteVelocity(n),int(hint.kind),hint.score,cents.empty()?n.pitch*100:cents[cents.size()/2],clipped};
+    ATDenseRow row{lo,hi,a,z,n.pitch,atNoteVelocity(n),int(hint.kind),hint.score,cents.empty()?n.pitch*100:cents[cents.size()/2],clipped};
     row.contextHint=row.hint;row.contextScore=row.score;
     if(!notes.empty()&&std::abs(notes.back().end-lo)<1e-6&&std::abs(lo-coreStart)<1e-6&&b>0){
      if(notes.back().pitch==row.pitch&&notes.back().clipped&&row.clipped){
@@ -253,8 +253,28 @@ public:
     notes.push_back(row);
    }
   }
-  at_timeline::Timeline timeline;at_timeline::Notes nativeNotes;
-  for(const auto& n:notes)nativeNotes.push_back({std::llround(n.start*256.0),std::llround(n.end*256.0),n.pitch,n.velocity,int(nativeNotes.size()+1),n.clipped,-1,n.contextHint,n.contextScore});
+  return true;
+ }
+ static at_timeline::Notes atDenseNativeNotes(const ATDenseResult& result){
+  at_timeline::Notes nativeNotes;
+  for(const auto& n:result.notes)nativeNotes.push_back({std::llround(n.start*256.0),std::llround(n.end*256.0),n.pitch,n.velocity,int(nativeNotes.size()+1),n.clipped,-1,n.contextHint,n.contextScore});
+  return nativeNotes;
+ }
+#endif
+#ifdef STYLE_UI_QA
+ // QA-only adaptive resolution. Overlapping source regions are analysed through
+ // the existing native pruned hybrid; disjoint cores own the exported times.
+ // No persistent/UI state migration or production editing changes.
+ bool qaExportDenseAcoustic(const juce::File& file,juce::String& report,bool guarded=false,bool fast=false){
+  if(!file.hasFileExtension("wav;aif;aiff;flac")||file.getSize()<=0||file.getSize()>64*1024*1024)return false;
+  juce::AudioFormatManager fm;fm.registerBasicFormats();
+  std::unique_ptr<juce::AudioFormatReader> reader(fm.createReaderFor(file));
+  if(!reader||!std::isfinite(reader->sampleRate)||reader->sampleRate<8000||reader->sampleRate>192000||reader->numChannels<1||reader->numChannels>2||reader->lengthInSamples<256||reader->lengthInSamples>reader->sampleRate*30.0)return false;
+  const double sr=reader->sampleRate;const auto total=reader->lengthInSamples;
+  const auto beginTime=std::chrono::steady_clock::now();const double cpuStart=qaProcessCpuMs();
+  ATDenseResult dense;if(!atAnalyseDense(*reader,file.getFileName(),guarded,fast,true,dense))return false;
+  const auto& notes=dense.notes;const int blocks=dense.blocks,seams=dense.seams,ambiguous=dense.ambiguous,frames=dense.frames,supported=dense.supported,vetoEnergy=dense.vetoEnergy,vetoContext=dense.vetoContext;const double maxBin=dense.maxBin;
+  at_timeline::Timeline timeline;auto nativeNotes=atDenseNativeNotes(dense);
   if(!timeline.reset(total*256,nativeNotes,juce::roundToInt(sr))||!at_timeline::selfTest())return false;
   // Exercise actual imported notes through versioned JSON, edited state and history.
   auto edit=nativeNotes;if(!edit.empty()){edit[0].velocity=edit[0].velocity==127?126:edit[0].velocity+1;edit[0].manualArt=15;if(!timeline.apply(edit))return false;}
@@ -947,6 +967,19 @@ public:
    const bool loaded=added&&editorLoadSelectedClip();record(w,"at-e2e-editor",loaded&&editorNotes==converted);editorDetach();
    undoArrangement();record(w,"at-e2e-song-undo",added&&clipAt(trackClips,0)<0);
    redoArrangement();record(w,"at-e2e-song-redo",added&&trackClips[0].notes==converted);
+#ifdef LIBERTY_AT_HYBRID_PREVIEW
+   atReset();const bool denseImported=atImport(file.getFile(),atDefaultImportMode,true);
+   const auto denseSource=qaHdTimeline.source();
+   record(w,"hd-dense-import",denseImported&&atHdReady&&atHdOpen&&atHdFrames==768&&qaHdTimeline.length()==at_timeline::Tick(count)*256);
+   record(w,"hd-dense-pitches",std::any_of(denseSource.begin(),denseSource.end(),[](const auto& n){return n.pitch==40;})&&std::any_of(denseSource.begin(),denseSource.end(),[](const auto& n){return n.pitch==43;}));
+   record(w,"hd-dense-overview",atDetectedNotes()==original&&atPitch==bins&&atDuration==4000);
+   record(w,"hd-dense-valid",at_timeline::Timeline::valid(denseSource,qaHdTimeline.length())&&qaHdTimeline.current()==denseSource);
+   record(w,"hd-dense-frame-budget",atDenseBlockCount(30*rate,rate)*256==5120);
+   auto denseProject=captureUi();auto denseSaved=qaHdTimeline.save();atReset();restoreUi(denseProject);
+   record(w,"hd-dense-project",atHdReady&&atHdFrames==768&&qaHdTimeline.save()==denseSaved&&atDetectedNotes()==original);
+   auto badDense=juce::JSON::parse(denseProject);badDense.getProperty("audioTrackerHD",juce::var()).getDynamicObject()->setProperty("frames",5376);restoreUi(juce::JSON::toString(badDense,true));
+   record(w,"hd-dense-invalid-frames",!atHdReady&&atDetectedNotes()==original&&atNotice.isNotEmpty());
+#endif
    editorDetach();restoreTrack(priorTrack);undoTrack.clear();redoTrack.clear();bpm=oldBpm;beatsPerBar=oldBeats;atReset();
   }
   // Native HD editor projection exercise. The existing production tracker
@@ -1025,7 +1058,7 @@ public:
   }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
   #ifdef LIBERTY_AT_HYBRID_PREVIEW
-  return checks==1569&&failures==0;
+  return checks==1590&&failures==0;
 #else
   return checks==1518&&failures==0;
 #endif
@@ -2138,13 +2171,21 @@ private:
  }
  #endif
  atEditClear();atPeaks=peaks;atRms=rms;atPitch=pitch;atConfidence=confidence;atPitchLevel=level;atHasAnalysis=true;atName=name.substring(0,80);atRate=juce::roundToInt(reader.sampleRate);atBits=int(reader.bitsPerSample);atDuration=juce::jmax(1,juce::roundToInt(1000.0*reader.lengthInSamples/reader.sampleRate));atZoom=atStart=0;atPlaying=false;atNotice=u("Analyse monophonique hors ligne · notes estimées · aucune sortie MIDI.");repaint();return true;}
- bool atImport(const juce::File& file,int windowMs=atDefaultImportMode){if(!file.hasFileExtension("wav;aif;aiff;flac")||file.getSize()<=0||file.getSize()>64*1024*1024){atNotice=u("Audio invalide ou supérieur à 64 Mio.");repaint();return false;}juce::AudioFormatManager fm;fm.registerBasicFormats();std::unique_ptr<juce::AudioFormatReader> reader(fm.createReaderFor(file));if(!reader||!atAnalyseReader(*reader,file.getFileName(),windowMs)){atNotice=u("Audio illisible ou hors limites : mono/stéréo, 30 s maximum.");repaint();return false;}
+ bool atImport(const juce::File& file,int windowMs=atDefaultImportMode,bool dense=false){if(!file.hasFileExtension("wav;aif;aiff;flac")||file.getSize()<=0||file.getSize()>64*1024*1024){atNotice=u("Audio invalide ou supérieur à 64 Mio.");repaint();return false;}juce::AudioFormatManager fm;fm.registerBasicFormats();std::unique_ptr<juce::AudioFormatReader> reader(fm.createReaderFor(file));if(!reader||!atAnalyseReader(*reader,file.getFileName(),windowMs)){atNotice=u("Audio illisible ou hors limites : mono/stéréo, 30 s maximum.");repaint();return false;}
 #ifdef LIBERTY_AT_HYBRID_PREVIEW
   atHdClear();
-  if(windowMs==atDefaultImportMode)atHdFromImport(reader->lengthInSamples);
+  if(windowMs==atDefaultImportMode){
+   const bool projected=atHdFromImport(reader->lengthInSamples);
+   if(dense){
+    if(atHdFromDense(*reader,file.getFileName())){atHdOpen=true;atNotice=u("Analyse dense hors ligne · source HD disponible.");}
+    else atNotice=projected?u("Analyse dense indisponible · projection classique conservée."):u("Analyse dense indisponible · analyse classique conservée.");
+   }
+  }
+#else
+  juce::ignoreUnused(dense);
 #endif
   return true;}
- void atChoose(){atChooser=std::make_unique<juce::FileChooser>(u("Importer une prise audio"),juce::File{},"*.wav;*.aif;*.aiff;*.flac");atChooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,[safe=juce::Component::SafePointer<FoundationEditor>(this)](const juce::FileChooser& f){if(safe==nullptr||safe->tab!=4||safe->presetOpen)return;auto file=f.getResult();if(file.existsAsFile()){safe->syncUi();safe->atImport(file);safe->publishUi();}});}
+ void atChoose(bool dense=false){atChooser=std::make_unique<juce::FileChooser>(u("Importer une prise audio"),juce::File{},"*.wav;*.aif;*.aiff;*.flac");atChooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,[safe=juce::Component::SafePointer<FoundationEditor>(this),dense](const juce::FileChooser& f){if(safe==nullptr||safe->tab!=4||safe->presetOpen)return;auto file=f.getResult();if(file.existsAsFile()){safe->syncUi();safe->atImport(file,atDefaultImportMode,dense);safe->publishUi();}});}
  juce::var encodeAT()const{auto o=std::make_unique<juce::DynamicObject>();juce::Array<juce::var> peaks,rms,vals,pitch,confidence,level;for(int v:atPitch)pitch.add(v);for(int v:atConfidence)confidence.add(v);for(int v:atPitchLevel)level.add(v);for(int v:atPeaks)peaks.add(v);for(int v:atRms)rms.add(v);for(int v:atValues)vals.add(v);o->setProperty("peaks",peaks);o->setProperty("rms",rms);o->setProperty("pitch",pitch);o->setProperty("confidence",confidence);o->setProperty("pitchLevel",level);o->setProperty("hasAnalysis",atHasAnalysis);o->setProperty("values",vals);o->setProperty("name",atName);o->setProperty("rate",atRate);o->setProperty("bits",atBits);o->setProperty("duration",atDuration);o->setProperty("zoom",atZoom);o->setProperty("start",atStart);o->setProperty("quant",atQuant);o->setProperty("markers",atMarkers);if(atEditing){o->setProperty("editedNotes",atEncodeEdited());o->setProperty("editUndo",atEncodeHistory(atEditUndo));o->setProperty("editRedo",atEncodeHistory(atEditRedo));}return juce::var(o.release());}
  bool restoreAT(const juce::var& state){auto* o=state.getDynamicObject();if(!o)return false;auto peaks=atPeaks,rms=atRms;std::array<int,256> pitch{},confidence{},level{};bool analysed=false;auto vals=atValues;auto read=[&](const char* key,auto& a,int max){auto v=o->getProperty(key);auto* list=v.getArray();if(!list||list->size()!=int(a.size()))return false;for(int i=0;i<list->size();++i){auto n=list->getReference(i);if(!n.isInt()||int(n)<0||int(n)>max)return false;a[size_t(i)]=int(n);}return true;};auto num=[&](const char* key,int lo,int hi,int& dst){auto v=o->getProperty(key);if(!v.isInt()||int(v)<lo||int(v)>hi)return false;dst=int(v);return true;};int rate,bits,duration,zoom,start,quant;auto name=o->getProperty("name"),markers=o->getProperty("markers");if(!read("peaks",peaks,1000)||!read("values",vals,100)||!num("rate",8000,192000,rate)||!num("bits",1,64,bits)||!num("duration",1,30000,duration)||!num("zoom",0,2,zoom)||!num("start",0,255,start)||start>256-256/(1<<zoom)||!num("quant",0,3,quant)||!name.isString()||!markers.isBool())return false;if(o->hasProperty("rms")){if(!read("rms",rms,1000))return false;for(int i=0;i<256;++i)if(rms[size_t(i)]>peaks[size_t(i)])return false;}else rms.fill(0);if(o->hasProperty("hasAnalysis")){auto v=o->getProperty("hasAnalysis");if(!v.isBool()||!read("pitch",pitch,7100)||!read("confidence",confidence,100)||!read("pitchLevel",level,1000))return false;analysed=bool(v);for(int i=0;i<256;++i)if((pitch[size_t(i)]!=0&&pitch[size_t(i)]<2250)||(pitch[size_t(i)]==0&&confidence[size_t(i)]!=0))return false;}ATNotes edited;bool editing=o->hasProperty("editedNotes");if(editing&&(!analysed||name.toString().isEmpty()||!atDecodeEdited(o->getProperty("editedNotes"),edited)))return false;std::vector<ATNotes> undo,redo;if(!editing&&(o->hasProperty("editUndo")||o->hasProperty("editRedo")))return false;if(editing&&((o->hasProperty("editUndo")&&!atDecodeHistory(o->getProperty("editUndo"),undo))||(o->hasProperty("editRedo")&&!atDecodeHistory(o->getProperty("editRedo"),redo))))return false;atEditClear();atEditing=editing;atEdited=std::move(edited);atEditUndo=std::move(undo);atEditRedo=std::move(redo);atPeaks=peaks;atRms=rms;atPitch=pitch;atConfidence=confidence;atPitchLevel=level;atHasAnalysis=analysed;atValues=vals;atName=name.toString().substring(0,80);atRate=rate;atBits=bits;atDuration=duration;atZoom=zoom;atStart=start;atQuant=quant;atMarkers=bool(markers);atPlaying=false;atNotice.clear();if(atEditing){auto migrate=[this](ATNotes& notes){for(auto& n:notes)if(n.vel==0)n.vel=atSourceVelocity(n.start,n.end);};migrate(atEdited);for(auto& notes:atEditUndo)migrate(notes);for(auto& notes:atEditRedo)migrate(notes);}return true;}
  R atSliderBounds(int i)const{const float ys[]={354,390,426,462,499,535,597};return {1207,ys[i],277,13};}
@@ -2169,6 +2210,19 @@ private:
  }
 #ifdef LIBERTY_AT_HYBRID_PREVIEW
  bool atHdReady=false,atHdOpen=false;
+ int atHdFrames=0;
+ bool atHdFromDense(juce::AudioFormatReader& reader,const juce::String& name){
+  // Save the full-file overview before using the same offline analyser on subsections.
+  const auto overview=encodeAT();ATDenseResult result;
+  const bool analysed=atAnalyseDense(reader,name,true,false,false,result);
+  if(!restoreAT(overview)||!analysed)return false;
+  at_timeline::Timeline model;
+  if(!model.reset(at_timeline::Tick(reader.lengthInSamples)*256,atDenseNativeNotes(result),atRate)||model.save().size()>atHdWordLimit)return false;
+  auto old=std::move(qaHdTimeline);const bool oldReady=atHdReady;const int oldFrames=atHdFrames;
+  qaHdTimeline=std::move(model);atHdReady=true;atHdFrames=result.frames;
+  if(captureUi().getNumBytesAsUTF8()>524288){qaHdTimeline=std::move(old);atHdReady=oldReady;atHdFrames=oldFrames;return false;}
+  qaHdCentre=qaHdTimeline.length()/2;qaHdZoom=0;qaHdSelected=-1;qaHdOriginal=false;return true;
+ }
  juce::String atHdNotice;
  int atHdBars()const{
   if(!atHdReady||beatsPerBar!=4||qaHdTimeline.rate()<=0)return 0;
@@ -2206,17 +2260,17 @@ private:
   return u("Prêt · ")+juce::String(atHdBars())+u(" mesures · grille 1/")+juce::String(16/(1<<atQuant));
  }
  static constexpr size_t atHdWordLimit=12000;
- void atHdClear(){atHdNotice.clear();atHdReady=atHdOpen=false;qaHdDragging=false;qaHdCandidate.clear();qaHdTimeline={};qaHdSelected=-1;qaHdZoom=0;qaHdCentre=0;qaHdOriginal=false;}
+ void atHdClear(){atHdFrames=0;atHdNotice.clear();atHdReady=atHdOpen=false;qaHdDragging=false;qaHdCandidate.clear();qaHdTimeline={};qaHdSelected=-1;qaHdZoom=0;qaHdCentre=0;qaHdOriginal=false;}
  bool atHdFromImport(juce::int64 samples){
   using namespace at_timeline;
   Notes notes;for(const auto& n:atDetectedNotes())notes.push_back({Tick(samples)*n.start,Tick(samples)*n.end,n.pitch,atNoteVelocity(n),int(notes.size()+1),false,-1});
   if(!qaHdTimeline.reset(Tick(samples)*256,std::move(notes),atRate))return false;
-  atHdReady=true;qaHdCentre=qaHdTimeline.length()/2;return true;
+  atHdReady=true;atHdFrames=256;qaHdCentre=qaHdTimeline.length()/2;return true;
  }
  juce::var atHdEncode()const{
   juce::Array<juce::var> words;
   for(auto word:qaHdTimeline.save())words.add(juce::var(juce::int64(word)));
-  auto object=std::make_unique<juce::DynamicObject>();object->setProperty("name",atName);object->setProperty("words",words);
+  auto object=std::make_unique<juce::DynamicObject>();object->setProperty("name",atName);object->setProperty("frames",atHdFrames);object->setProperty("words",words);
   return juce::var(object.release());
  }
  bool atHdRestore(const juce::var& state){
@@ -2225,7 +2279,9 @@ private:
   at_timeline::Timeline::State data;data.reserve(size_t(words->size()));
   for(const auto& word:*words){if(!word.isInt()&&!word.isInt64())return false;data.push_back(at_timeline::Tick(juce::int64(word)));}
   at_timeline::Timeline model;if(!model.restore(data)||model.rate()!=atRate||model.length()%256!=0||std::abs(1000.0*model.length()/(256.0*atRate)-atDuration)>0.501)return false;
-  qaHdTimeline=std::move(model);atHdReady=true;atHdOpen=false;qaHdCentre=qaHdTimeline.length()/2;return true;
+  int frames=256;
+  if(o->hasProperty("frames")){auto v=o->getProperty("frames");if(!v.isInt()||int(v)<256||int(v)>5120||int(v)%256!=0)return false;frames=int(v);}
+  qaHdTimeline=std::move(model);atHdReady=true;atHdFrames=frames;atHdOpen=false;qaHdCentre=qaHdTimeline.length()/2;return true;
  }
 #endif
  bool qaHdCommit(at_timeline::Notes candidate){
@@ -2283,7 +2339,7 @@ private:
 #ifdef LIBERTY_AT_HYBRID_PREVIEW
   if(atHdOpen&&!qaHdSnapshot){
    box(g,{42,151,1100,70},bg,bg,0);label(g,u("AUDIO TRACKER · Édition HD"),{42,151,1100,38},25,ink,true);
-   label(g,atName+u(" · détection initiale 256 segments · corrections indépendantes"),{42,194,1100,25},14,muted);
+   label(g,atName+u(" · ")+juce::String(atHdFrames)+u(" segments analysés · corrections HD"),{42,194,1100,25},14,muted);
    button(g,{1210,155,270,40},u("Retour à l’analyse"),false,[this]{atHdOpen=false;atNotice=u("Corrections HD conservées · transfert classique indépendant.");});
   }
 #endif
@@ -2334,7 +2390,8 @@ private:
   box(g,{20,138,1500,550},bg,border,4);tracked(g,"05 / TRANSCRIPTION",{42,151,126,23},11,copper);box(g,{170,152,59,18},bg,border,3);g.setColour(ice);g.fillEllipse(176,159,4,4);tracked(g,u("APERÇU"),{185,152,42,18},9,muted);
   label(g,u("Analyse audio"),{42,176,920,39},28,ink,true);if(atName.isNotEmpty()&&atHasAnalysis){auto detected=atEffectiveNotes();int hints=int(std::count_if(detected.begin(),detected.end(),[this](const auto& n){return n.manualArt>0||(n.manualArt<0&&atArticulation(n).kind!=ATArt::none);}));label(g,juce::String(int(detected.size()))+u(" notes / ")+juce::String(hints)+u(" articulations"),{920,176,260,22},13,ice,true,juce::Justification::centredRight);}label(g,u("Visualisez les transitoires, les inflexions et les notes d'une prise de basse."),{42,216,1100,20},14,muted);
 #ifdef LIBERTY_AT_HYBRID_PREVIEW
-  if(atHdReady)button(g,{1190,151,188,32},u("Édition HD"),false,[this]{atHdOpen=true;atPlaying=false;});
+  if(atHdReady)button(g,{1190,151,145,32},u("Édition HD"),false,[this]{atHdOpen=true;atPlaying=false;});
+  button(g,{1343,151,155,32},u("Importer dense"),false,[this]{atChoose(true);});
 #endif
   button(g,{1190,194,113,32},"Transitoires",atMarkers,[this]{atMarkers=!atMarkers;});
   button(g,{1310,194,188,32},atName.isEmpty()?u("MIDI · Maquette"):u("Vers Song Track"),atCanAdd(),atCanAdd()?std::function<void()>([this]{atAdd();}):std::function<void()>{});
