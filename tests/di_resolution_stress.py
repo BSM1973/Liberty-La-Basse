@@ -11,16 +11,20 @@ import wave
 from di_benchmark import analyse, measure, validate_notes, require, timing
 from di_heldout_phrases import overlap_metrics
 
-MODES={"fixed120":120,"pruned":2,"recovery50":4,"recovery40":5,"dense_blocks":6}
+MODES={"fixed120":120,"pruned":2,"recovery50":4,"recovery40":5,"dense_blocks":6,"dense_guarded":7}
 
-def dense_analyse(exe,path):
-    proc=subprocess.run([str(exe),"--analyse-di",str(path.resolve()),"dense"],capture_output=True,text=True,encoding="utf-8",timeout=120)
+def dense_analyse(exe,path,guarded=False):
+    proc=subprocess.run([str(exe),"--analyse-di",str(path.resolve()),"denseguarded" if guarded else "dense"],capture_output=True,text=True,encoding="utf-8",timeout=120)
     require(proc.returncode==0,"dense import failed: "+path.name)
     result=json.loads(proc.stdout)
-    require(result["analysis_mode"]=="adaptive_blocks_qa","dense mode")
+    require(result["analysis_mode"]==("adaptive_blocks_guarded_qa" if guarded else "adaptive_blocks_qa"),"dense mode")
     require(1<=result["blocks"]<=20 and result["frames"]==256*result["blocks"],"dense block bounds")
     require(0<result["max_bin_ms"]<=8.0,"dense time resolution")
     require(result["seam_merges"]==result["ambiguous_seam_merges"],"seam ambiguity accounting")
+    require(result["supported_seam_merges"]==(result["seam_merges"] if guarded else 0),"seam evidence accounting")
+    for key in ("seam_energy_vetoes","seam_context_vetoes"):
+        require(type(result[key]) is int and 0<=result[key]<=result["blocks"]-1,"invalid seam veto count")
+        require(guarded or result[key]==0,"unexpected veto")
     for key in ("analysis_wall_ms","analysis_process_cpu_ms","peak_process_resident_bytes"):
         value=result[key]
         require(value is None or (type(value) in (float,int) and math.isfinite(value) and value>=0),"invalid "+key)
@@ -88,6 +92,12 @@ def main():
         ("seam_octave",16000,1,[(None,1000,""),(40,500,""),(52,500,""),(None,1000,"")],0),
         ("seam_repeat",16000,1,[(None,1000,""),(40,480,""),(None,40,""),(40,480,""),(None,1000,"")],0),
         ("seam_silence",16000,1,[(None,3000,"")],0),
+        ("seam_gap_5",16000,1,[(None,1000,""),(40,497.5,""),(None,5,""),(40,497.5,""),(None,1000,"")],0),
+        ("seam_gap_10",16000,1,[(None,1000,""),(40,495,""),(None,10,""),(40,495,""),(None,1000,"")],0),
+        ("seam_gap_20",16000,1,[(None,1000,""),(40,490,""),(None,20,""),(40,490,""),(None,1000,"")],0),
+        ("seam_repeat_no_gap",16000,1,[(None,1000,""),(40,500,""),(40,500,""),(None,1000,"")],0),
+        ("seam_vibrato",44100,1,[(None,900,""),(45,1400,"vibrato"),(None,700,"")],0),
+        ("long_dense_30s",16000,1,[(40+2*(j%3),350,"") if j%2==0 else (None,150,"") for j in range(120)],0),
     ]
     with tempfile.TemporaryDirectory() as tmp:
         root=pathlib.Path(tmp)
@@ -97,7 +107,7 @@ def main():
             validate_notes(ref,duration,True)
             values={}
             for mode,id in MODES.items():
-                native=dense_analyse(args.exe.resolve(),path) if id==6 else analyse(args.exe.resolve(),path,id)
+                native=dense_analyse(args.exe.resolve(),path,id==7) if id in (6,7) else analyse(args.exe.resolve(),path,id)
                 require(native["sample_rate"]==rate and abs(native["duration_ms"]-duration)<=1,"input metadata")
                 validate_notes(native["notes"],native["duration_ms"])
                 values[mode]=native
@@ -115,10 +125,11 @@ def main():
                     rescued_frames=native.get("rescued_frames",0),accepted_frames=native.get("recovery_accepted_frames",0),timing=timing(native),
                     peak_process_resident_bytes=native.get("peak_process_resident_bytes"),
                     analysis_blocks=native.get("blocks",1),analysis_frames=native.get("frames",256),max_bin_ms=native.get("max_bin_ms",native.get("bin_ms")),
-                    ambiguous_seam_merges=native.get("ambiguous_seam_merges",0),
+                    ambiguous_seam_merges=native.get("ambiguous_seam_merges",0),supported_seam_merges=native.get("supported_seam_merges",0),
+                    seam_energy_vetoes=native.get("seam_energy_vetoes",0),seam_context_vetoes=native.get("seam_context_vetoes",0),
                     boundary_clipped_notes=sum(n.get("boundary_clipped",False) for n in notes))
             rows.append(row)
-    require(len(rows)==20,"stress coverage")
+    require(len(rows)==26,"stress coverage")
     totals={}
     for mode in MODES:
         items=[r["modes"][mode] for r in rows]
@@ -127,6 +138,8 @@ def main():
         totals[mode]["analysis_frames"]=sum(v["analysis_frames"] for v in items)
         totals[mode]["ambiguous_seam_merges"]=sum(v["ambiguous_seam_merges"] for v in items)
         totals[mode]["boundary_clipped_notes"]=sum(v["boundary_clipped_notes"] for v in items)
+        for key in ("supported_seam_merges","seam_energy_vetoes","seam_context_vetoes"):
+            totals[mode][key]=sum(v[key] for v in items)
         totals[mode]["wall_total_ms"]=sum(v["timing"]["wall_ms"] for v in items)
         cpu=[v["timing"]["process_cpu_ms"] for v in items if v["timing"]["process_cpu_ms"] is not None]
         resident=[v["peak_process_resident_bytes"] for v in items if v["peak_process_resident_bytes"] is not None]

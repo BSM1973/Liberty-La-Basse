@@ -166,7 +166,7 @@ public:
  // QA-only adaptive resolution. Overlapping source regions are analysed through
  // the existing native pruned hybrid; disjoint cores own the exported times.
  // No persistent/UI state migration or production editing changes.
- bool qaExportDenseAcoustic(const juce::File& file,juce::String& report){
+ bool qaExportDenseAcoustic(const juce::File& file,juce::String& report,bool guarded=false){
   if(!file.hasFileExtension("wav;aif;aiff;flac")||file.getSize()<=0||file.getSize()>64*1024*1024)return false;
   juce::AudioFormatManager fm;fm.registerBasicFormats();
   std::unique_ptr<juce::AudioFormatReader> reader(fm.createReaderFor(file));
@@ -175,9 +175,23 @@ public:
   const auto total=reader->lengthInSamples;
   const int blocks=total<=2.0*sr?1:int(std::ceil(total/(1.5*sr)));
   const auto margin=juce::int64(std::llround(sr*.250));
-  struct Row{double start,end;int pitch,velocity,hint,score,cents;bool clipped;};
+  struct Row{double start,end,contextStart,contextEnd;int pitch,velocity,hint,score,cents;bool clipped;};
   std::vector<Row> notes;notes.reserve(256);
-  int seams=0,ambiguous=0,frames=0;
+  int seams=0,ambiguous=0,frames=0,supported=0,vetoEnergy=0,vetoContext=0;
+  // Compare local energy on either side of the core boundary. This is a
+  // conservative heuristic, not evidence of a particular playing technique.
+  auto seamEnergy=[&](juce::int64 centre){
+   const int hop=juce::jmax(1,juce::roundToInt(sr*.005));const int count=16*hop;
+   if(centre<8*hop||centre+8*hop>total)return -1;
+   juce::AudioBuffer<float> local(int(reader->numChannels),count);local.clear();
+   if(!reader->read(&local,0,count,centre-8*hop,true,reader->numChannels>1))return -1;
+   std::array<double,16> energy{};
+   for(int k=0;k<16;++k){double power=0;for(int ch=0;ch<local.getNumChannels();++ch){const float* v=local.getReadPointer(ch);for(int j=0;j<hop;++j){const double x=v[k*hop+j];if(!std::isfinite(x))return -1;power+=x*x;}}energy[size_t(k)]=power/(hop*local.getNumChannels());}
+   double left=0,right=0;for(int k=0;k<4;++k){left+=energy[size_t(k)];right+=energy[size_t(12+k)];}
+   const double flank=juce::jmin(left,right)/4.0;if(flank<1e-8)return -1;
+   double valley=energy[5];for(int k=6;k<=10;++k)valley=juce::jmin(valley,energy[size_t(k)]);
+   return valley<flank*.0625?0:1;
+  };
   double maxBin=0.0;
   const auto beginTime=std::chrono::steady_clock::now();const double cpuStart=qaProcessCpuMs();
   atReset();
@@ -197,12 +211,17 @@ public:
     const bool clipped=lo>a+1e-6||hi<z-1e-6;
     auto hint=atArticulation(n);std::vector<int> cents;for(int k=n.start;k<n.end;++k)if(atPitchVisible(k))cents.push_back(atPitch[size_t(k)]);
     std::sort(cents.begin(),cents.end());
-    Row row{lo,hi,n.pitch,atNoteVelocity(n),int(hint.kind),hint.score,cents.empty()?n.pitch*100:cents[cents.size()/2],clipped};
+    Row row{lo,hi,a,z,n.pitch,atNoteVelocity(n),int(hint.kind),hint.score,cents.empty()?n.pitch*100:cents[cents.size()/2],clipped};
     if(!notes.empty()&&std::abs(notes.back().end-lo)<1e-6&&std::abs(lo-coreStart)<1e-6&&b>0){
      if(notes.back().pitch==row.pitch&&notes.back().clipped&&row.clipped){
-      // A boundary-spanning sustain may conceal a same-pitch reattack;
-      // mark the merge as ambiguous rather than inventing articulation.
-      notes.back().end=hi;notes.back().clipped=true;++seams;++ambiguous;continue;
+      bool merge=true;
+      if(guarded){
+       const double minContext=sr*.020;
+       const bool bothCross=notes.back().contextStart<=coreStart-minContext&&notes.back().contextEnd>=coreStart+minContext&&a<=coreStart-minContext&&z>=coreStart+minContext;
+       const int energy=seamEnergy(coreStart);
+       if(energy==0){++vetoEnergy;merge=false;}else if(!bothCross||energy<0){++vetoContext;merge=false;}else ++supported;
+      }
+      if(merge){notes.back().end=hi;notes.back().contextStart=a;notes.back().contextEnd=z;notes.back().clipped=true;++seams;++ambiguous;continue;}
      }
     }
     if(notes.size()>=1024)return false;
@@ -217,15 +236,15 @@ public:
    rows.add(juce::var(row.release()));
   }
   const double cpuEnd=qaProcessCpuMs();
-  auto root=std::make_unique<juce::DynamicObject>();root->setProperty("analysis_mode","adaptive_blocks_qa");root->setProperty("duration_ms",1000.0*total/sr);root->setProperty("sample_rate",juce::roundToInt(sr));
-  root->setProperty("blocks",blocks);root->setProperty("frames",frames);root->setProperty("max_bin_ms",maxBin);root->setProperty("seam_merges",seams);root->setProperty("ambiguous_seam_merges",ambiguous);
+  auto root=std::make_unique<juce::DynamicObject>();root->setProperty("analysis_mode",guarded?"adaptive_blocks_guarded_qa":"adaptive_blocks_qa");root->setProperty("duration_ms",1000.0*total/sr);root->setProperty("sample_rate",juce::roundToInt(sr));
+  root->setProperty("blocks",blocks);root->setProperty("frames",frames);root->setProperty("max_bin_ms",maxBin);root->setProperty("seam_merges",seams);root->setProperty("ambiguous_seam_merges",ambiguous);root->setProperty("supported_seam_merges",supported);root->setProperty("seam_energy_vetoes",vetoEnergy);root->setProperty("seam_context_vetoes",vetoContext);
   root->setProperty("analysis_wall_ms",std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-beginTime).count());
   root->setProperty("analysis_process_cpu_ms",cpuStart>=0&&cpuEnd>=cpuStart?juce::var(cpuEnd-cpuStart):juce::var());
   root->setProperty("peak_process_resident_bytes",qaPeakResidentBytes());root->setProperty("notes",rows);
   report=juce::JSON::toString(juce::var(root.release()),true);atReset();return true;
  }
  bool qaExportAcoustic(const juce::File& file,juce::String& report,int windowMs){
-  if(windowMs==6)return qaExportDenseAcoustic(file,report);
+  if(windowMs==6||windowMs==7)return qaExportDenseAcoustic(file,report,windowMs==7);
   const bool defaultImport=windowMs==-1;if(defaultImport)windowMs=atDefaultImportMode;
   if(windowMs!=120&&windowMs!=100&&windowMs!=0&&windowMs!=1&&windowMs!=2&&windowMs!=3&&windowMs!=4&&windowMs!=5)return false;
   atQAShortFrames=atQAShortEvaluated=atQARescuedFrames=atQARecoveryTried=atQARecoveryAccepted=0;atQARecovered.fill(false);atReset();const auto timeStart=std::chrono::steady_clock::now();const double cpuStart=qaProcessCpuMs();if(!(defaultImport?atImport(file):atImport(file,windowMs)))return false;
