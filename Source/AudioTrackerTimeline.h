@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <vector>
 #include <utility>
+#include <cmath>
 
 // Offline Audio Tracker temporal model. Coordinates are exact integer
 // 1/256-sample ticks, independent of graphical bins and musical quantization.
@@ -13,12 +14,13 @@ struct Note {
  Tick start=0,end=0;
  int pitch=0,velocity=0,origin=0;
  bool ambiguous=false;
- int manualArt=-1;
+ int manualArt=-1,contextHint=-1,contextScore=0;
  bool operator==(const Note&) const = default;
 };
 using Notes=std::vector<Note>;
 class Timeline {
  Tick duration=0;
+ int sampleRate=0;
  Notes original,edited;
  std::vector<Notes> undo,redo;
  static void push(std::vector<Notes>& history,const Notes& value){
@@ -28,31 +30,103 @@ class Timeline {
  }
 public:
  static constexpr std::size_t capacity=1024;
+ static constexpr Tick maxDuration=Tick(192000)*30*256;
+ using State=std::vector<Tick>;
+ static constexpr std::size_t maxStateWords=9*(2*capacity+2*16384)+140;
+ Tick length()const{return duration;}
+ int rate()const{return sampleRate;}
  static bool valid(const Notes& notes,Tick limit){
-  if(limit<=0||notes.size()>capacity)return false;
+  if(limit<=0||limit>maxDuration||notes.size()>capacity)return false;
   Tick previous=0;
   for(const auto& n:notes){
-   if(n.start<previous||n.end<=n.start||n.end>limit||n.pitch<0||n.pitch>127||n.velocity<1||n.velocity>127||n.origin<1||n.origin>int(capacity)||n.manualArt< -1||n.manualArt>21)return false;
+   if(n.start<previous||n.end<=n.start||n.end>limit||n.pitch<0||n.pitch>127||n.velocity<1||n.velocity>127||n.origin<1||n.origin>int(capacity)||n.manualArt< -1||n.manualArt>21||n.contextHint< -1||n.contextHint>7||n.contextScore<0||n.contextScore>100||(n.contextHint<0&&n.contextScore!=0))return false;
    previous=n.end;
   }
   return true;
  }
- bool reset(Tick limit,Notes notes){
-  if(!valid(notes,limit))return false;
+ bool reset(Tick limit,Notes notes,int rate=16000){
+  if(rate<8000||rate>192000||limit>Tick(rate)*30*256||!valid(notes,limit))return false;
   for(std::size_t i=0;i<notes.size();++i)if(notes[i].origin!=int(i+1))return false;
-  duration=limit;original=std::move(notes);edited=original;undo.clear();redo.clear();return true;
+  duration=limit;sampleRate=rate;original=std::move(notes);edited=original;undo.clear();redo.clear();return true;
+ }
+ bool provenance(const Notes& candidate)const{
+  if(!valid(candidate,duration))return false;
+  for(const auto& n:candidate){if(n.origin>int(original.size()))return false;const auto& a=original[std::size_t(n.origin-1)];if(n.ambiguous!=a.ambiguous||n.contextHint!=a.contextHint||n.contextScore!=a.contextScore)return false;}
+  return true;
  }
  const Notes& source()const{return original;}
  const Notes& current()const{return edited;}
  bool apply(Notes candidate){
   if(!valid(candidate,duration)||candidate==edited)return false;
-  for(const auto& n:candidate)if(n.origin>int(original.size())||n.ambiguous!=original[std::size_t(n.origin-1)].ambiguous)return false;
+  if(!provenance(candidate))return false;
   push(undo,edited);edited=std::move(candidate);redo.clear();return true;
  }
  bool step(bool forward){
   auto& from=forward?redo:undo;auto& to=forward?undo:redo;
   if(from.empty())return false;
   push(to,edited);edited=std::move(from.back());from.pop_back();return true;
+ }
+ // Versioned integer state; restore is all-or-nothing. Histories and
+ // immutable acoustic provenance are checked before replacing the model.
+ State save()const{
+  State out{1,duration,sampleRate};
+  auto list=[&](const Notes& n){out.push_back(Tick(n.size()));for(const auto& x:n){out.insert(out.end(),{x.start,x.end,x.pitch,x.velocity,x.origin,x.ambiguous?1:0,x.manualArt,x.contextHint,x.contextScore});}};
+  auto history=[&](const std::vector<Notes>& v){out.push_back(Tick(v.size()));for(const auto& n:v)list(n);};
+  list(original);list(edited);history(undo);history(redo);return out;
+ }
+ bool restore(const State& data){
+  if(data.size()<7||data.size()>maxStateWords||data[0]!=1||data[2]<8000||data[2]>192000)return false;
+  std::size_t pos=3;Timeline fresh;
+  auto list=[&](Notes& n){
+   if(pos>=data.size())return false;const Tick count=data[pos++];
+   if(count<0||count>Tick(capacity)||std::size_t(count)>(data.size()-pos)/9)return false;
+   n.reserve(std::size_t(count));
+   for(Tick k=0;k<count;++k){const auto* a=&data[pos];pos+=9;
+    if(a[2]<0||a[2]>127||a[3]<1||a[3]>127||a[4]<1||a[4]>Tick(capacity)||(a[5]!=0&&a[5]!=1)||a[6]< -1||a[6]>21||a[7]< -1||a[7]>7||a[8]<0||a[8]>100)return false;
+    n.push_back({a[0],a[1],int(a[2]),int(a[3]),int(a[4]),a[5]!=0,int(a[6]),int(a[7]),int(a[8])});
+   }
+   return true;
+  };
+  Notes orig,edit;if(!list(orig)||!fresh.reset(data[1],std::move(orig),int(data[2]))||!list(edit)||!fresh.provenance(edit))return false;
+  fresh.edited=std::move(edit);
+  auto history=[&](std::vector<Notes>& v){
+   if(pos>=data.size())return false;const Tick count=data[pos++];if(count<0||count>64)return false;
+   std::size_t sum=0;
+   for(Tick k=0;k<count;++k){Notes n;if(!list(n)||!fresh.provenance(n))return false;sum+=n.size();if(sum>16384)return false;v.push_back(std::move(n));}
+   return true;
+  };
+  if(!history(fresh.undo)||!history(fresh.redo)||pos!=data.size())return false;
+  *this=std::move(fresh);return true;
+ }
+ // Pixel projection retains source ticks: zoom/pan cannot quantize notes.
+ struct View {Tick start=0,end=0;};
+ View viewport(int zoom,Tick centre)const{
+  if(duration<=0)return {};
+  zoom=std::clamp(zoom,0,8);const Tick span=std::max<Tick>(1,duration/(Tick(1)<<zoom));
+  centre=std::clamp<Tick>(centre,0,duration);const Tick begin=std::clamp<Tick>(centre-span/2,0,duration-span);return {begin,begin+span};
+ }
+ static double toPixel(Tick tick,View v,double width){return v.end>v.start&&std::isfinite(width)&&width>0?double(tick-v.start)*width/double(v.end-v.start):0;}
+ static Tick fromPixel(double pixel,View v,double width){
+  if(v.end<=v.start||!std::isfinite(pixel)||!std::isfinite(width)||width<=0)return v.start;
+  return v.start+std::llround(std::clamp(pixel/width,0.0,1.0)*double(v.end-v.start));
+ }
+ struct MidiNote{int start=0,length=0,pitch=0,velocity=0,art=0;bool operator==(const MidiNote&)const=default;};
+ // Existing editor limits: 4/4, two/four/eight bars, 16th-note base,
+ // four-string pitches, collision veto. No automatic articulation mapping.
+ bool quantize(int bpm,int beats,int grid,std::vector<MidiNote>& result)const{
+  result.clear();if(duration<=0||sampleRate<=0||bpm<20||bpm>400||beats!=4||(grid!=1&&grid!=2&&grid!=4&&grid!=8)||edited.empty())return false;
+  const double factor=double(bpm)/(double(sampleRate)*256*15.0);
+  const double steps=duration*factor;const int cap=steps<=32?32:steps<=64?64:steps<=128?128:0;
+  if(!cap)return false;std::vector<MidiNote> out;
+  for(const auto& n:edited){
+   if(n.pitch<28||n.pitch>64)return false;
+   const int a=int(std::llround(n.start*factor/grid))*grid,b=int(std::llround(n.end*factor/grid))*grid;
+   if(a<0||a>=cap||(!out.empty()&&a<=out.back().start))return false;
+   const int end=std::min(cap,std::max(a+grid,b));
+   if(!out.empty())out.back().length=std::min(out.back().length,a-out.back().start);
+   out.push_back({a,end-a,n.pitch,n.velocity,n.manualArt<0?0:n.manualArt});
+  }
+  result=std::move(out);return true;
  }
 };
 inline bool selfTest(){
@@ -72,6 +146,18 @@ inline bool selfTest(){
  if(!t.reset(2048,many))return false;
  for(int i=0;i<80;++i){auto candidate=t.current();candidate[0].velocity=i%2?90:91;if(!t.apply(std::move(candidate)))return false;}
  int count=0;while(t.step(false))++count;
- return count==16&&t.source()==many;
+ if(count!=16||t.source()!=many)return false;
+ auto saved=t.save();Timeline restored;if(!restored.restore(saved)||restored.save()!=saved||!restored.step(true))return false;
+ auto stable=restored.save();auto invalid=saved;invalid[0]=99;if(restored.restore(invalid)||restored.save()!=stable)return false;
+ invalid=saved;invalid.pop_back();if(restored.restore(invalid)||restored.save()!=stable)return false;
+ invalid=saved;invalid[6]=128;if(restored.restore(invalid)||restored.save()!=stable)return false;
+ invalid=saved;invalid.push_back(0);if(restored.restore(invalid)||restored.save()!=stable)return false;
+ Timeline midi;const Tick second=16000*256;Notes phrase{{0,second/2,40,90,1,false,-1},{second,second*3/2,43,91,2,true,-1}};
+ if(!midi.reset(2*second,phrase,16000))return false;
+ auto corrected=phrase;corrected[1].manualArt=15;if(!midi.apply(corrected))return false;
+ std::vector<Timeline::MidiNote> notes;if(!midi.quantize(120,4,1,notes)||notes!=std::vector<Timeline::MidiNote>{{0,4,40,90,0},{8,4,43,91,15}})return false;
+ if(midi.quantize(120,3,1,notes)||!notes.empty()||midi.quantize(120,4,8,notes)==false)return false;
+ auto view=midi.viewport(3,second);for(double width:{776.0,1034.0,1292.0}){if(Timeline::fromPixel(Timeline::toPixel(second,view,width),view,width)!=second)return false;}
+ return midi.current()==corrected&&midi.source()==phrase;
 }
 }

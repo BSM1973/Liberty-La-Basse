@@ -20,6 +20,9 @@ def dense_analyse(exe,path,mode=6):
     result=json.loads(proc.stdout)
     require(result["analysis_mode"]=={6:"adaptive_blocks_qa",7:"adaptive_blocks_guarded_qa",8:"adaptive_blocks_fast_qa"}[mode],"dense mode")
     require(result["timeline_self_test"] is True and result["timeline_ticks_per_sample"]==256,"timeline model self-test")
+    require(result["timeline_state_roundtrip"] is True and result["timeline_viewport_verified"] is True,"timeline state/viewport qualification")
+    require(type(result["timeline_state_bytes"]) is int and result["timeline_state_bytes"]>0,"timeline serialized state size")
+    require(result["timeline_midi_bridge_notes"]==(len(result["notes"]) if result["timeline_midi_bridge_eligible"] else 0),"MIDI bridge accounting")
     timeline=result["timeline_notes"]
     require(len(timeline)==len(result["notes"]),"timeline note count")
     scale=result["sample_rate"]*256/1000
@@ -142,7 +145,9 @@ def main():
                     seam_energy_vetoes=native.get("seam_energy_vetoes",0),seam_context_vetoes=native.get("seam_context_vetoes",0),
                     boundary_clipped_notes=sum(n.get("boundary_clipped",False) for n in notes),
                     context_hints=[dict(origin=n["origin"],hint=n["context_hint"],score=n["context_score"],ambiguous=n["ambiguous"]) for n in native.get("timeline_notes",[]) if n["ambiguous"]],
-                    timeline_verified=native.get("timeline_self_test",False))
+                    timeline_verified=native.get("timeline_self_test",False),timeline_state_roundtrip=native.get("timeline_state_roundtrip",False),
+                    timeline_state_bytes=native.get("timeline_state_bytes",0),timeline_viewport_verified=native.get("timeline_viewport_verified",False),
+                    timeline_midi_bridge_eligible=native.get("timeline_midi_bridge_eligible",False),timeline_midi_bridge_notes=native.get("timeline_midi_bridge_notes",0))
             rows.append(row)
     require(len(rows)==26,"stress coverage")
     totals={}

@@ -231,8 +231,18 @@ public:
    }
   }
   at_timeline::Timeline timeline;at_timeline::Notes nativeNotes;
-  for(const auto& n:notes)nativeNotes.push_back({std::llround(n.start*256.0),std::llround(n.end*256.0),n.pitch,n.velocity,int(nativeNotes.size()+1),n.clipped,-1});
-  if(!timeline.reset(total*256,nativeNotes)||!at_timeline::selfTest())return false;
+  for(const auto& n:notes)nativeNotes.push_back({std::llround(n.start*256.0),std::llround(n.end*256.0),n.pitch,n.velocity,int(nativeNotes.size()+1),n.clipped,-1,n.contextHint,n.contextScore});
+  if(!timeline.reset(total*256,nativeNotes,juce::roundToInt(sr))||!at_timeline::selfTest())return false;
+  // Exercise actual imported notes through versioned JSON, edited state and history.
+  auto edit=nativeNotes;if(!edit.empty()){edit[0].velocity=edit[0].velocity==127?126:edit[0].velocity+1;edit[0].manualArt=15;if(!timeline.apply(edit))return false;}
+  auto state=timeline.save();juce::Array<juce::var> stateWords;for(auto v:state)stateWords.add(juce::var(juce::int64(v)));
+  auto encoded=juce::JSON::toString(juce::var(stateWords),true);auto decoded=juce::JSON::parse(encoded);auto* arr=decoded.getArray();if(!arr||size_t(arr->size())!=state.size())return false;
+  at_timeline::Timeline::State parsed;for(const auto& v:*arr){if(!v.isInt()&&!v.isInt64())return false;parsed.push_back(juce::int64(v));}
+  at_timeline::Timeline restored;if(!restored.restore(parsed)||restored.save()!=state||restored.source()!=nativeNotes||restored.current()!=edit)return false;
+  if(!edit.empty()&&(!restored.step(false)||restored.current()!=nativeNotes||!restored.step(true)||restored.current()!=edit))return false;
+  bool viewOk=true;for(int z=0;z<=8;++z){auto view=restored.viewport(z,total*128);for(double width:{775.5,1034.0,1292.5})for(auto tick:{view.start,view.start+(view.end-view.start)/2,view.end})viewOk=viewOk&&at_timeline::Timeline::fromPixel(at_timeline::Timeline::toPixel(tick,view,width),view,width)==tick;}if(!viewOk)return false;
+  std::vector<at_timeline::Timeline::MidiNote> midi;const bool transferable=restored.quantize(120,4,1,midi);EditNotes bridge;
+  if(transferable){for(const auto& n:midi){EditNote item{n.start,n.length,n.pitch,n.velocity,n.art,editorStringForPitch(n.pitch)};if(!validEditNote(item))return false;bridge.push_back(item);}}else if(!midi.empty())return false;
   juce::Array<juce::var> rows;
   for(const auto& n:notes){auto row=std::make_unique<juce::DynamicObject>();
    row->setProperty("start_ms",1000.0*n.start/sr);row->setProperty("end_ms",1000.0*n.end/sr);row->setProperty("pitch",n.pitch);row->setProperty("velocity",n.velocity);
@@ -246,7 +256,7 @@ public:
   root->setProperty("analysis_wall_ms",std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-beginTime).count());
   root->setProperty("analysis_process_cpu_ms",cpuStart>=0&&cpuEnd>=cpuStart?juce::var(cpuEnd-cpuStart):juce::var());
   root->setProperty("peak_process_resident_bytes",qaPeakResidentBytes());root->setProperty("notes",rows);
-  juce::Array<juce::var> model;for(size_t k=0;k<timeline.source().size();++k){const auto& n=timeline.source()[k];auto row=std::make_unique<juce::DynamicObject>();row->setProperty("start_tick",juce::int64(n.start));row->setProperty("end_tick",juce::int64(n.end));row->setProperty("pitch",n.pitch);row->setProperty("velocity",n.velocity);row->setProperty("origin",n.origin);row->setProperty("ambiguous",n.ambiguous);row->setProperty("manual_art",n.manualArt);row->setProperty("context_hint",notes[k].contextHint);row->setProperty("context_score",notes[k].contextScore);model.add(juce::var(row.release()));}root->setProperty("timeline_ticks_per_sample",256);root->setProperty("timeline_duration_ticks",juce::int64(total*256));root->setProperty("timeline_notes",model);root->setProperty("timeline_self_test",true);
+  juce::Array<juce::var> model;for(size_t k=0;k<timeline.source().size();++k){const auto& n=timeline.source()[k];auto row=std::make_unique<juce::DynamicObject>();row->setProperty("start_tick",juce::int64(n.start));row->setProperty("end_tick",juce::int64(n.end));row->setProperty("pitch",n.pitch);row->setProperty("velocity",n.velocity);row->setProperty("origin",n.origin);row->setProperty("ambiguous",n.ambiguous);row->setProperty("manual_art",n.manualArt);row->setProperty("context_hint",n.contextHint);row->setProperty("context_score",n.contextScore);model.add(juce::var(row.release()));}root->setProperty("timeline_ticks_per_sample",256);root->setProperty("timeline_duration_ticks",juce::int64(total*256));root->setProperty("timeline_notes",model);root->setProperty("timeline_self_test",true);root->setProperty("timeline_state_roundtrip",true);root->setProperty("timeline_state_bytes",encoded.getNumBytesAsUTF8());root->setProperty("timeline_viewport_verified",true);root->setProperty("timeline_midi_bridge_eligible",transferable);root->setProperty("timeline_midi_bridge_notes",int(bridge.size()));
   report=juce::JSON::toString(juce::var(root.release()),true);atReset();return true;
  }
  bool qaExportAcoustic(const juce::File& file,juce::String& report,int windowMs){
