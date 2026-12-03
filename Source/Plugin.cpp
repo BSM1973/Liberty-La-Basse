@@ -1014,7 +1014,7 @@ public:
     const bool heard=std::any_of(found.begin(),found.end(),[](const auto& n){return n.pitch==45;});
     juce::Logger::writeToLog("HD_SHORT_NOTE_DIAGNOSTIC ms="+juce::String(ms)+" pitch45="+juce::String(heard?1:0)+" notes="+juce::String(int(found.size())));
     const auto shortProject=captureUi();const auto shortState=qaHdTimeline.save();atReset();restoreUi(shortProject);
-    record(w,"hd-short-"+juce::String(ms),valid&&atHdReady&&qaHdTimeline.save()==shortState);
+    record(w,"hd-short-"+juce::String(ms)+(heard?"-pitch45-detected":"-pitch45-missed"),valid&&atHdReady&&qaHdTimeline.save()==shortState);
    }
 #endif
    editorDetach();restoreTrack(priorTrack);undoTrack.clear();redoTrack.clear();bpm=oldBpm;beatsPerBar=oldBeats;atReset();
@@ -2407,6 +2407,7 @@ private:
   // Absolute source times are derived from ticks, never from rounded MIDI.
   for(int i=0;i<=8;++i){
    const float x=148+i*1034.0f/8;g.setColour(border);g.drawVerticalLine(int(x),315,560);
+   if(i%2!=0)continue; // alternate ticks stay unlabelled to prevent adjacent labels overlapping
    const auto tick=view.start+(view.end-view.start)*i/8;
    const double ms=qaHdTimeline.rate()>0?1000.0*tick/(256.0*qaHdTimeline.rate()):0.0;
    const auto time=juce::String(ms,view.end-view.start<qaHdTimeline.rate()*256?2:1)+" ms";
