@@ -149,6 +149,14 @@ def main():
                     timeline_verified=native.get("timeline_self_test",False),timeline_state_roundtrip=native.get("timeline_state_roundtrip",False),
                     timeline_state_bytes=native.get("timeline_state_bytes",0),timeline_viewport_verified=native.get("timeline_viewport_verified",False),
                     timeline_midi_bridge_eligible=native.get("timeline_midi_bridge_eligible",False),timeline_midi_bridge_notes=native.get("timeline_midi_bridge_notes",0),timeline_song_editor_verified=native.get("timeline_song_editor_verified",False))
+            exp=values["dense_fast"]
+            recovered=exp["short_recovery_notes"]
+            validate_notes(recovered,exp["duration_ms"])
+            require(len(recovered)==len(exp["notes"])+exp["short_recovered_count"],"short recovery accounting")
+            for n in exp["notes"]:
+                require(any(all(r[k]==n[k] for k in ("start_ms","end_ms","pitch","velocity")) for r in recovered),"short recovery mutated base note")
+            row["short_recovery"]=dict(metrics=measure(ref,recovered,50),duration=overlap_metrics(ref,recovered),notes=recovered,
+                added=exp["short_recovered_count"],cpu_ms=exp["short_recovery_cpu_ms"],wall_ms=exp["short_recovery_wall_ms"],peak_process_resident_bytes=exp["short_recovery_peak_resident_bytes"])
             rows.append(row)
     require(len(rows)==26,"stress coverage")
     totals={}
@@ -166,8 +174,17 @@ def main():
         resident=[v["peak_process_resident_bytes"] for v in items if v["peak_process_resident_bytes"] is not None]
         totals[mode]["cpu_total_ms"]=sum(cpu) if cpu else None
         totals[mode]["peak_process_resident_bytes"]=max(resident) if resident else None
+    trial=[r["short_recovery"] for r in rows]
+    short_totals={k:sum(v["metrics"][k] for v in trial) for k in ("reference","predicted","true_positive","false_positive","false_negative","octave_errors")}
+    short_totals["added"]=sum(v["added"] for v in trial)
+    short_totals["wall_total_ms"]=sum(v["wall_ms"] for v in trial)
+    cpu=[v["cpu_ms"] for v in trial if v["cpu_ms"] is not None]
+    resident=[v["peak_process_resident_bytes"] for v in trial if v["peak_process_resident_bytes"] is not None]
+    short_totals["cpu_total_ms"]=sum(cpu) if cpu else None
+    short_totals["peak_process_resident_bytes"]=max(resident) if resident else None
     report=dict(status="MEASURED_STRESS_SYNTHETIC_NOT_CERTIFIED",real_performed_phrase_status="NOT_TESTED",
-                totals=totals,clips=rows)
+                totals=totals,short_recovery_totals=short_totals,clips=rows)
+    print("DI_SHORT_RECOVERY_SUMMARY",json.dumps(short_totals,sort_keys=True))
     args.report.parent.mkdir(parents=True,exist_ok=True)
     args.report.write_text(json.dumps(report,indent=2,allow_nan=False)+"\n",encoding="utf-8")
     print("DI_STRESS_SUMMARY",json.dumps(totals,sort_keys=True))
