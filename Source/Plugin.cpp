@@ -257,7 +257,13 @@ public:
    const double steps=double(restored.length())*120/(double(restored.rate())*256*15);
    TrackClip clip{u("Audio transcrit HD"),steps<=32?2:steps<=64?4:8};clip.tempo=120;clip.customNotes=true;clip.notes=bridge;
    const bool added=putClip(0,clip);const bool loaded=added&&editorLoadSelectedClip();
-   transferVerified=loaded&&trackClips[0].notes==bridge&&editorNotes==bridge&&!putClip(0,clip);
+   // Replacing a clip at its own start is intentionally supported by putClip.
+   // Test a genuinely overlapping placement at a different bar instead.
+   const auto inserted=trackClips[0];
+   const auto historySize=undoTrack.size();
+   const bool overlapRejected=added&&!putClip(1,clip);
+   transferVerified=loaded&&inserted.notes==bridge&&editorNotes==bridge&&overlapRejected
+       &&trackClips[0]==inserted&&clipAt(trackClips,1)==0&&undoTrack.size()==historySize;
    editorDetach();undoArrangement();transferVerified=transferVerified&&clipAt(trackClips,0)<0;
    redoArrangement();transferVerified=transferVerified&&trackClips[0].notes==bridge;
    editorDetach();restoreTrack(previous);undoTrack.clear();redoTrack.clear();selectedBar=previousBar;
