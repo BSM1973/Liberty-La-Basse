@@ -83,6 +83,13 @@ def main():
                 cm["native_minus_spectral_midi"]=(cm["detected_dominant_midi"]-measured
                     if measured is not None and cm["detected_dominant_midi"] is not None else None)
                 metrics["window_100ms"]=cm
+                adaptive=analyse(args.exe.resolve(),audio,0)
+                require(adaptive["duration_ms"]==native["duration_ms"],"adaptive duration mismatch")
+                am=measure_isolated(adaptive,clip["sfz_keycenter"])
+                am["native_minus_spectral_midi"]=(am["detected_dominant_midi"]-measured
+                    if measured is not None and am["detected_dominant_midi"] is not None else None)
+                am["short_frames_selected"]=adaptive["short_frames_selected"]
+                metrics["window_adaptive"]=am
                 report["clips"].append(dict(path=path, git_blob_sha1=clip["git_blob_sha1"], metrics=metrics))
         report["status"] = "MEASURED_ISOLATED_NOT_CERTIFIED"
         report["five_string_status"] = ("ISOLATED_MEASURED_DI_CHAIN_UNVERIFIED" if report["scope"]=="five_string_electric_bass_isolated" else "NOT_TESTED")
@@ -97,7 +104,9 @@ def main():
             experimental_segments=sum(c["metrics"]["attack_experiment"]["candidate_segments"] for c in report["clips"]),
             experimental_changes=sum(c["metrics"]["attack_experiment"]["changed"] for c in report["clips"]),
             window_100ms_matches_spectral=sum(c["metrics"]["window_100ms"]["native_minus_spectral_midi"]==0 for c in report["clips"]),
-            window_100ms_segments=sum(c["metrics"]["window_100ms"]["note_segments"] for c in report["clips"]))
+            window_100ms_segments=sum(c["metrics"]["window_100ms"]["note_segments"] for c in report["clips"]),
+            window_adaptive_matches_spectral=sum(c["metrics"]["window_adaptive"]["native_minus_spectral_midi"]==0 for c in report["clips"]),
+            window_adaptive_segments=sum(c["metrics"]["window_adaptive"]["note_segments"] for c in report["clips"]))
     except Exception as exc:
         report["status"] = "SOURCE_OR_MEASUREMENT_FAILED"
         report["error"] = str(exc)

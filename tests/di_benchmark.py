@@ -89,15 +89,20 @@ def measure(ref, pred, tolerance=50.0):
                 hint_confusion=[dict(expected=a, predicted=b, count=n) for (a,b),n in sorted(hints.items())])
 
 def analyse(exe, audio, window_ms=120):
-    require(window_ms in (100,120), "unsupported QA window")
+    require(window_ms in (0,100,120), "unsupported QA window")
     command=[str(exe), "--analyse-di", str(audio.resolve())]
     if window_ms==100:
         command.append("100")
+    elif window_ms==0:
+        command.append("adaptive")
     result = subprocess.run(command,
                             capture_output=True, text=True, encoding="utf-8", timeout=120)
     require(result.returncode == 0, f"import failed ({result.returncode}): {audio.name}")
     output=json.loads(result.stdout)
     require(output["pitch_window_ms"]==window_ms,"analysis window mismatch")
+    require(output["analysis_mode"]==("adaptive_120_80_qa" if window_ms==0 else "fixed"),"analysis mode mismatch")
+    require(type(output["short_frames_selected"]) is int and 0<=output["short_frames_selected"]<=256,"invalid selection count")
+    require(window_ms==0 or output["short_frames_selected"]==0,"fixed analysis changed mode")
     return output
 
 def run_manifest(path, exe, tolerance):
