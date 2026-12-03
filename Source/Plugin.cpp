@@ -5,6 +5,7 @@
 #include <cmath>
 #include <algorithm>
 #ifdef STYLE_UI_QA
+#include "AudioTrackerTimeline.h"
 #include <chrono>
 #include <ctime>
 #if JUCE_WINDOWS
@@ -166,7 +167,7 @@ public:
  // QA-only adaptive resolution. Overlapping source regions are analysed through
  // the existing native pruned hybrid; disjoint cores own the exported times.
  // No persistent/UI state migration or production editing changes.
- bool qaExportDenseAcoustic(const juce::File& file,juce::String& report,bool guarded=false){
+ bool qaExportDenseAcoustic(const juce::File& file,juce::String& report,bool guarded=false,bool fast=false){
   if(!file.hasFileExtension("wav;aif;aiff;flac")||file.getSize()<=0||file.getSize()>64*1024*1024)return false;
   juce::AudioFormatManager fm;fm.registerBasicFormats();
   std::unique_ptr<juce::AudioFormatReader> reader(fm.createReaderFor(file));
@@ -175,7 +176,7 @@ public:
   const auto total=reader->lengthInSamples;
   const int blocks=total<=2.0*sr?1:int(std::ceil(total/(1.5*sr)));
   const auto margin=juce::int64(std::llround(sr*.250));
-  struct Row{double start,end,contextStart,contextEnd;int pitch,velocity,hint,score,cents;bool clipped;};
+  struct Row{double start,end,contextStart,contextEnd;int pitch,velocity,hint,score,cents;bool clipped;int contextHint=-1,contextScore=0;};
   std::vector<Row> notes;notes.reserve(256);
   int seams=0,ambiguous=0,frames=0,supported=0,vetoEnergy=0,vetoContext=0;
   // Compare local energy on either side of the core boundary. This is a
@@ -202,7 +203,7 @@ public:
    if(length<256)return false;
    juce::AudioSubsectionReader section(reader.get(),start,length,false);
    atReset();atQAShortFrames=atQAShortEvaluated=0;
-   if(!atAnalyseReader(section,file.getFileName(),2))return false;
+   if(!atAnalyseReader(section,file.getFileName(),2,fast))return false;
    maxBin=juce::jmax(maxBin,1000.0*length/(256.0*sr));frames+=256;
    for(const auto& n:atDetectedNotes()){
     const double a=start+n.start*length/256.0,z=start+n.end*length/256.0;
@@ -212,6 +213,7 @@ public:
     auto hint=atArticulation(n);std::vector<int> cents;for(int k=n.start;k<n.end;++k)if(atPitchVisible(k))cents.push_back(atPitch[size_t(k)]);
     std::sort(cents.begin(),cents.end());
     Row row{lo,hi,a,z,n.pitch,atNoteVelocity(n),int(hint.kind),hint.score,cents.empty()?n.pitch*100:cents[cents.size()/2],clipped};
+    row.contextHint=row.hint;row.contextScore=row.score;
     if(!notes.empty()&&std::abs(notes.back().end-lo)<1e-6&&std::abs(lo-coreStart)<1e-6&&b>0){
      if(notes.back().pitch==row.pitch&&notes.back().clipped&&row.clipped){
       bool merge=true;
@@ -221,13 +223,16 @@ public:
        const int energy=seamEnergy(coreStart);
        if(energy==0){++vetoEnergy;merge=false;}else if(!bothCross||energy<0){++vetoContext;merge=false;}else ++supported;
       }
-      if(merge){notes.back().end=hi;notes.back().contextStart=a;notes.back().contextEnd=z;notes.back().clipped=true;++seams;++ambiguous;continue;}
+      if(merge){auto& prior=notes.back();if(prior.contextHint!=row.contextHint){prior.contextHint=-1;prior.contextScore=0;}else prior.contextScore=juce::jmin(prior.contextScore,row.contextScore);prior.end=hi;prior.contextStart=a;prior.contextEnd=z;prior.clipped=true;++seams;++ambiguous;continue;}
      }
     }
     if(notes.size()>=1024)return false;
     notes.push_back(row);
    }
   }
+  at_timeline::Timeline timeline;at_timeline::Notes nativeNotes;
+  for(const auto& n:notes)nativeNotes.push_back({std::llround(n.start*256.0),std::llround(n.end*256.0),n.pitch,n.velocity,int(nativeNotes.size()+1),n.clipped,-1});
+  if(!timeline.reset(total*256,nativeNotes)||!at_timeline::selfTest())return false;
   juce::Array<juce::var> rows;
   for(const auto& n:notes){auto row=std::make_unique<juce::DynamicObject>();
    row->setProperty("start_ms",1000.0*n.start/sr);row->setProperty("end_ms",1000.0*n.end/sr);row->setProperty("pitch",n.pitch);row->setProperty("velocity",n.velocity);
@@ -236,15 +241,16 @@ public:
    rows.add(juce::var(row.release()));
   }
   const double cpuEnd=qaProcessCpuMs();
-  auto root=std::make_unique<juce::DynamicObject>();root->setProperty("analysis_mode",guarded?"adaptive_blocks_guarded_qa":"adaptive_blocks_qa");root->setProperty("duration_ms",1000.0*total/sr);root->setProperty("sample_rate",juce::roundToInt(sr));
+  auto root=std::make_unique<juce::DynamicObject>();root->setProperty("analysis_mode",fast?"adaptive_blocks_fast_qa":guarded?"adaptive_blocks_guarded_qa":"adaptive_blocks_qa");root->setProperty("duration_ms",1000.0*total/sr);root->setProperty("sample_rate",juce::roundToInt(sr));
   root->setProperty("blocks",blocks);root->setProperty("frames",frames);root->setProperty("max_bin_ms",maxBin);root->setProperty("seam_merges",seams);root->setProperty("ambiguous_seam_merges",ambiguous);root->setProperty("supported_seam_merges",supported);root->setProperty("seam_energy_vetoes",vetoEnergy);root->setProperty("seam_context_vetoes",vetoContext);
   root->setProperty("analysis_wall_ms",std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-beginTime).count());
   root->setProperty("analysis_process_cpu_ms",cpuStart>=0&&cpuEnd>=cpuStart?juce::var(cpuEnd-cpuStart):juce::var());
   root->setProperty("peak_process_resident_bytes",qaPeakResidentBytes());root->setProperty("notes",rows);
+  juce::Array<juce::var> model;for(size_t k=0;k<timeline.source().size();++k){const auto& n=timeline.source()[k];auto row=std::make_unique<juce::DynamicObject>();row->setProperty("start_tick",juce::int64(n.start));row->setProperty("end_tick",juce::int64(n.end));row->setProperty("pitch",n.pitch);row->setProperty("velocity",n.velocity);row->setProperty("origin",n.origin);row->setProperty("ambiguous",n.ambiguous);row->setProperty("manual_art",n.manualArt);row->setProperty("context_hint",notes[k].contextHint);row->setProperty("context_score",notes[k].contextScore);model.add(juce::var(row.release()));}root->setProperty("timeline_ticks_per_sample",256);root->setProperty("timeline_duration_ticks",juce::int64(total*256));root->setProperty("timeline_notes",model);root->setProperty("timeline_self_test",true);
   report=juce::JSON::toString(juce::var(root.release()),true);atReset();return true;
  }
  bool qaExportAcoustic(const juce::File& file,juce::String& report,int windowMs){
-  if(windowMs==6||windowMs==7)return qaExportDenseAcoustic(file,report,windowMs==7);
+  if(windowMs==6||windowMs==7||windowMs==8)return qaExportDenseAcoustic(file,report,windowMs>=7,windowMs==8);
   const bool defaultImport=windowMs==-1;if(defaultImport)windowMs=atDefaultImportMode;
   if(windowMs!=120&&windowMs!=100&&windowMs!=0&&windowMs!=1&&windowMs!=2&&windowMs!=3&&windowMs!=4&&windowMs!=5)return false;
   atQAShortFrames=atQAShortEvaluated=atQARescuedFrames=atQARecoveryTried=atQARecoveryAccepted=0;atQARecovered.fill(false);atReset();const auto timeStart=std::chrono::steady_clock::now();const double cpuStart=qaProcessCpuMs();if(!(defaultImport?atImport(file):atImport(file,windowMs)))return false;
@@ -1750,10 +1756,17 @@ private:
 #ifdef STYLE_UI_QA
  int atQAShortFrames=0,atQAShortEvaluated=0,atQARescuedFrames=0,atQARecoveryTried=0,atQARecoveryAccepted=0;std::array<bool,256> atQARecovered{};
 #endif
- static ATPitchResult atEstimatePitch(const std::vector<float>& input,double rate,int periods=3){
+ static ATPitchResult atEstimatePitch(const std::vector<float>& input,double rate,int periods=3,bool cacheCentred=false){
   if(input.size()<128||rate<3500||rate>5000)return {};int n=int(input.size());double mean=0;for(float v:input)mean+=v;mean/=n;double energy=0;for(float v:input){double x=v-mean;energy+=x*x;}int level=juce::roundToInt(1000*std::sqrt(energy/n));if(level<2)return {};
   int lo=juce::jmax(2,int(rate/500.0)),hi=juce::jmin(n/periods,int(std::ceil(rate/30.0)));if(hi<=lo+2)return {};std::vector<double> corr(size_t(hi+2),0.0);
-  for(int lag=lo-1;lag<=hi+1;++lag){double ab=0,aa=0,bb=0;for(int i=0;i<n-lag;++i){double a=input[size_t(i)]-mean,b=input[size_t(i+lag)]-mean;ab+=a*b;aa+=a*a;bb+=b*b;}if(aa>1e-12&&bb>1e-12)corr[size_t(lag)]=ab/std::sqrt(aa*bb);}
+#ifdef STYLE_UI_QA
+  if(cacheCentred){std::vector<double> centred(size_t(n),0.0);for(int i=0;i<n;++i)centred[size_t(i)]=double(input[size_t(i)])-mean;
+   for(int lag=lo-1;lag<=hi+1;++lag){double ab=0,aa=0,bb=0;for(int i=0;i<n-lag;++i){const double a=centred[size_t(i)],b=centred[size_t(i+lag)];ab+=a*b;aa+=a*a;bb+=b*b;}if(aa>1e-12&&bb>1e-12)corr[size_t(lag)]=ab/std::sqrt(aa*bb);}
+  }else
+#else
+  juce::ignoreUnused(cacheCentred);
+#endif
+  {for(int lag=lo-1;lag<=hi+1;++lag){double ab=0,aa=0,bb=0;for(int i=0;i<n-lag;++i){double a=input[size_t(i)]-mean,b=input[size_t(i+lag)]-mean;ab+=a*b;aa+=a*a;bb+=b*b;}if(aa>1e-12&&bb>1e-12)corr[size_t(lag)]=ab/std::sqrt(aa*bb);}}
   // Compare interpolated peak heights rather than integer-lag heights: reduces
   // selection of a longer period merely because it lies closer to a sample.
   struct Peak{int lag;double offset,score;};std::vector<Peak> candidates;double best=0;
@@ -1872,7 +1885,7 @@ private:
   for(const auto& n:detected){int string=editorStringForPitch(n.pitch);if(n.pitch<28||n.pitch>64||string<0)return {};int start=juce::roundToInt(n.start*steps/(256*grid))*grid;int end=juce::roundToInt(n.end*steps/(256*grid))*grid;if(start>=capacity)return {};end=juce::jlimit(start+1,capacity,juce::jmax(start+grid,end));if(!out.empty()){auto& prior=out.back();if(start<=prior.start)return {};prior.length=juce::jmin(prior.length,start-prior.start);}int vel=atNoteVelocity(n);EditNote note{start,end-start,n.pitch,vel,atTransferArt(n),string};if(!validEditNote(note))return {};out.push_back(note);}return out;
  }
  juce::String atTransferStatus()const{if(atCompareOriginal)return u("Comparaison A : original · revenir à B pour transférer.");if(atName.isEmpty())return u("Maquette · sélectionner quatre mesures libres.");if(!atHasAnalysis)return u("Réimporter le fichier pour analyser les hauteurs.");if(!atClipBars())return u("Transfert limité au 4/4 et à huit mesures au tempo actuel.");auto notes=atEffectiveNotes();if(notes.empty())return u("Aucune note suffisamment fiable.");for(const auto& n:notes)if(n.pitch<28||n.pitch>64||editorStringForPitch(n.pitch)<0)return u("Notes hors du manche quatre cordes · transfert bloqué sans transposition.");if(atTransferNotes().empty())return u("Quantification incompatible · choisir une grille plus fine.");return u("Sélectionner un emplacement libre de ")+juce::String(atClipBars())+u(" mesures.");}
- bool atAnalyseReader(juce::AudioFormatReader& reader,const juce::String& name,int windowMs=120){
+ bool atAnalyseReader(juce::AudioFormatReader& reader,const juce::String& name,int windowMs=120,bool cacheCentred=false){
 #ifdef STYLE_UI_QA
  if(windowMs!=120&&windowMs!=100&&windowMs!=0&&windowMs!=1&&windowMs!=2&&windowMs!=3&&windowMs!=4&&windowMs!=5)return false;
 #elif defined(LIBERTY_AT_HYBRID_PREVIEW)
@@ -1882,7 +1895,7 @@ private:
 #endif
  if(name.isEmpty()||!std::isfinite(reader.sampleRate)||reader.sampleRate<8000||reader.sampleRate>192000||reader.bitsPerSample<1||reader.bitsPerSample>64||reader.numChannels<1||reader.numChannels>2||reader.lengthInSamples<256||reader.lengthInSamples>reader.sampleRate*30.0)return false;std::array<int,256> peaks{},rms{};for(int i=0;i<256;++i){auto begin=reader.lengthInSamples*i/256,end=reader.lengthInSamples*(i+1)/256;int count=int(end-begin);juce::AudioBuffer<float> data(int(reader.numChannels),count);data.clear();if(!reader.read(&data,0,count,begin,true,reader.numChannels>1))return false;float peak=0;double sum=0;for(int ch=0;ch<data.getNumChannels();++ch){const float* samples=data.getReadPointer(ch);for(int n=0;n<count;++n){float v=samples[n];if(!std::isfinite(v))return false;peak=juce::jmax(peak,std::abs(v));sum+=double(v)*v;}}peaks[size_t(i)]=juce::roundToInt(1000*juce::jlimit(0.0f,1.0f,peak));rms[size_t(i)]=juce::jlimit(0,peaks[size_t(i)],juce::roundToInt(1000*juce::jlimit(0.0,1.0,std::sqrt(sum/(count*data.getNumChannels())))));}std::array<int,256> pitch{},confidence{},level{};const int decimation=juce::jmax(1,juce::roundToInt(reader.sampleRate/4000.0));double rate=reader.sampleRate/decimation;int frame=juce::roundToInt(rate*((windowMs==100||windowMs==1||windowMs==2||windowMs==3||windowMs==4||windowMs==5)?.100:.120)),raw=frame*decimation;juce::AudioBuffer<float> window(int(reader.numChannels),raw);std::vector<float> mono(size_t(frame),0.0f);
  for(int i=0;i<256;++i){if(reader.lengthInSamples<raw)break;if(rms[size_t(i)]<2)continue;auto center=reader.lengthInSamples*(2*i+1)/512;auto begin=juce::jlimit(juce::int64(0),juce::int64(reader.lengthInSamples-raw),juce::int64(center-raw/2));window.clear();if(!reader.read(&window,0,raw,begin,true,reader.numChannels>1))return false;
- int channel=0;if(reader.numChannels==2&&window.getRMSLevel(1,0,raw)>window.getRMSLevel(0,0,raw))channel=1;const float* samples=window.getReadPointer(channel);for(int j=0;j<frame;++j){double sum=0;for(int k=0;k<decimation;++k){float v=samples[j*decimation+k];if(!std::isfinite(v))return false;sum+=v;}mono[size_t(j)]=float(sum/decimation);}auto result=atEstimatePitch(mono,rate);pitch[size_t(i)]=result.cents;confidence[size_t(i)]=result.confidence;level[size_t(i)]=result.level;}
+ int channel=0;if(reader.numChannels==2&&window.getRMSLevel(1,0,raw)>window.getRMSLevel(0,0,raw))channel=1;const float* samples=window.getReadPointer(channel);for(int j=0;j<frame;++j){double sum=0;for(int k=0;k<decimation;++k){float v=samples[j*decimation+k];if(!std::isfinite(v))return false;sum+=v;}mono[size_t(j)]=float(sum/decimation);}auto result=atEstimatePitch(mono,rate,3,cacheCentred);pitch[size_t(i)]=result.cents;confidence[size_t(i)]=result.confidence;level[size_t(i)]=result.level;}
  #if defined(STYLE_UI_QA) || defined(LIBERTY_AT_HYBRID_PREVIEW)
  // Offline hybrid: preserve the selected long-window result for low or conflicting estimates.
  if(windowMs==0||windowMs==1||windowMs==2||windowMs==3||windowMs==4||windowMs==5){
@@ -1896,7 +1909,7 @@ private:
     ++atQAShortEvaluated;
     #endif
     auto center=reader.lengthInSamples*(2*j+1)/512;auto begin=juce::jlimit(juce::int64(0),juce::int64(reader.lengthInSamples-shortRaw),juce::int64(center-shortRaw/2));shortWindow.clear();if(!reader.read(&shortWindow,0,shortRaw,begin,true,reader.numChannels>1))return false;
-    int channel=0;if(reader.numChannels==2&&shortWindow.getRMSLevel(1,0,shortRaw)>shortWindow.getRMSLevel(0,0,shortRaw))channel=1;const float* samples=shortWindow.getReadPointer(channel);for(int k=0;k<shortFrame;++k){double sum=0;for(int z=0;z<decimation;++z){float v=samples[k*decimation+z];if(!std::isfinite(v))return false;sum+=v;}shortMono[size_t(k)]=float(sum/decimation);}secondary[size_t(j)]=atEstimatePitch(shortMono,rate);
+    int channel=0;if(reader.numChannels==2&&shortWindow.getRMSLevel(1,0,shortRaw)>shortWindow.getRMSLevel(0,0,shortRaw))channel=1;const float* samples=shortWindow.getReadPointer(channel);for(int k=0;k<shortFrame;++k){double sum=0;for(int z=0;z<decimation;++z){float v=samples[k*decimation+z];if(!std::isfinite(v))return false;sum+=v;}shortMono[size_t(k)]=float(sum/decimation);}secondary[size_t(j)]=atEstimatePitch(shortMono,rate,3,cacheCentred);
    }
    const auto longPitch=pitch,longConfidence=confidence,longLevel=level;
    auto usable=[&](const ATPitchResult& v){return v.cents>=3300&&v.confidence>=juce::jmax(90,confFloor)&&v.level>=noise;};

@@ -11,13 +11,24 @@ import wave
 from di_benchmark import analyse, measure, validate_notes, require, timing
 from di_heldout_phrases import overlap_metrics
 
-MODES={"fixed120":120,"pruned":2,"recovery50":4,"recovery40":5,"dense_blocks":6,"dense_guarded":7}
+MODES={"fixed120":120,"pruned":2,"recovery50":4,"recovery40":5,"dense_blocks":6,"dense_guarded":7,"dense_fast":8}
 
-def dense_analyse(exe,path,guarded=False):
-    proc=subprocess.run([str(exe),"--analyse-di",str(path.resolve()),"denseguarded" if guarded else "dense"],capture_output=True,text=True,encoding="utf-8",timeout=120)
+def dense_analyse(exe,path,mode=6):
+    guarded=mode>=7
+    proc=subprocess.run([str(exe),"--analyse-di",str(path.resolve()),{6:"dense",7:"denseguarded",8:"densefast"}[mode]],capture_output=True,text=True,encoding="utf-8",timeout=120)
     require(proc.returncode==0,"dense import failed: "+path.name)
     result=json.loads(proc.stdout)
-    require(result["analysis_mode"]==("adaptive_blocks_guarded_qa" if guarded else "adaptive_blocks_qa"),"dense mode")
+    require(result["analysis_mode"]=={6:"adaptive_blocks_qa",7:"adaptive_blocks_guarded_qa",8:"adaptive_blocks_fast_qa"}[mode],"dense mode")
+    require(result["timeline_self_test"] is True and result["timeline_ticks_per_sample"]==256,"timeline model self-test")
+    timeline=result["timeline_notes"]
+    require(len(timeline)==len(result["notes"]),"timeline note count")
+    scale=result["sample_rate"]*256/1000
+    last=0
+    for k,(n,original) in enumerate(zip(timeline,result["notes"])):
+        require(type(n["start_tick"]) is int and type(n["end_tick"]) is int and last<=n["start_tick"]<n["end_tick"]<=result["timeline_duration_ticks"],"timeline bounds")
+        require(abs(n["start_tick"]-original["start_ms"]*scale)<=.501 and abs(n["end_tick"]-original["end_ms"]*scale)<=.501,"timeline exact time")
+        require(n["origin"]==k+1 and n["pitch"]==original["pitch"] and n["velocity"]==original["velocity"] and n["ambiguous"]==original["boundary_clipped"] and n["manual_art"]==-1,"timeline provenance")
+        last=n["end_tick"]
     require(1<=result["blocks"]<=20 and result["frames"]==256*result["blocks"],"dense block bounds")
     require(0<result["max_bin_ms"]<=8.0,"dense time resolution")
     require(result["seam_merges"]==result["ambiguous_seam_merges"],"seam ambiguity accounting")
@@ -107,10 +118,12 @@ def main():
             validate_notes(ref,duration,True)
             values={}
             for mode,id in MODES.items():
-                native=dense_analyse(args.exe.resolve(),path,id==7) if id in (6,7) else analyse(args.exe.resolve(),path,id)
+                native=dense_analyse(args.exe.resolve(),path,id) if id in (6,7,8) else analyse(args.exe.resolve(),path,id)
                 require(native["sample_rate"]==rate and abs(native["duration_ms"]-duration)<=1,"input metadata")
                 validate_notes(native["notes"],native["duration_ms"])
                 values[mode]=native
+            for key in ("notes","timeline_notes","frames","blocks","seam_merges","seam_energy_vetoes","seam_context_vetoes"):
+                require(values["dense_guarded"][key]==values["dense_fast"][key],"cached correlation changed results: "+name+" "+key)
             base=values["pruned"]
             for mode in ("recovery50","recovery40"):
                 other=values[mode]
@@ -127,7 +140,9 @@ def main():
                     analysis_blocks=native.get("blocks",1),analysis_frames=native.get("frames",256),max_bin_ms=native.get("max_bin_ms",native.get("bin_ms")),
                     ambiguous_seam_merges=native.get("ambiguous_seam_merges",0),supported_seam_merges=native.get("supported_seam_merges",0),
                     seam_energy_vetoes=native.get("seam_energy_vetoes",0),seam_context_vetoes=native.get("seam_context_vetoes",0),
-                    boundary_clipped_notes=sum(n.get("boundary_clipped",False) for n in notes))
+                    boundary_clipped_notes=sum(n.get("boundary_clipped",False) for n in notes),
+                    context_hints=[dict(origin=n["origin"],hint=n["context_hint"],score=n["context_score"],ambiguous=n["ambiguous"]) for n in native.get("timeline_notes",[]) if n["ambiguous"]],
+                    timeline_verified=native.get("timeline_self_test",False))
             rows.append(row)
     require(len(rows)==26,"stress coverage")
     totals={}
