@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Configure
-        run: cmake -S . -B build ${{ matrix.flags }}
+        run: cmake -S . -B build ${{ matrix.flags }} -DLIBERTY_AT_HYBRID_PREVIEW=OFF
       - name: Compile
         run: cmake --build build --config Release --parallel 3
       - name: Native Style UI snapshots
@@ -48,6 +48,8 @@ jobs:
         run: ctest --test-dir build -C Release -R TrackerControlledPhrases --verbose --no-tests=error
       - name: Held-out phrase and duration-weighted pitch diagnostics
         run: ctest --test-dir build -C Release -R TrackerHeldoutPhrases --verbose --no-tests=error
+      - name: Verify standard default import route
+        run: ctest --test-dir build -C Release -R TrackerImportMode --verbose --no-tests=error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -62,4 +64,24 @@ jobs:
         with:
           name: La-Basse-${{ matrix.arch }}
           path: build/LaBasse_artefacts/Release/
+          if-no-files-found: error
+
+      # Standard installers are archived above. Reconfigure only to compile
+      # the opt-in preview and exercise its default import and native UI.
+      # Never publish the preview binary under the standard artifact name.
+      - name: Configure isolated hybrid preview
+        run: cmake -S . -B build ${{ matrix.flags }} -DLIBERTY_AT_HYBRID_PREVIEW=ON
+      - name: Compile hybrid preview shared code and native QA
+        run: cmake --build build --config Release --target LaBasse StyleUIQA --parallel 3
+      - name: Verify hybrid preview default import and native UI
+        run: ctest --test-dir build -C Release -R "TrackerImportMode|StyleNativeSnapshots" --output-on-failure --no-tests=error
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: La-Basse-Hybrid-Preview-QA-${{ matrix.arch }}
+          path: |
+            style-ui-qa/*.png
+            style-ui-qa/*.csv
+            style-ui-qa/*.txt
+            style-ui-qa/di-default-import.json
           if-no-files-found: error
