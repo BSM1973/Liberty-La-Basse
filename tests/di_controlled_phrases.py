@@ -86,6 +86,9 @@ def run_case(exe, root, name, events, provider, source):
     native=analyse(exe,path)
     pred=native["notes"]
     validate_notes(pred,native["duration_ms"])
+    candidate=analyse(exe,path,100)
+    validate_notes(candidate["notes"],candidate["duration_ms"])
+    require(candidate["duration_ms"]==native["duration_ms"],"candidate duration mismatch")
     # The isolation experiment must never be enabled for phrase scopes.
     guarded=compare_isolated(pred,ref[-1]["pitch"] if ref else None,"controlled_phrase")
     require(not guarded["changed"] and guarded["candidate_notes"]==pred,"phrase guard violated")
@@ -94,6 +97,9 @@ def run_case(exe, root, name, events, provider, source):
     unsafe=compare_isolated(pred,ref[-1]["pitch"] if ref else None,"four_string_direct_isolated")
     return dict(case=name,source=source,bin_ms=native["bin_ms"],reference=ref,
                 predicted=pred,metrics=measure(ref,pred,50),
+                candidate_window_ms=100,candidate_predicted=candidate["notes"],
+                candidate_metrics=measure(ref,candidate["notes"],50),
+                candidate_unpitched=len(candidate["unpitched_candidates"]),
                 unpitched_candidates=len(native["unpitched_candidates"]),
                 guarded_unchanged=True,misapplied_isolation_would_change=unsafe["changed"],
                 misapplied_metrics=measure(ref,unsafe["candidate_notes"],50))
@@ -146,6 +152,7 @@ def main():
         group=[r for r in rows if r["source"]==source]
         keys=("reference","predicted","true_positive","false_positive","false_negative","octave_errors")
         totals[source]=dict(cases=len(group),**{k:sum(r["metrics"][k] for r in group) for k in keys})
+        totals[source]["candidate_100ms"]={k:sum(r["candidate_metrics"][k] for r in group) for k in keys}
     report=dict(status="MEASURED_CONTROLLED_NOT_CERTIFIED",real_performed_phrase_status="NOT_TESTED",
                 onset_tolerance_ms=50,guarded_cases=len(rows),totals=totals,clips=rows)
     args.report.parent.mkdir(parents=True,exist_ok=True)

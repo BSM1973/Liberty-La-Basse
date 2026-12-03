@@ -22,7 +22,9 @@ def main():
                    native_matches_spectral_lower=sum(c["metrics"]["native_minus_spectral_midi"]==0 for c in clips),
                    baseline_segments=sum(c["metrics"]["note_segments"] for c in clips),
                    experimental_segments=sum(c["metrics"]["attack_experiment"]["candidate_segments"] for c in clips),
-                   experimental_changes=sum(c["metrics"]["attack_experiment"]["changed"] for c in clips))
+                   experimental_changes=sum(c["metrics"]["attack_experiment"]["changed"] for c in clips),
+                   window_100ms_matches_spectral=sum(c["metrics"]["window_100ms"]["native_minus_spectral_midi"]==0 for c in clips),
+                   window_100ms_segments=sum(c["metrics"]["window_100ms"]["note_segments"] for c in clips))
     if summary != report["summary"]:
         raise ValueError("Report summary inconsistent with measured clips")
     print("DI_REPORT_SUMMARY", json.dumps(summary, sort_keys=True))
@@ -33,7 +35,7 @@ def main():
               segments=m["note_segments"], voiced_fraction=m["nominal_voiced_duration_fraction"],
               unpitched=m["unpitched_candidates"], spectral_status=m["spectral_reference"]["status"],
               spectral_delta=m["native_minus_spectral_midi"], windows=m["spectral_reference"]["windows"],
-              detected_notes=m["detected_notes"], attack_experiment=m["attack_experiment"]), sort_keys=True, allow_nan=False))
+              detected_notes=m["detected_notes"], attack_experiment=m["attack_experiment"], window_100ms=m["window_100ms"]), sort_keys=True, allow_nan=False))
     print("DI_REPORT_LIMITATION nominal SFZ mapping only; no annotated phrase certification")
     return 0
 

@@ -88,11 +88,17 @@ def measure(ref, pred, tolerance=50.0):
                 stable_pitch_mae_cents=mean(cents),
                 hint_confusion=[dict(expected=a, predicted=b, count=n) for (a,b),n in sorted(hints.items())])
 
-def analyse(exe, audio):
-    result = subprocess.run([str(exe), "--analyse-di", str(audio.resolve())],
+def analyse(exe, audio, window_ms=120):
+    require(window_ms in (100,120), "unsupported QA window")
+    command=[str(exe), "--analyse-di", str(audio.resolve())]
+    if window_ms==100:
+        command.append("100")
+    result = subprocess.run(command,
                             capture_output=True, text=True, encoding="utf-8", timeout=120)
     require(result.returncode == 0, f"import failed ({result.returncode}): {audio.name}")
-    return json.loads(result.stdout)
+    output=json.loads(result.stdout)
+    require(output["pitch_window_ms"]==window_ms,"analysis window mismatch")
+    return output
 
 def run_manifest(path, exe, tolerance):
     data = json.loads(path.read_text(encoding="utf-8"))

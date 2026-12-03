@@ -8,7 +8,7 @@ bool styleHasArtwork(juce::AudioProcessorEditor&);
 bool styleHasReferenceArtwork(juce::AudioProcessorEditor&);
 bool runStyleFretClickQA(juce::AudioProcessorEditor&,juce::String&);
 bool runStyleInteractionQA(juce::AudioProcessorEditor&,juce::String&);
-bool runStyleAcousticExport(juce::AudioProcessorEditor&,const juce::File&,juce::String&);
+bool runStyleAcousticExport(juce::AudioProcessorEditor&,const juce::File&,juce::String&,int);
 void seedStyleUiState(juce::AudioProcessorEditor&);
 juce::String snapshotStyleUiState(juce::AudioProcessorEditor&);
 void syncStyleUiState(juce::AudioProcessorEditor&);
@@ -37,7 +37,7 @@ int main(int argc,char** argv){
  std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
  std::unique_ptr<juce::AudioProcessorEditor> editor(processor->createEditor());
  if(!editor)return 1;
- if(argc==3&&juce::String(argv[1])=="--analyse-di"){juce::String result;if(!runStyleAcousticExport(*editor,juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(argv[2])),result)){std::cerr<<"DI import failed\n";return 13;}std::cout<<result.toRawUTF8()<<"\n";return 0;}
+ if((argc==3||argc==4)&&juce::String(argv[1])=="--analyse-di"){int windowMs=120;if(argc==4){if(juce::String(argv[3])!="100")return 14;windowMs=100;}juce::String result;if(!runStyleAcousticExport(*editor,juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(argv[2])),result,windowMs)){std::cerr<<"DI import failed\n";return 13;}std::cout<<result.toRawUTF8()<<"\n";return 0;}
  if(argc!=1)return 14;
  auto out=juce::File::getCurrentWorkingDirectory().getChildFile("style-ui-qa");
  if(out.createDirectory().failed())return 2;
