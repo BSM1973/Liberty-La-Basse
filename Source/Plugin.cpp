@@ -325,15 +325,16 @@ public:
    std::vector<float> mono(size_t(count),0.f);
    for(int i=0;i<count;++i){double sum=0;for(int j=0;j<dec;++j){const float x=data.getSample(ch,i*dec+j);if(!std::isfinite(x))return;sum+=x;}mono[size_t(i)]=float(sum/dec);}
    const int stride=juce::jmax(1,juce::roundToInt(rate*.004));
-   for(double seconds:{.024,.040,.060,.068,.072}){
+   for(double seconds:{.024,.040,.060,.068,.072,.080,.088,.096}){
     const int width=juce::roundToInt(rate*seconds);if(width>count||width<80)continue;
     int first=-1,last=-1,pitch=-1,hits=0,level=0,cents=0;
     auto finish=[&](){
      const bool deepBass=seconds>=.068&&pitch>=23&&pitch<28;
-     if(hits>=(deepBass?2:3)&&(deepBass||pitch>=28)&&pitch<=64&&pitch!=leftPitch&&pitch!=rightPitch){
+     const bool lowExtended=seconds>=.080&&pitch>=28&&pitch<40;
+     if(hits>=((deepBass||lowExtended)?2:3)&&(deepBass||pitch>=28)&&pitch<=64&&pitch!=leftPitch&&pitch!=rightPitch){
       const auto lo=a+juce::int64(first)*dec,hi=a+juce::int64(last+width)*dec;
       const double hz=440.0*std::pow(2.0,(pitch-69)/12.0);
-      if(hi-lo>=sr*.020&&hi-lo<=sr*.105&&(hi-lo)*hz/sr>=(deepBass?2.08:pitch<40?3.0:2.3)&&lo>=gapStart&&hi<=gapEnd&&
+      if(hi-lo>=sr*.020&&hi-lo<=sr*.105&&(hi-lo)*hz/sr>=(deepBass?2.08:lowExtended?2.8:pitch<40?3.0:2.3)&&lo>=gapStart&&hi<=gapEnd&&
          (extra.empty()||lo>=extra.back().end)&&result.notes.size()+extra.size()<1024){
        const int vel=juce::jlimit(1,127,juce::roundToInt(127*std::sqrt(level/1000.0)));
        extra.push_back({double(lo),double(hi),double(lo),double(hi),pitch,vel,0,0,cents,false,-1,0});
@@ -346,7 +347,8 @@ public:
      const auto estimate=atEstimatePitch(window,rate,2,true);
      const int p=juce::roundToInt(estimate.cents/100.0);
      const bool deepBass=seconds>=.068&&p>=23&&p<28;
-     const bool usable=estimate.confidence>=(deepBass?94:96)&&estimate.level>=100&&(deepBass||p>=28)&&p<=64&&
+     const bool lowExtended=seconds>=.080&&p>=28&&p<40;
+     const bool usable=(seconds<.080||deepBass||lowExtended)&&estimate.confidence>=(deepBass?94:96)&&estimate.level>=100&&(deepBass||p>=28)&&p<=64&&
        std::abs(estimate.cents-p*100)<=30&&seconds*440.0*std::pow(2.0,(p-69)/12.0)>=(deepBass?2.05:2.2);
      if(!usable){finish();continue;}
      if(p!=pitch){finish();first=k;pitch=p;cents=estimate.cents;}
