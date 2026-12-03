@@ -912,6 +912,27 @@ public:
    auto legacy=juce::JSON::parse(project);legacy.getDynamicObject()->removeProperty("audioTrackerHD");restoreUi(juce::JSON::toString(legacy,true));
    record(w,"hd-legacy-project",!atHdReady&&atDetectedNotes()==original);
    restoreUi(project);record(w,"hd-restore-again",atHdReady&&qaHdTimeline.save()==hdSaved);
+   auto corrupt=juce::JSON::parse(project);auto hd=corrupt.getProperty("audioTrackerHD",juce::var());hd.getDynamicObject()->setProperty("name","mismatch.wav");
+   restoreUi(juce::JSON::toString(corrupt,true));
+   record(w,"hd-invalid-project-safe",!atHdReady&&atDetectedNotes()==original&&atNotice.isNotEmpty());
+   restoreUi(project);atHdOpen=true;atQuant=0;selectedBar=0;qaHdOriginal=false;
+   const auto baseline=atHdTransferNotes();auto shifted=qaHdTimeline.current();
+   shifted[0].start+=rate*256/8;shifted[0].end+=rate*256/8;
+   const bool shiftedOk=qaHdCommit(shifted);const auto hdMidi=atHdTransferNotes();
+   record(w,"hd-corrected-quantization",shiftedOk&&baseline.size()==2&&hdMidi.size()==2&&hdMidi[0].start==baseline[0].start+1&&hdMidi[1]==baseline[1]);
+   qaHdOriginal=true;record(w,"hd-transfer-a-lock",!atHdCanAdd()&&!atHdAdd());qaHdOriginal=false;
+   beatsPerBar=3;record(w,"hd-transfer-meter-lock",!atHdCanAdd()&&!atHdAdd());beatsPerBar=4;
+   if(!paintNow())return false;
+   dispatchClick({1340,555});
+   const bool hdAdded=trackClips[0].customNotes&&trackClips[0].notes==hdMidi&&!hdMidi.empty();
+   record(w,"hd-transfer-native-button",hdAdded);
+   record(w,"hd-transfer-no-overwrite",hdAdded&&!atHdCanAdd()&&!atHdAdd()&&trackClips[0].notes==hdMidi);
+   record(w,"hd-transfer-editor",hdAdded&&editorLoadSelectedClip()&&editorNotes==hdMidi);
+   editorDetach();undoArrangement();record(w,"hd-transfer-arrangement-undo",hdAdded&&clipAt(trackClips,0)<0);
+   redoArrangement();record(w,"hd-transfer-arrangement-redo",hdAdded&&trackClips[0].notes==hdMidi);
+   auto hdProject=captureUi();const auto finalHD=qaHdTimeline.save();atReset();restoreUi(hdProject);
+   record(w,"hd-transfer-project",atHdReady&&qaHdTimeline.save()==finalHD&&trackClips[0].notes==hdMidi&&atDetectedNotes()==original);
+   editorDetach();trackClips={};undoTrack.clear();redoTrack.clear();selectedBar=0;atHdOpen=false;
 #endif
    atBeginEdit();atSelected=0;record(w,"at-e2e-edit-copy",two&&atEditing&&atEdited==original);
    const bool pitchChanged=two&&atEditOperation(1);record(w,"at-e2e-pitch-correction",pitchChanged&&atEdited.size()==2&&atEdited[0].pitch==41&&atPitch==bins);
@@ -990,13 +1011,23 @@ public:
    const float mid=px((extended[0].start+extended[0].end)/2);
    dispatchClick({mid,390});qaHdFinish({mid,390});
    record(w,"hd-drag-noop",qaHdTimeline.save()==savedHD);
+   for(int z=0;z<=8;++z){
+    qaHdSetup(false);qaHdZoom=z;const auto base=qaHdTimeline.current();
+    qaHdCentre=(base[0].start+base[0].end)/2;const auto v=qaHdTimeline.viewport(z,qaHdCentre);
+    const float startX=148.0f+float(T::toPixel(qaHdCentre,v,1034));const float endX=startX+1034.0f/32;
+    const auto d=T::fromPixel(endX-148,v,1034)-T::fromPixel(startX-148,v,1034);
+    if(!paintNow())return false;
+    dispatchClick({startX,390});dragTo({endX,390});qaHdFinish({endX,390});
+    const auto editedHD=qaHdTimeline.current();
+    record(w,"hd-drag-zoom-"+juce::String(z),d>0&&editedHD[0].start==base[0].start+d&&editedHD[0].end==base[0].end+d&&qaHdTimeline.source()==base&&qaHdTimeline.step(false)&&qaHdTimeline.current()==base);
+   }
    qaHdSnapshot=false;
   }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
   #ifdef LIBERTY_AT_HYBRID_PREVIEW
-  return checks==1512&&failures==0;
+  return checks==1569&&failures==0;
 #else
-  return checks==1491&&failures==0;
+  return checks==1518&&failures==0;
 #endif
  }
 
@@ -1040,7 +1071,7 @@ private:
   if(!o->hasProperty("audioTracker"))atReset();atPlaying=false;atSlider=-1;
 #ifdef LIBERTY_AT_HYBRID_PREVIEW
   atHdClear();
-  if(trackerRestored&&o->hasProperty("audioTrackerHD"))atHdRestore(o->getProperty("audioTrackerHD"));
+  if(o->hasProperty("audioTrackerHD")&&(!trackerRestored||!atHdRestore(o->getProperty("audioTrackerHD"))))atNotice=u("État HD incompatible · analyse classique conservée si valide.");
 #else
   juce::ignoreUnused(trackerRestored);
 #endif
@@ -2138,8 +2169,44 @@ private:
  }
 #ifdef LIBERTY_AT_HYBRID_PREVIEW
  bool atHdReady=false,atHdOpen=false;
+ juce::String atHdNotice;
+ int atHdBars()const{
+  if(!atHdReady||beatsPerBar!=4||qaHdTimeline.rate()<=0)return 0;
+  const double steps=double(qaHdTimeline.length())*bpm/(double(qaHdTimeline.rate())*256*15);
+  return steps<=32?2:steps<=64?4:steps<=128?8:0;
+ }
+ EditNotes atHdTransferNotes()const{
+  if(!atHdBars()||qaHdOriginal||qaHdSnapshot)return {};
+  std::vector<at_timeline::Timeline::MidiNote> midi;
+  if(!qaHdTimeline.quantize(bpm,beatsPerBar,1<<atQuant,midi))return {};
+  EditNotes out;
+  for(const auto& n:midi){
+   EditNote item{n.start,n.length,n.pitch,n.velocity,n.art,editorStringForPitch(n.pitch)};
+   if(!validEditNote(item)||item.start+item.length>atHdBars()*16)return {};
+   out.push_back(item);
+  }
+  return out;
+ }
+ bool atHdCanAdd()const{
+  const int bars=atHdBars();
+  return bars>0&&selectedBar>=0&&selectedBar<=16-bars&&clipAt(trackClips,selectedBar)<0&&canPlaceClip(trackClips,selectedBar,bars)&&!atHdTransferNotes().empty();
+ }
+ bool atHdAdd(){
+  if(!atHdCanAdd())return false;
+  TrackClip clip{u("Audio transcrit HD"),atHdBars()};clip.tempo=bpm;clip.customNotes=true;clip.notes=atHdTransferNotes();
+  if(!putClip(selectedBar,clip))return false;
+  atHdNotice=u("Clip HD ajouté · charger dans ÉDITEUR.");
+  return true;
+ }
+ juce::String atHdTransferStatus()const{
+  if(qaHdOriginal)return u("A : original en lecture seule.");
+  if(!atHdBars())return u("Transfert limité au 4/4 et à huit mesures.");
+  if(atHdTransferNotes().empty())return u("Notes ou quantification incompatibles.");
+  if(!atHdCanAdd())return u("Choisissez un emplacement libre.");
+  return u("Prêt · ")+juce::String(atHdBars())+u(" mesures · grille 1/")+juce::String(16/(1<<atQuant));
+ }
  static constexpr size_t atHdWordLimit=12000;
- void atHdClear(){atHdReady=atHdOpen=false;qaHdDragging=false;qaHdCandidate.clear();qaHdTimeline={};qaHdSelected=-1;qaHdZoom=0;qaHdCentre=0;qaHdOriginal=false;}
+ void atHdClear(){atHdNotice.clear();atHdReady=atHdOpen=false;qaHdDragging=false;qaHdCandidate.clear();qaHdTimeline={};qaHdSelected=-1;qaHdZoom=0;qaHdCentre=0;qaHdOriginal=false;}
  bool atHdFromImport(juce::int64 samples){
   using namespace at_timeline;
   Notes notes;for(const auto& n:atDetectedNotes())notes.push_back({Tick(samples)*n.start,Tick(samples)*n.end,n.pitch,atNoteVelocity(n),int(notes.size()+1),false,-1});
@@ -2163,7 +2230,13 @@ private:
 #endif
  bool qaHdCommit(at_timeline::Notes candidate){
 #ifdef LIBERTY_AT_HYBRID_PREVIEW
-  if(atHdReady&&!qaHdSnapshot){auto next=qaHdTimeline;if(!next.apply(std::move(candidate)))return false;if(next.save().size()>atHdWordLimit){atNotice=u("Historique HD plein · annulez des corrections.");return false;}qaHdTimeline=std::move(next);return true;}
+  if(atHdReady&&!qaHdSnapshot){
+    auto next=qaHdTimeline;if(!next.apply(std::move(candidate)))return false;
+    if(next.save().size()>atHdWordLimit){atHdNotice=u("Historique HD plein · annulez des corrections.");return false;}
+    auto old=std::move(qaHdTimeline);qaHdTimeline=std::move(next);
+    if(captureUi().getNumBytesAsUTF8()>524288){qaHdTimeline=std::move(old);atHdNotice=u("Limite de sauvegarde atteinte · correction refusée.");return false;}
+    atHdNotice.clear();return true;
+   }
 #endif
   return qaHdTimeline.apply(std::move(candidate));
  }
@@ -2247,8 +2320,12 @@ private:
   button(g,{1210,445,270,40},u("Rétablir"),false,[this]{if(!qaHdOriginal)qaHdTimeline.step(true);});
   button(g,{1210,490,270,40},qaHdOriginal?u("A · Original"):u("B · Corrigé"),qaHdOriginal,[this]{qaHdOriginal=!qaHdOriginal;});
 #ifdef LIBERTY_AT_HYBRID_PREVIEW
-  if(atHdOpen&&!qaHdSnapshot)label(g,u("Corrections locales · transfert HD à venir"),{1210,590,270,36},12,muted);
-  else
+  if(atHdOpen&&!qaHdSnapshot){
+   button(g,{1210,535,270,40},u("Vers Song Track · HD"),atHdCanAdd(),atHdCanAdd()?std::function<void()>([this]{atHdAdd();}):std::function<void()>{});
+   button(g,{1210,581,100,28},"1/"+juce::String(16/(1<<atQuant)),false,[this]{atQuant=(atQuant+1)%4;atHdNotice.clear();});
+   label(g,atHdTransferStatus(),{1210,613,270,32},11,muted);
+   label(g,atHdNotice,{148,486,1034,36},13,ice);
+  }else
 #endif
   label(g,u("Qualification uniquement"),{1210,590,270,22},12,muted);
  }
