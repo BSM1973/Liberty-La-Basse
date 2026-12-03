@@ -284,7 +284,7 @@ public:
   const double threshold=juce::jmax(.045,std::pow(10.0,(atValues[3]-100)/20.0));
   std::vector<ATDenseRow> extra;
   juce::AudioBuffer<float> chunk(int(reader.numChannels),hop*128);
-  auto inspect=[&](juce::int64 a,juce::int64 b,int leftPitch,int rightPitch,juce::int64 gapStart,juce::int64 gapEnd){
+  auto inspectWhole=[&](juce::int64 a,juce::int64 b,int leftPitch,int rightPitch,juce::int64 gapStart,juce::int64 gapEnd){
    if(b-a<sr*.020||b-a>sr*.100)return;
    a=juce::jmax(gapStart,a-hop);b=juce::jmin(gapEnd,b+hop);
    const int count=int((b-a)/dec);if(count<84)return;
@@ -311,6 +311,47 @@ public:
    if(!extra.empty()&&a<extra.back().end)return; // avoid overlapping padded candidates
    if(result.notes.size()+extra.size()>=1024)return;
    extra.push_back({double(a),double(b),double(a),double(b),pitch,vel,0,0,first.cents,false,-1,0});
+  };
+  // A voiced gap may contain a short note followed by the undetected onset
+  // of the next note. Search locally stable pitch runs instead of assuming
+  // the entire gap has one pitch. Existing notes are never modified.
+  auto inspect=[&](juce::int64 a,juce::int64 b,int leftPitch,int rightPitch,juce::int64 gapStart,juce::int64 gapEnd){
+   const auto before=extra.size();inspectWhole(a,b,leftPitch,rightPitch,gapStart,gapEnd);
+   if(extra.size()!=before||b-a<sr*.024||b-a>sr*.180)return;
+   const int count=int((b-a)/dec);if(count<96)return;
+   juce::AudioBuffer<float> data(int(reader.numChannels),count*dec);data.clear();
+   if(!reader.read(&data,0,count*dec,a,true,reader.numChannels>1))return;
+   const int ch=reader.numChannels==2&&data.getRMSLevel(1,0,count*dec)>data.getRMSLevel(0,0,count*dec)?1:0;
+   std::vector<float> mono(size_t(count),0.f);
+   for(int i=0;i<count;++i){double sum=0;for(int j=0;j<dec;++j){const float x=data.getSample(ch,i*dec+j);if(!std::isfinite(x))return;sum+=x;}mono[size_t(i)]=float(sum/dec);}
+   const int stride=juce::jmax(1,juce::roundToInt(rate*.004));
+   for(double seconds:{.024,.040,.060}){
+    const int width=juce::roundToInt(rate*seconds);if(width>count||width<80)continue;
+    int first=-1,last=-1,pitch=-1,hits=0,level=0,cents=0;
+    auto finish=[&](){
+     if(hits>=3&&pitch>=28&&pitch<=64&&pitch!=leftPitch&&pitch!=rightPitch){
+      const auto lo=a+juce::int64(first)*dec,hi=a+juce::int64(last+width)*dec;
+      const double hz=440.0*std::pow(2.0,(pitch-69)/12.0);
+      if(hi-lo>=sr*.020&&hi-lo<=sr*.105&&(hi-lo)*hz/sr>=(pitch<40?3.0:2.3)&&lo>=gapStart&&hi<=gapEnd&&
+         (extra.empty()||lo>=extra.back().end)&&result.notes.size()+extra.size()<1024){
+       const int vel=juce::jlimit(1,127,juce::roundToInt(127*std::sqrt(level/1000.0)));
+       extra.push_back({double(lo),double(hi),double(lo),double(hi),pitch,vel,0,0,cents,false,-1,0});
+      }
+     }
+     first=last=-1;pitch=-1;hits=level=cents=0;
+    };
+    for(int k=0;k+width<=count;k+=stride){
+     const std::vector<float> window(mono.begin()+k,mono.begin()+k+width);
+     const auto estimate=atEstimatePitch(window,rate,2,true);
+     const int p=juce::roundToInt(estimate.cents/100.0);
+     const bool usable=estimate.confidence>=96&&estimate.level>=100&&p>=28&&p<=64&&
+       std::abs(estimate.cents-p*100)<=30&&seconds*440.0*std::pow(2.0,(p-69)/12.0)>=2.2;
+     if(!usable){finish();continue;}
+     if(p!=pitch){finish();first=k;pitch=p;cents=estimate.cents;}
+     last=k;++hits;level=juce::jmax(level,estimate.level);
+    }
+    finish();if(extra.size()!=before)break;
+   }
   };
   juce::int64 previous=0;int leftPitch=-1;
   for(size_t i=0;i<=result.notes.size();++i){
@@ -2527,8 +2568,8 @@ private:
   button(g,{880,240,38,30},"<",false,[this]{auto v=qaHdTimeline.viewport(qaHdZoom,qaHdCentre);qaHdCentre=juce::jmax(at_timeline::Tick(0),qaHdCentre-(v.end-v.start)/2);});
   button(g,{922,240,38,30},">",false,[this]{auto v=qaHdTimeline.viewport(qaHdZoom,qaHdCentre);qaHdCentre=juce::jmin(qaHdTimeline.length(),qaHdCentre+(v.end-v.start)/2);});
   button(g,{980,240,28,30},"-",false,[this]{qaHdZoom=juce::jmax(0,qaHdZoom-1);});
-  button(g,{1006,240,28,30},"+",false,[this]{qaHdZoom=juce::jmin(8,qaHdZoom+1);});
-  label(g,juce::String(1<<qaHdZoom)+"x",{1042,240,100,30},14,ice,true);
+  button(g,{1012,240,28,30},"+",false,[this]{qaHdZoom=juce::jmin(8,qaHdZoom+1);});
+  label(g,juce::String(1<<qaHdZoom)+"x",{1048,240,100,30},15,ice,true);
   const auto& notes=qaHdOriginal?qaHdTimeline.source():(qaHdDragging&&qaHdCandidateValid?qaHdCandidate:qaHdTimeline.current());
   label(g,juce::String(int(notes.size()))+u(" notes · coordonnées haute résolution"),{148,280,1034,24},14,muted);
   // Absolute source times are derived from ticks, never from rounded MIDI.
@@ -2539,7 +2580,7 @@ private:
    const double ms=qaHdTimeline.rate()>0?1000.0*tick/(256.0*qaHdTimeline.rate()):0.0;
    const auto time=juce::String(ms,view.end-view.start<qaHdTimeline.rate()*256?2:1)+" ms";
    const float left=i==8?x-120:x+3;
-   label(g,time,{left,315,117,25},13,ink,false,i==8?juce::Justification::centredRight:juce::Justification::centredLeft);
+   label(g,time,{left,315,117,25},14,ink,false,i==8?juce::Justification::centredRight:juce::Justification::centredLeft);
   }
   box(g,{148,355,1034,70},bg,border,3);
   for(size_t i=0;i<notes.size();++i){const auto& n=notes[i];if(n.end<=view.start||n.start>=view.end)continue;
