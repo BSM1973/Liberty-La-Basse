@@ -1311,13 +1311,23 @@ public:
    record(w,"hd-restore-history",qaHdTimeline.step(false)&&qaHdTimeline.current()==deleted&&qaHdTimeline.step(true)&&qaHdTimeline.current()==originalNav);
    qaHdSelected=0;qaHdOriginal=true;const auto stableNav=qaHdTimeline.save();
    record(w,"hd-nav-a-lock",!qaHdDeleteSelected()&&!qaHdNavigate(1)&&!qaHdRestoreSource()&&qaHdTimeline.save()==stableNav);qaHdOriginal=false;
+   qaHdSetup(false);qaHdSelected=0;const auto originalArt=qaHdTimeline.source();
+   const bool artSet=qaHdSetArt(15);std::vector<T::MidiNote> artMidi;
+   record(w,"hd-manual-art",artSet&&qaHdTimeline.current()[0].manualArt==15&&qaHdTimeline.source()==originalArt);
+   record(w,"hd-art-midi",qaHdTimeline.quantize(120,4,1,artMidi)&&artMidi[0].art==15);
+   const auto artState=qaHdTimeline.save();T artRestored;
+   record(w,"hd-art-state",artRestored.restore(artState)&&artRestored.current()==qaHdTimeline.current());
+   record(w,"hd-art-history",qaHdTimeline.step(false)&&qaHdTimeline.current()==originalArt&&qaHdTimeline.step(true)&&qaHdTimeline.current()[0].manualArt==15);
+   record(w,"hd-art-invalid",!qaHdSetArt(22)&&!qaHdSetArt(-2)&&qaHdTimeline.save()==artState);
+   qaHdOriginal=true;record(w,"hd-art-a-lock",!qaHdSetArt(0)&&qaHdTimeline.save()==artState);qaHdOriginal=false;
+   record(w,"hd-art-clear",qaHdSetArt(-1)&&qaHdTimeline.current()==originalArt);
    qaHdSnapshot=false;
   }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
   #ifdef LIBERTY_AT_HYBRID_PREVIEW
-  return checks==1869&&failures==0;
+  return checks==1890&&failures==0;
 #else
-  return checks==1623&&failures==0;
+  return checks==1644&&failures==0;
 #endif
  }
 
@@ -2608,6 +2618,21 @@ private:
   n.pitch=pitch;n.velocity=velocity;n.start+=move;n.end+=move+edge;
   return qaHdCommit(std::move(candidate));
  }
+ bool qaHdSetArt(int art){
+  if(!qaHdHasSelection()||qaHdDragging||qaHdSplitArmed||art< -1||art>=22)return false;
+  auto notes=qaHdTimeline.current();notes[size_t(qaHdSelected)].manualArt=art;return qaHdCommit(std::move(notes));
+ }
+ void qaHdChooseArt(){
+  if(!qaHdHasSelection()||qaHdDragging||qaHdSplitArmed)return;
+  juce::PopupMenu menu;const auto before=qaHdTimeline.save();const int index=qaHdSelected;
+  menu.addItem(1,u("Sans affectation manuelle"),true,qaHdTimeline.current()[size_t(index)].manualArt<0);
+  for(int i=0;i<22;++i)menu.addItem(i+2,u(arts[size_t(i)]),true,qaHdTimeline.current()[size_t(index)].manualArt==i);
+  menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this),[safe=juce::Component::SafePointer<FoundationEditor>(this),before,index](int r){
+   if(safe==nullptr||r<1||r>23)return;safe->syncUi();
+   if(safe->tab!=4||safe->presetOpen||safe->qaHdSelected!=index||safe->qaHdTimeline.save()!=before)return;
+   safe->qaHdSetArt(r-2);safe->publishUi();safe->repaint();
+  });
+ }
  bool qaHdNavigate(int direction){
   if(qaHdOriginal||qaHdDragging||qaHdSplitArmed||qaHdTimeline.current().empty()||(direction!=1&&direction!=-1))return false;
   const auto& notes=qaHdTimeline.current();
@@ -2728,6 +2753,7 @@ private:
    button(g,{632,572,230,38},u("Supprimer la note"),false,selected?std::function<void()>([this]{qaHdDeleteSelected();}):std::function<void()>{});
    button(g,{874,572,308,38},u("Restaurer toutes les notes"),false,(!qaHdOriginal&&!qaHdDragging&&qaHdTimeline.current()!=qaHdTimeline.source())?std::function<void()>([this]{qaHdRestoreSource();}):std::function<void()>{});
   }
+  button(g,{1320,581,160,28},u("Articulation"),false,(selected&&!qaHdSplitArmed)?std::function<void()>([this]{qaHdChooseArt();}):std::function<void()>{});
   if(qaHdSplitArmed){
    label(g,u("Cliquez dans une note pour la scinder."),{632,572,535,38},15,ice);
    if(R(148,368,1034,45).contains(hover)){
@@ -2745,7 +2771,7 @@ private:
    label(g,atHdNotice,{148,486,1034,36},13,ice);
   }else
 #endif
-  label(g,u("Qualification uniquement"),{1210,590,270,22},12,muted);
+  label(g,u("Qualification uniquement"),{1210,613,270,22},12,muted);
  }
 #endif
  void audioTracker(juce::Graphics& g){
