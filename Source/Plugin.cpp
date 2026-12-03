@@ -282,7 +282,7 @@ public:
   const int hop=juce::jmax(1,juce::roundToInt(sr*.002)),dec=juce::jmax(1,juce::roundToInt(sr/4000.0));
   const double rate=sr/dec;
   const double threshold=juce::jmax(.045,std::pow(10.0,(atValues[3]-100)/20.0));
-  std::vector<ATDenseRow> extra;
+  std::vector<ATDenseRow> extra;extra.reserve(32);
   juce::AudioBuffer<float> chunk(int(reader.numChannels),hop*128);
   auto inspectWhole=[&](juce::int64 a,juce::int64 b,int leftPitch,int rightPitch,juce::int64 gapStart,juce::int64 gapEnd){
    if(b-a<sr*.020||b-a>sr*.100)return;
@@ -341,8 +341,9 @@ public:
      }
      first=last=-1;pitch=-1;hits=level=cents=0;
     };
+    std::vector<float> window(size_t(width),0.f);
     for(int k=0;k+width<=count;k+=stride){
-     const std::vector<float> window(mono.begin()+k,mono.begin()+k+width);
+     std::copy_n(mono.begin()+k,width,window.begin());
      const auto estimate=atEstimatePitch(window,rate,2,true);
      const int p=juce::roundToInt(estimate.cents/100.0);
      const bool deepBass=seconds>=.068&&p>=23&&p<28;
