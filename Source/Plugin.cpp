@@ -221,7 +221,7 @@ public:
    const auto start=juce::jmax(juce::int64(0),coreStart-margin),end=juce::jmin(total,coreEnd+margin);
    const auto length=end-start;
    if(length<256)return false;
-   juce::AudioSubsectionReader section(reader.get(),start,length,false);
+   juce::AudioSubsectionReader section(reader,start,length,false);
    if(qaReset)atReset();
 #ifdef STYLE_UI_QA
    atQAShortFrames=atQAShortEvaluated=0;atQARecovered.fill(false);
