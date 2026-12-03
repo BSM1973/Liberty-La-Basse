@@ -178,6 +178,31 @@ def main():
                     baseline=measure(ref,base["notes"],50),recovery=measure(ref,trial,50),
                     notes=trial,added=base["short_recovered_count"]))
         require(len(reattacks)==12,"reattack coverage")
+        # New held-out diagnostics, distinct from the original tuning corpus.
+        # Mixed register, phrase direction, rests, noise and stereo.
+        heldout=[]
+        for rate in (16000,44100,96000):
+            for channels in (1,2):
+                for variant,events,noise in (
+                    ("ascending",[(None,100,""),(28,85,""),(40,55,""),(45,180,""),(52,70,""),(None,180,"")],0.008),
+                    ("descending",[(None,120,""),(57,65,""),(50,90,""),(45,160,""),(33,110,""),(None,140,"")],0.012),
+                    ("repeat_rest",[(None,100,""),(40,150,""),(40,150,""),(None,30,""),(43,75,""),(43,180,"vibrato"),(None,120,"")],0.005),
+                ):
+                    name=f"{variant}_{rate}_{channels}ch"
+                    path=root/(name+".wav")
+                    ref,duration=make_fixture(path,rate,events,noise,channels)
+                    validate_notes(ref,duration,True)
+                    base=dense_analyse(args.exe.resolve(),path,8)
+                    trial=base["short_recovery_notes"]
+                    validate_notes(trial,duration)
+                    require(len(trial)==len(base["notes"])+base["short_recovered_count"],"heldout accounting: "+name)
+                    for n in base["notes"]:
+                        require(any(all(r[k]==n[k] for k in ("start_ms","end_ms","pitch","velocity")) for r in trial),"heldout baseline mutation: "+name)
+                    heldout.append(dict(case=name,reference=ref,baseline=measure(ref,base["notes"],50),
+                        recovery=measure(ref,trial,50),duration=overlap_metrics(ref,trial),notes=trial,
+                        added=base["short_recovered_count"],wall_ms=base["short_recovery_wall_ms"],
+                        cpu_ms=base["short_recovery_cpu_ms"],peak_process_resident_bytes=base["short_recovery_peak_resident_bytes"]))
+        require(len(heldout)==18,"heldout coverage")
     require(len(rows)==26,"stress coverage")
     totals={}
     for mode in MODES:
@@ -202,8 +227,17 @@ def main():
     resident=[v["peak_process_resident_bytes"] for v in trial if v["peak_process_resident_bytes"] is not None]
     short_totals["cpu_total_ms"]=sum(cpu) if cpu else None
     short_totals["peak_process_resident_bytes"]=max(resident) if resident else None
+    # Freeze the measured #90 result as a regression gate, not a claim
+    # of accuracy on the independent held-out phrases or real recordings.
+    require(short_totals["reference"]==99 and short_totals["true_positive"]==99 and short_totals["false_positive"]==0 and short_totals["octave_errors"]==0,"historical short recovery regression")
+    require(sum(r["recovery"]["true_positive"] for r in reattacks)==24 and sum(r["recovery"]["false_positive"] for r in reattacks)==0,"off-seam reattack regression")
+    heldout_totals={k:sum(r["recovery"][k] for r in heldout) for k in ("reference","predicted","true_positive","false_positive","false_negative","octave_errors")}
     report=dict(status="MEASURED_STRESS_SYNTHETIC_NOT_CERTIFIED",real_performed_phrase_status="NOT_TESTED",
-                totals=totals,short_recovery_totals=short_totals,clips=rows,off_seam_reattacks=reattacks)
+                totals=totals,short_recovery_totals=short_totals,clips=rows,off_seam_reattacks=reattacks,
+                independent_heldout=heldout,independent_heldout_totals=heldout_totals)
+    print("DI_INDEPENDENT_HELDOUT_SUMMARY",json.dumps(heldout_totals,sort_keys=True))
+    for row in heldout:
+        print("DI_INDEPENDENT_HELDOUT_CASE",json.dumps(row,sort_keys=True,allow_nan=False))
     print("DI_SHORT_RECOVERY_SUMMARY",json.dumps(short_totals,sort_keys=True))
     for row in reattacks:
         print("DI_OFF_SEAM_REATTACK",json.dumps(row,sort_keys=True,allow_nan=False))
