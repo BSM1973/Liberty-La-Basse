@@ -187,6 +187,24 @@ inline bool selfTest(){
  if(!midi.split(1,second*3/2)||midi.current().size()!=3||midi.current()[1].origin!=midi.current()[2].origin||!midi.current()[2].ambiguous)return false;
  if(!midi.step(false)||midi.current()!=before||!midi.step(true)||midi.current().size()!=3)return false;
  Timeline copy;if(!copy.restore(midi.save())||copy.current()!=midi.current()||copy.source()!=phrase)return false;
+ // Independent deterministic grid and tempo matrix: no mutation on export.
+ for(int rate:{16000,44100,96000}){
+  const Tick unit=Tick(rate)*256;Timeline gridTest;
+  Notes reference{{0,unit/4,28,90,1,false,0},{unit,unit*5/4,64,100,2,false,21}};
+  if(!gridTest.reset(2*unit,reference,rate))return false;
+  const auto preserved=gridTest.save();
+  for(int bpm:{60,120,240})for(int grid:{1,2,4,8}){
+   std::vector<Timeline::MidiNote> converted;
+   const bool expected=(bpm/15)>=grid || std::llround(double(bpm)/15/grid)>0;
+   const bool success=gridTest.quantize(bpm,4,grid,converted);
+   if(success!=expected||gridTest.save()!=preserved)return false;
+   if(success&&(converted.size()!=2||converted[0].pitch!=28||converted[1].pitch!=64||converted[1].art!=21||converted[0].start+converted[0].length>converted[1].start))return false;
+   if(!success&&!converted.empty())return false;
+  }
+  auto close=reference;close[0].end=1;close[1].start=2;close[1].end=3;
+  if(!gridTest.apply(close)||gridTest.quantize(120,4,1,notes)||!notes.empty())return false;
+ }
+
  return true;
 }
 }
