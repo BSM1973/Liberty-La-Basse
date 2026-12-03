@@ -5,12 +5,27 @@ import math
 import pathlib
 import random
 import struct
+import subprocess
 import tempfile
 import wave
 from di_benchmark import analyse, measure, validate_notes, require, timing
 from di_heldout_phrases import overlap_metrics
 
-MODES={"fixed120":120,"pruned":2,"recovery50":4,"recovery40":5}
+MODES={"fixed120":120,"pruned":2,"recovery50":4,"recovery40":5,"dense_blocks":6}
+
+def dense_analyse(exe,path):
+    proc=subprocess.run([str(exe),"--analyse-di",str(path.resolve()),"dense"],capture_output=True,text=True,encoding="utf-8",timeout=120)
+    require(proc.returncode==0,"dense import failed: "+path.name)
+    result=json.loads(proc.stdout)
+    require(result["analysis_mode"]=="adaptive_blocks_qa","dense mode")
+    require(1<=result["blocks"]<=20 and result["frames"]==256*result["blocks"],"dense block bounds")
+    require(0<result["max_bin_ms"]<=8.0,"dense time resolution")
+    require(result["seam_merges"]==result["ambiguous_seam_merges"],"seam ambiguity accounting")
+    for key in ("analysis_wall_ms","analysis_process_cpu_ms","peak_process_resident_bytes"):
+        value=result[key]
+        require(value is None or (type(value) in (float,int) and math.isfinite(value) and value>=0),"invalid "+key)
+    require(result["analysis_wall_ms"] is not None,"missing elapsed time")
+    return result
 
 def make_fixture(path,rate,events,noise=0.0,channels=1):
     ref=[]
@@ -69,6 +84,10 @@ def main():
         ("noise_only",16000,1,[(None,1000,"")],.02),
         ("unpitched_impulse",48000,1,[(None,300,""),(None,100,"impulse"),(None,600,"")],0),
         ("near_noise_note",44100,1,[(None,150,""),(45,150,""),(None,150,""),(52,350,""),(None,150,"")],.02),
+        ("seam_sustain",16000,1,[(None,900,""),(40,1400,""),(None,700,"")],0),
+        ("seam_octave",16000,1,[(None,1000,""),(40,500,""),(52,500,""),(None,1000,"")],0),
+        ("seam_repeat",16000,1,[(None,1000,""),(40,480,""),(None,40,""),(40,480,""),(None,1000,"")],0),
+        ("seam_silence",16000,1,[(None,3000,"")],0),
     ]
     with tempfile.TemporaryDirectory() as tmp:
         root=pathlib.Path(tmp)
@@ -78,7 +97,7 @@ def main():
             validate_notes(ref,duration,True)
             values={}
             for mode,id in MODES.items():
-                native=analyse(args.exe.resolve(),path,id)
+                native=dense_analyse(args.exe.resolve(),path) if id==6 else analyse(args.exe.resolve(),path,id)
                 require(native["sample_rate"]==rate and abs(native["duration_ms"]-duration)<=1,"input metadata")
                 validate_notes(native["notes"],native["duration_ms"])
                 values[mode]=native
@@ -93,14 +112,26 @@ def main():
             for mode,native in values.items():
                 notes=native["notes"]
                 row["modes"][mode]=dict(notes=notes,metrics=measure(ref,notes,50),duration=overlap_metrics(ref,notes),
-                    rescued_frames=native["rescued_frames"],accepted_frames=native["recovery_accepted_frames"],timing=timing(native))
+                    rescued_frames=native.get("rescued_frames",0),accepted_frames=native.get("recovery_accepted_frames",0),timing=timing(native),
+                    peak_process_resident_bytes=native.get("peak_process_resident_bytes"),
+                    analysis_blocks=native.get("blocks",1),analysis_frames=native.get("frames",256),max_bin_ms=native.get("max_bin_ms",native.get("bin_ms")),
+                    ambiguous_seam_merges=native.get("ambiguous_seam_merges",0),
+                    boundary_clipped_notes=sum(n.get("boundary_clipped",False) for n in notes))
             rows.append(row)
-    require(len(rows)==16,"stress coverage")
+    require(len(rows)==20,"stress coverage")
     totals={}
     for mode in MODES:
         items=[r["modes"][mode] for r in rows]
         totals[mode]={k:sum(v["metrics"][k] for v in items) for k in ("reference","predicted","true_positive","false_positive","false_negative","octave_errors")}
         totals[mode]["rescued_frames"]=sum(v["rescued_frames"] for v in items)
+        totals[mode]["analysis_frames"]=sum(v["analysis_frames"] for v in items)
+        totals[mode]["ambiguous_seam_merges"]=sum(v["ambiguous_seam_merges"] for v in items)
+        totals[mode]["boundary_clipped_notes"]=sum(v["boundary_clipped_notes"] for v in items)
+        totals[mode]["wall_total_ms"]=sum(v["timing"]["wall_ms"] for v in items)
+        cpu=[v["timing"]["process_cpu_ms"] for v in items if v["timing"]["process_cpu_ms"] is not None]
+        resident=[v["peak_process_resident_bytes"] for v in items if v["peak_process_resident_bytes"] is not None]
+        totals[mode]["cpu_total_ms"]=sum(cpu) if cpu else None
+        totals[mode]["peak_process_resident_bytes"]=max(resident) if resident else None
     report=dict(status="MEASURED_STRESS_SYNTHETIC_NOT_CERTIFIED",real_performed_phrase_status="NOT_TESTED",
                 totals=totals,clips=rows)
     args.report.parent.mkdir(parents=True,exist_ok=True)

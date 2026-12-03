@@ -12,6 +12,9 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <psapi.h>
+#elif JUCE_MAC
+#include <sys/resource.h>
 #endif
 #endif
 #ifdef LA_BASSE_ARTWORK
@@ -151,7 +154,78 @@ public:
   const auto ticks=std::clock();return ticks==std::clock_t(-1)?-1.0:1000.0*double(ticks)/CLOCKS_PER_SEC;
 #endif
  }
+ static juce::var qaPeakResidentBytes(){
+#if JUCE_WINDOWS
+  PROCESS_MEMORY_COUNTERS counters{};counters.cb=sizeof(counters);
+  if(::K32GetProcessMemoryInfo(::GetCurrentProcess(),&counters,sizeof(counters)))return juce::var(juce::int64(counters.PeakWorkingSetSize));
+#elif JUCE_MAC
+  struct rusage usage{};if(::getrusage(RUSAGE_SELF,&usage)==0)return juce::var(juce::int64(usage.ru_maxrss));
+#endif
+  return {};
+ }
+ // QA-only adaptive resolution. Overlapping source regions are analysed through
+ // the existing native pruned hybrid; disjoint cores own the exported times.
+ // No persistent/UI state migration or production editing changes.
+ bool qaExportDenseAcoustic(const juce::File& file,juce::String& report){
+  if(!file.hasFileExtension("wav;aif;aiff;flac")||file.getSize()<=0||file.getSize()>64*1024*1024)return false;
+  juce::AudioFormatManager fm;fm.registerBasicFormats();
+  std::unique_ptr<juce::AudioFormatReader> reader(fm.createReaderFor(file));
+  if(!reader||!std::isfinite(reader->sampleRate)||reader->sampleRate<8000||reader->sampleRate>192000||reader->numChannels<1||reader->numChannels>2||reader->lengthInSamples<256||reader->lengthInSamples>reader->sampleRate*30.0)return false;
+  const double sr=reader->sampleRate;
+  const auto total=reader->lengthInSamples;
+  const int blocks=total<=2.0*sr?1:int(std::ceil(total/(1.5*sr)));
+  const auto margin=juce::int64(std::llround(sr*.250));
+  struct Row{double start,end;int pitch,velocity,hint,score,cents;bool clipped;};
+  std::vector<Row> notes;notes.reserve(256);
+  int seams=0,ambiguous=0,frames=0;
+  double maxBin=0.0;
+  const auto beginTime=std::chrono::steady_clock::now();const double cpuStart=qaProcessCpuMs();
+  atReset();
+  for(int b=0;b<blocks;++b){
+   const auto coreStart=total*b/blocks,coreEnd=total*(b+1)/blocks;
+   const auto start=juce::jmax(juce::int64(0),coreStart-margin),end=juce::jmin(total,coreEnd+margin);
+   const auto length=end-start;
+   if(length<256)return false;
+   juce::AudioSubsectionReader section(reader.get(),start,length,false);
+   atReset();atQAShortFrames=atQAShortEvaluated=0;
+   if(!atAnalyseReader(section,file.getFileName(),2))return false;
+   maxBin=juce::jmax(maxBin,1000.0*length/(256.0*sr));frames+=256;
+   for(const auto& n:atDetectedNotes()){
+    const double a=start+n.start*length/256.0,z=start+n.end*length/256.0;
+    const double lo=juce::jmax(double(coreStart),a),hi=juce::jmin(double(coreEnd),z);
+    if(hi<=lo)continue;
+    const bool clipped=lo>a+1e-6||hi<z-1e-6;
+    auto hint=atArticulation(n);std::vector<int> cents;for(int k=n.start;k<n.end;++k)if(atPitchVisible(k))cents.push_back(atPitch[size_t(k)]);
+    std::sort(cents.begin(),cents.end());
+    Row row{lo,hi,n.pitch,atNoteVelocity(n),int(hint.kind),hint.score,cents.empty()?n.pitch*100:cents[cents.size()/2],clipped};
+    if(!notes.empty()&&std::abs(notes.back().end-lo)<1e-6&&std::abs(lo-coreStart)<1e-6&&b>0){
+     if(notes.back().pitch==row.pitch&&notes.back().clipped&&row.clipped){
+      // A boundary-spanning sustain may conceal a same-pitch reattack;
+      // mark the merge as ambiguous rather than inventing articulation.
+      notes.back().end=hi;notes.back().clipped=true;++seams;++ambiguous;continue;
+     }
+    }
+    if(notes.size()>=1024)return false;
+    notes.push_back(row);
+   }
+  }
+  juce::Array<juce::var> rows;
+  for(const auto& n:notes){auto row=std::make_unique<juce::DynamicObject>();
+   row->setProperty("start_ms",1000.0*n.start/sr);row->setProperty("end_ms",1000.0*n.end/sr);row->setProperty("pitch",n.pitch);row->setProperty("velocity",n.velocity);
+   row->setProperty("boundary_clipped",n.clipped);
+   if(!n.clipped){row->setProperty("hint",n.hint);row->setProperty("score",n.score);row->setProperty("median_cents",n.cents);}
+   rows.add(juce::var(row.release()));
+  }
+  const double cpuEnd=qaProcessCpuMs();
+  auto root=std::make_unique<juce::DynamicObject>();root->setProperty("analysis_mode","adaptive_blocks_qa");root->setProperty("duration_ms",1000.0*total/sr);root->setProperty("sample_rate",juce::roundToInt(sr));
+  root->setProperty("blocks",blocks);root->setProperty("frames",frames);root->setProperty("max_bin_ms",maxBin);root->setProperty("seam_merges",seams);root->setProperty("ambiguous_seam_merges",ambiguous);
+  root->setProperty("analysis_wall_ms",std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-beginTime).count());
+  root->setProperty("analysis_process_cpu_ms",cpuStart>=0&&cpuEnd>=cpuStart?juce::var(cpuEnd-cpuStart):juce::var());
+  root->setProperty("peak_process_resident_bytes",qaPeakResidentBytes());root->setProperty("notes",rows);
+  report=juce::JSON::toString(juce::var(root.release()),true);atReset();return true;
+ }
  bool qaExportAcoustic(const juce::File& file,juce::String& report,int windowMs){
+  if(windowMs==6)return qaExportDenseAcoustic(file,report);
   const bool defaultImport=windowMs==-1;if(defaultImport)windowMs=atDefaultImportMode;
   if(windowMs!=120&&windowMs!=100&&windowMs!=0&&windowMs!=1&&windowMs!=2&&windowMs!=3&&windowMs!=4&&windowMs!=5)return false;
   atQAShortFrames=atQAShortEvaluated=atQARescuedFrames=atQARecoveryTried=atQARecoveryAccepted=0;atQARecovered.fill(false);atReset();const auto timeStart=std::chrono::steady_clock::now();const double cpuStart=qaProcessCpuMs();if(!(defaultImport?atImport(file):atImport(file,windowMs)))return false;
@@ -163,7 +237,7 @@ public:
    auto hint=atArticulation(n);row->setProperty("hint",int(hint.kind));row->setProperty("score",hint.score);rows.add(juce::var(row.release()));
   }
   for(const auto& event:atUnpitchedEvents()){auto row=std::make_unique<juce::DynamicObject>();row->setProperty("start_ms",event.start*atDuration/256.0);row->setProperty("end_ms",event.end*atDuration/256.0);row->setProperty("score",event.score);events.add(juce::var(row.release()));}
-  const double cpuEnd=qaProcessCpuMs();const double elapsed=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-timeStart).count();root->setProperty("analysis_wall_ms",elapsed);if(cpuStart>=0&&cpuEnd>=cpuStart)root->setProperty("analysis_process_cpu_ms",cpuEnd-cpuStart);else root->setProperty("analysis_process_cpu_ms",juce::var());root->setProperty("notes",rows);root->setProperty("unpitched_candidates",events);report=juce::JSON::toString(juce::var(root.release()),true);atReset();return true;
+  const double cpuEnd=qaProcessCpuMs();const double elapsed=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-timeStart).count();root->setProperty("analysis_wall_ms",elapsed);root->setProperty("peak_process_resident_bytes",qaPeakResidentBytes());if(cpuStart>=0&&cpuEnd>=cpuStart)root->setProperty("analysis_process_cpu_ms",cpuEnd-cpuStart);else root->setProperty("analysis_process_cpu_ms",juce::var());root->setProperty("notes",rows);root->setProperty("unpitched_candidates",events);report=juce::JSON::toString(juce::var(root.release()),true);atReset();return true;
  }
  bool qaInteractions(juce::String& report){
   report="width,test,result\n";int failures=0,checks=0;
