@@ -325,14 +325,15 @@ public:
    std::vector<float> mono(size_t(count),0.f);
    for(int i=0;i<count;++i){double sum=0;for(int j=0;j<dec;++j){const float x=data.getSample(ch,i*dec+j);if(!std::isfinite(x))return;sum+=x;}mono[size_t(i)]=float(sum/dec);}
    const int stride=juce::jmax(1,juce::roundToInt(rate*.004));
-   for(double seconds:{.024,.040,.060}){
+   for(double seconds:{.024,.040,.060,.068,.072}){
     const int width=juce::roundToInt(rate*seconds);if(width>count||width<80)continue;
     int first=-1,last=-1,pitch=-1,hits=0,level=0,cents=0;
     auto finish=[&](){
-     if(hits>=3&&pitch>=28&&pitch<=64&&pitch!=leftPitch&&pitch!=rightPitch){
+     const bool deepBass=seconds>=.068&&pitch>=23&&pitch<28;
+     if(hits>=(deepBass?2:3)&&(deepBass||pitch>=28)&&pitch<=64&&pitch!=leftPitch&&pitch!=rightPitch){
       const auto lo=a+juce::int64(first)*dec,hi=a+juce::int64(last+width)*dec;
       const double hz=440.0*std::pow(2.0,(pitch-69)/12.0);
-      if(hi-lo>=sr*.020&&hi-lo<=sr*.105&&(hi-lo)*hz/sr>=(pitch<40?3.0:2.3)&&lo>=gapStart&&hi<=gapEnd&&
+      if(hi-lo>=sr*.020&&hi-lo<=sr*.105&&(hi-lo)*hz/sr>=(deepBass?2.08:pitch<40?3.0:2.3)&&lo>=gapStart&&hi<=gapEnd&&
          (extra.empty()||lo>=extra.back().end)&&result.notes.size()+extra.size()<1024){
        const int vel=juce::jlimit(1,127,juce::roundToInt(127*std::sqrt(level/1000.0)));
        extra.push_back({double(lo),double(hi),double(lo),double(hi),pitch,vel,0,0,cents,false,-1,0});
@@ -344,8 +345,9 @@ public:
      const std::vector<float> window(mono.begin()+k,mono.begin()+k+width);
      const auto estimate=atEstimatePitch(window,rate,2,true);
      const int p=juce::roundToInt(estimate.cents/100.0);
-     const bool usable=estimate.confidence>=96&&estimate.level>=100&&p>=28&&p<=64&&
-       std::abs(estimate.cents-p*100)<=30&&seconds*440.0*std::pow(2.0,(p-69)/12.0)>=2.2;
+     const bool deepBass=seconds>=.068&&p>=23&&p<28;
+     const bool usable=estimate.confidence>=(deepBass?94:96)&&estimate.level>=100&&(deepBass||p>=28)&&p<=64&&
+       std::abs(estimate.cents-p*100)<=30&&seconds*440.0*std::pow(2.0,(p-69)/12.0)>=(deepBass?2.05:2.2);
      if(!usable){finish();continue;}
      if(p!=pitch){finish();first=k;pitch=p;cents=estimate.cents;}
      last=k;++hits;level=juce::jmax(level,estimate.level);
@@ -1131,15 +1133,15 @@ public:
    auto badDense=juce::JSON::parse(denseProject);badDense.getProperty("audioTrackerHD",juce::var()).getDynamicObject()->setProperty("frames",5376);restoreUi(juce::JSON::toString(badDense,true));
    record(w,"hd-dense-invalid-frames",!atHdReady&&atDetectedNotes()==original&&atNotice.isNotEmpty());
    // Real generated WAV inputs: diagnostic only, never assert an unmeasured recall target.
-   for(int ms:{25,50,75,100,150,175,200}){
+   for(int ms:{25,50,75,100,150,175,200,275,300}){
     juce::MemoryOutputStream shortBytes;constexpr int sr=16000,total=sr;
     shortBytes.write("RIFF",4);shortBytes.writeInt(36+total*2);shortBytes.write("WAVEfmt ",8);shortBytes.writeInt(16);shortBytes.writeShort(1);shortBytes.writeShort(1);shortBytes.writeInt(sr);shortBytes.writeInt(sr*2);shortBytes.writeShort(2);shortBytes.writeShort(16);shortBytes.write("data",4);shortBytes.writeInt(total*2);
-    const int expectedPitch=ms>100?33:45;const int duration=ms>100?ms-100:ms;
+    const int expectedPitch=ms>200?23:ms>100?33:45;const int duration=ms>200?ms-200:ms>100?ms-100:ms;
     const int shortStart=sr/4,shortEnd=shortStart+duration*sr/1000;
     for(int i=0;i<total;++i){
      const bool on=i>=shortStart&&i<shortEnd;const int j=i-shortStart;
      const double env=on?juce::jlimit(0.0,1.0,juce::jmin((j+1)/(sr*.004),(shortEnd-i)/(sr*.006))):0.0;
-     shortBytes.writeShort(short(12000*env*std::sin(6.283185307179586*(expectedPitch==33?55:110)*j/sr)));
+     shortBytes.writeShort(short(12000*env*std::sin(6.283185307179586*(440.0*std::pow(2.0,(expectedPitch-69)/12.0))*j/sr)));
     }
     juce::TemporaryFile shortFile(".wav");atReset();
     const bool ok=shortFile.getFile().replaceWithData(shortBytes.getData(),shortBytes.getDataSize())&&atImport(shortFile.getFile(),atDefaultImportMode,true);
@@ -1153,8 +1155,16 @@ public:
     const auto after=qaHdTimeline.source();const bool foundPitch=std::any_of(after.begin(),after.end(),[&](const auto& n){return n.pitch==expectedPitch;});
     const bool preserved=std::all_of(baseline.begin(),baseline.end(),[&](const auto& n){return std::any_of(after.begin(),after.end(),[&](const auto& m){return n.start==m.start&&n.end==m.end&&n.pitch==m.pitch&&n.velocity==m.velocity;});});
     record(w,"hd-short-recovery-"+juce::String(duration)+"-pitch"+juce::String(expectedPitch)+(foundPitch?"-detected":"-missed"),recovered&&atHdReady&&atHdOpen&&preserved&&at_timeline::Timeline::valid(after,qaHdTimeline.length()));
-    const auto recoveredState=qaHdTimeline.save();auto recoveredProject=captureUi();atReset();restoreUi(recoveredProject);
-    record(w,"hd-short-recovery-state-"+juce::String(duration)+"-pitch"+juce::String(expectedPitch),atHdReady&&qaHdTimeline.save()==recoveredState);
+    const auto recoveredState=qaHdTimeline.save();auto recoveredProject=captureUi();const int recoveredCount=atHdRecovered;
+    record(w,"hd-recovery-mode-"+juce::String(ms),atHdRecoveryMode&&recoveredCount>=0&&size_t(recoveredCount)==after.size()-baseline.size());
+    atReset();restoreUi(recoveredProject);
+    record(w,"hd-short-recovery-state-"+juce::String(duration)+"-pitch"+juce::String(expectedPitch),atHdReady&&qaHdTimeline.save()==recoveredState&&atHdRecoveryMode&&atHdRecovered==recoveredCount);
+    auto invalid=juce::JSON::parse(recoveredProject);invalid.getProperty("audioTrackerHD",juce::var()).getDynamicObject()->setProperty("recovered",1025);
+    restoreUi(juce::JSON::toString(invalid,true));
+    record(w,"hd-recovery-invalid-"+juce::String(ms),!atHdReady&&atHasAnalysis&&atNotice.isNotEmpty());
+    auto legacy=juce::JSON::parse(recoveredProject);auto* legacyHd=legacy.getProperty("audioTrackerHD",juce::var()).getDynamicObject();
+    legacyHd->removeProperty("recoveryMode");legacyHd->removeProperty("recovered");restoreUi(juce::JSON::toString(legacy,true));
+    record(w,"hd-recovery-legacy-"+juce::String(ms),atHdReady&&!atHdRecoveryMode&&atHdRecovered==0&&qaHdTimeline.save()==recoveredState);
    }
 #endif
    editorDetach();restoreTrack(priorTrack);undoTrack.clear();redoTrack.clear();bpm=oldBpm;beatsPerBar=oldBeats;atReset();
@@ -1260,7 +1270,7 @@ public:
   }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
   #ifdef LIBERTY_AT_HYBRID_PREVIEW
-  return checks==1710&&failures==0;
+  return checks==1809&&failures==0;
 #else
   return checks==1563&&failures==0;
 #endif
@@ -2379,7 +2389,7 @@ private:
   if(windowMs==atDefaultImportMode){
    const bool projected=atHdFromImport(reader->lengthInSamples);
    if(dense){
-    if(atHdFromDense(*reader,file.getFileName(),recover)){atHdOpen=true;atNotice=u("Analyse dense hors ligne · source HD disponible.");}
+    if(atHdFromDense(*reader,file.getFileName(),recover)){atHdOpen=true;atNotice=recover?u("Analyse dense + récupération expérimentale · ")+juce::String(atHdRecovered)+u(" note(s) ajoutée(s)."):u("Analyse dense hors ligne · source HD disponible.");}
     else atNotice=projected?u("Analyse dense indisponible · projection classique conservée."):u("Analyse dense indisponible · analyse classique conservée.");
    }
   }
@@ -2412,7 +2422,8 @@ private:
  }
 #ifdef LIBERTY_AT_HYBRID_PREVIEW
  bool atHdReady=false,atHdOpen=false;
- int atHdFrames=0;
+ int atHdFrames=0,atHdRecovered=0;
+ bool atHdRecoveryMode=false;
  bool atHdFromDense(juce::AudioFormatReader& reader,const juce::String& name,bool recover=false){
   // Save the full-file overview before using the same offline analyser on subsections.
   const auto overview=encodeAT();ATDenseResult result;
@@ -2421,9 +2432,9 @@ private:
   if(recover&&!atRecoverDenseShort(reader,result))return false;
   at_timeline::Timeline model;
   if(!model.reset(at_timeline::Tick(reader.lengthInSamples)*256,atDenseNativeNotes(result),atRate)||model.save().size()>atHdWordLimit)return false;
-  auto old=std::move(qaHdTimeline);const bool oldReady=atHdReady;const int oldFrames=atHdFrames;
-  qaHdTimeline=std::move(model);atHdReady=true;atHdFrames=result.frames;
-  if(captureUi().getNumBytesAsUTF8()>524288){qaHdTimeline=std::move(old);atHdReady=oldReady;atHdFrames=oldFrames;return false;}
+  auto old=std::move(qaHdTimeline);const bool oldReady=atHdReady;const int oldFrames=atHdFrames,oldRecovered=atHdRecovered;const bool oldRecovery=atHdRecoveryMode;
+  qaHdTimeline=std::move(model);atHdReady=true;atHdFrames=result.frames;atHdRecoveryMode=recover;atHdRecovered=result.shortRecovered;
+  if(captureUi().getNumBytesAsUTF8()>524288){qaHdTimeline=std::move(old);atHdReady=oldReady;atHdFrames=oldFrames;atHdRecoveryMode=oldRecovery;atHdRecovered=oldRecovered;return false;}
   qaHdCentre=qaHdTimeline.length()/2;qaHdZoom=0;qaHdSelected=-1;qaHdOriginal=false;return true;
  }
  juce::String atHdNotice;
@@ -2458,22 +2469,23 @@ private:
  juce::String atHdTransferStatus()const{
   if(qaHdOriginal)return u("A : original en lecture seule.");
   if(!atHdBars())return u("Transfert limité au 4/4 et à huit mesures.");
+  if(std::any_of(qaHdTimeline.current().begin(),qaHdTimeline.current().end(),[](const auto& n){return n.pitch<28||n.pitch>64;}))return u("Transfert limité aux hauteurs MIDI 28–64.");
   if(atHdTransferNotes().empty())return u("Notes ou quantification incompatibles.");
   if(!atHdCanAdd())return u("Choisissez un emplacement libre.");
   return u("Prêt · ")+juce::String(atHdBars())+u(" mesures · grille 1/")+juce::String(16/(1<<atQuant));
  }
  static constexpr size_t atHdWordLimit=12000;
- void atHdClear(){atHdFrames=0;atHdNotice.clear();atHdReady=atHdOpen=false;qaHdDragging=false;qaHdSplitArmed=false;qaHdCandidate.clear();qaHdTimeline={};qaHdSelected=-1;qaHdZoom=0;qaHdCentre=0;qaHdOriginal=false;}
+ void atHdClear(){atHdFrames=0;atHdRecovered=0;atHdRecoveryMode=false;atHdNotice.clear();atHdReady=atHdOpen=false;qaHdDragging=false;qaHdSplitArmed=false;qaHdCandidate.clear();qaHdTimeline={};qaHdSelected=-1;qaHdZoom=0;qaHdCentre=0;qaHdOriginal=false;}
  bool atHdFromImport(juce::int64 samples){
   using namespace at_timeline;
   Notes notes;for(const auto& n:atDetectedNotes())notes.push_back({Tick(samples)*n.start,Tick(samples)*n.end,n.pitch,atNoteVelocity(n),int(notes.size()+1),false,-1});
   if(!qaHdTimeline.reset(Tick(samples)*256,std::move(notes),atRate))return false;
-  atHdReady=true;atHdFrames=256;qaHdCentre=qaHdTimeline.length()/2;return true;
+  atHdReady=true;atHdFrames=256;atHdRecovered=0;atHdRecoveryMode=false;qaHdCentre=qaHdTimeline.length()/2;return true;
  }
  juce::var atHdEncode()const{
   juce::Array<juce::var> words;
   for(auto word:qaHdTimeline.save())words.add(juce::var(juce::int64(word)));
-  auto object=std::make_unique<juce::DynamicObject>();object->setProperty("name",atName);object->setProperty("frames",atHdFrames);object->setProperty("words",words);
+  auto object=std::make_unique<juce::DynamicObject>();object->setProperty("name",atName);object->setProperty("frames",atHdFrames);object->setProperty("recoveryMode",atHdRecoveryMode);object->setProperty("recovered",atHdRecovered);object->setProperty("words",words);
   return juce::var(object.release());
  }
  bool atHdRestore(const juce::var& state){
@@ -2484,7 +2496,13 @@ private:
   at_timeline::Timeline model;if(!model.restore(data)||model.rate()!=atRate||model.length()%256!=0||std::abs(1000.0*model.length()/(256.0*atRate)-atDuration)>0.501)return false;
   int frames=256;
   if(o->hasProperty("frames")){auto v=o->getProperty("frames");if(!v.isInt()||int(v)<256||int(v)>5120||int(v)%256!=0)return false;frames=int(v);}
-  qaHdTimeline=std::move(model);atHdReady=true;atHdFrames=frames;atHdOpen=false;qaHdCentre=qaHdTimeline.length()/2;return true;
+  bool recovery=false;int recovered=0;
+  if(o->hasProperty("recoveryMode")||o->hasProperty("recovered")){
+   auto mode=o->getProperty("recoveryMode"),number=o->getProperty("recovered");
+   if(!mode.isBool()||!number.isInt()||int(number)<0||size_t(int(number))>model.source().size()||(!bool(mode)&&int(number)!=0))return false;
+   recovery=bool(mode);recovered=int(number);
+  }
+  qaHdTimeline=std::move(model);atHdReady=true;atHdFrames=frames;atHdRecoveryMode=recovery;atHdRecovered=recovered;atHdOpen=false;qaHdCentre=qaHdTimeline.length()/2;return true;
  }
 #endif
  bool qaHdCommit(at_timeline::Notes candidate){
@@ -2559,6 +2577,7 @@ private:
   if(atHdOpen&&!qaHdSnapshot){
    box(g,{42,151,1100,70},bg,bg,0);label(g,u("AUDIO TRACKER · Édition HD"),{42,151,1100,38},25,ink,true);
    label(g,atName+u(" · ")+juce::String(atHdFrames)+u(" segments analysés · corrections HD"),{42,194,1100,25},14,muted);
+   if(atHdRecoveryMode)label(g,u("Récupération expérimentale : ")+juce::String(atHdRecovered)+u(" note(s) ajoutée(s)"),{42,219,1100,19},13,ice,true);
    button(g,{1210,155,270,40},u("Retour à l’analyse"),false,[this]{atHdOpen=false;atNotice=u("Corrections HD conservées · transfert classique indépendant.");});
   }
 #endif
