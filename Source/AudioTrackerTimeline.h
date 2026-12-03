@@ -174,6 +174,19 @@ inline bool selfTest(){
  invalid=saved;invalid.pop_back();if(restored.restore(invalid)||restored.save()!=stable)return false;
  invalid=saved;invalid[6]=128;if(restored.restore(invalid)||restored.save()!=stable)return false;
  invalid=saved;invalid.push_back(0);if(restored.restore(invalid)||restored.save()!=stable)return false;
+ // Reject every truncated state and preserve the already loaded model.
+ Timeline small;Notes initial{{0,100,40,90,1,false,-1},{120,180,43,91,2,true,-1}};
+ if(!small.reset(200,initial))return false;
+ auto modified=initial;modified[1].velocity=92;if(!small.apply(modified))return false;
+ const auto canonical=small.save();
+ for(std::size_t length=0;length<canonical.size();++length){
+  Timeline::State truncated(canonical.begin(),canonical.begin()+length);
+  if(small.restore(truncated)||small.save()!=canonical)return false;
+ }
+ for(auto rate:{0,7999,192001}){auto damaged=canonical;damaged[2]=rate;if(small.restore(damaged)||small.save()!=canonical)return false;}
+ auto damaged=canonical;damaged[1]=Timeline::maxDuration+1;if(small.restore(damaged)||small.save()!=canonical)return false;
+ Timeline independent;if(!independent.restore(canonical)||!independent.step(false)||independent.current()!=initial||small.save()!=canonical)return false;
+ if(!independent.step(true)||independent.current()!=modified||small.save()!=canonical)return false;
  Timeline midi;const Tick second=16000*256;Notes phrase{{0,second/2,40,90,1,false,-1},{second,second*3/2,43,91,2,true,-1}};
  if(!midi.reset(2*second,phrase,16000))return false;
  auto corrected=phrase;corrected[1].manualArt=15;if(!midi.apply(corrected))return false;
