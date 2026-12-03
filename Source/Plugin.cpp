@@ -4,8 +4,10 @@
 #include <vector>
 #include <cmath>
 #include <algorithm>
-#ifdef STYLE_UI_QA
+#if defined(STYLE_UI_QA) || defined(LIBERTY_AT_HYBRID_PREVIEW)
 #include "AudioTrackerTimeline.h"
+#endif
+#ifdef STYLE_UI_QA
 #include <chrono>
 #include <ctime>
 #if JUCE_WINDOWS
@@ -51,8 +53,8 @@ public:
   hits.clear();dragZones.clear();
   header(g);
   if(tab==0) bass(g);else if(tab==1)grooves(g);else if(tab==2)noteEditor(g);else if(tab==3)drumsKeys(g);else if(tab==4){
-#ifdef STYLE_UI_QA
-  if(qaHdSnapshot)qaHdPaint(g);else
+#if defined(STYLE_UI_QA) || defined(LIBERTY_AT_HYBRID_PREVIEW)
+  if(hdVisible())qaHdPaint(g);else
 #endif
   audioTracker(g);
  }else {box(g,{20,138,1500,550});label(g,u(tabs[tab]),{44,156,1400,45},28,ink,true);label(g,u("Écran en attente de reconstruction native selon la référence."),{44,210,1400,30},16,muted);}
@@ -62,18 +64,22 @@ public:
  void mouseDown(const juce::MouseEvent& e) override { syncUi();dispatchClick(point(e));if(tab==4&&atEditing&&atDragging&&e.mods.isPopupMenu()){atDragging=false;atChooseArt();}publishUi(); }
  void dispatchClick(juce::Point<float> p){
   hover=p;activeDrag=-1;grooveSlider=-1;grooveDragItem=-1;grooveDragging=false;editorDragging=false;editorDragIndex=-1;editorMarquee=false;dkSlider=-1;atSlider=-1;
-#ifdef STYLE_UI_QA
+#if defined(STYLE_UI_QA) || defined(LIBERTY_AT_HYBRID_PREVIEW)
   qaHdDragging=false;
-  if(!presetOpen&&tab==4&&qaHdSnapshot&&qaHdBegin(p)){repaint();return;}
+  if(!presetOpen&&tab==4&&hdVisible()&&qaHdBegin(p)){repaint();return;}
 #endif
   if(!presetOpen&&tab==0&&!allArts&&velocityBounds().contains(p)){activeDrag=13;setVelocity(p.x);repaint();return;}
   if(!presetOpen && !allArts && tab==0 && R(1203,618,278,20).contains(p)){activeDrag=12;values[12]=1.0f-juce::jlimit(0.0f,1.0f,(p.x-1203)/278);repaint();return;}
   for(int i=int(dragZones.size())-1;i>=0;--i)if(dragZones[size_t(i)].r.contains(p)){activeDrag=dragZones[size_t(i)].index;dragStart=p.y;dragValue=values[size_t(activeDrag)];return;}
   for(auto it=hits.rbegin();it!=hits.rend();++it)if(it->r.contains(p)){auto fn=it->fn;fn();repaint();return;}
  }
- void mouseDrag(const juce::MouseEvent& e) override { syncUi();dragTo(point(e));publishUi(); }
+ void mouseDrag(const juce::MouseEvent& e) override { syncUi();dragTo(point(e));
+#if defined(STYLE_UI_QA) || defined(LIBERTY_AT_HYBRID_PREVIEW)
+  if(qaHdDragging)return;
+#endif
+  publishUi(); }
  void dragTo(juce::Point<float> pos){
-#ifdef STYLE_UI_QA
+#if defined(STYLE_UI_QA) || defined(LIBERTY_AT_HYBRID_PREVIEW)
   if(qaHdDragging){qaHdUpdate(pos);return;}
 #endif
   if(tab==4&&!presetOpen&&atMarquee){atUpdateMarquee(pos);return;}
@@ -89,8 +95,8 @@ public:
   if(activeDrag>=0){values[size_t(activeDrag)]=juce::jlimit(0.0f,1.0f,dragValue+(dragStart-pos.y)/160.0f);repaint();}
  }
  void mouseUp(const juce::MouseEvent& e) override{
-#ifdef STYLE_UI_QA
-  if(qaHdDragging){qaHdFinish(point(e));return;}
+#if defined(STYLE_UI_QA) || defined(LIBERTY_AT_HYBRID_PREVIEW)
+  if(qaHdDragging){qaHdFinish(point(e));publishUi();return;}
 #endif
   if(atMarquee){atUpdateMarquee(point(e));atMarquee=false;repaint();}if(atDragging){atDragDelta=juce::roundToInt((point(e).x-atDragX)*atWindow()/1034.0f);atFinishDrag();publishUi();}if(grooveDragItem>=0){syncUi();finishGrooveDrag(point(e));publishUi();}activeDrag=-1;grooveSlider=-1;dkSlider=-1;atSlider=-1;if(editorDragging)editorFinishDrag();if(editorMarquee){editorMarquee=false;repaint();}}
  void mouseMove(const juce::MouseEvent& e) override {hover=point(e);repaint();}
@@ -894,6 +900,19 @@ public:
    record(w,"at-e2e-default-wav",imported&&atHasAnalysis&&atRate==rate&&atDuration==4000);
    auto original=atDetectedNotes();const auto bins=atPitch;const bool two=original.size()==2&&original[0].pitch==40&&original[1].pitch==43;
    record(w,"at-e2e-detected-pitches",two);
+#ifdef LIBERTY_AT_HYBRID_PREVIEW
+   record(w,"hd-import-ready",imported&&atHdReady&&qaHdTimeline.length()==at_timeline::Tick(count)*256&&qaHdTimeline.rate()==rate);
+   record(w,"hd-import-provenance",two&&qaHdTimeline.source().size()==2&&qaHdTimeline.source()[0].pitch==40&&qaHdTimeline.source()[1].pitch==43);
+   const auto beforeHd=qaHdTimeline.current();const bool hdChanged=qaHdTimeline.drag(0,at_timeline::Timeline::Edge::move,rate*256/100);
+   const auto hdSaved=qaHdTimeline.save();auto project=captureUi();
+   record(w,"hd-import-edit",hdChanged&&qaHdTimeline.current()!=beforeHd&&atDetectedNotes()==original);
+   atReset();restoreUi(project);
+   record(w,"hd-project-roundtrip",atHdReady&&qaHdTimeline.save()==hdSaved&&atDetectedNotes()==original);
+   record(w,"hd-project-history",atHdReady&&qaHdTimeline.step(false)&&qaHdTimeline.current()==beforeHd&&qaHdTimeline.step(true)&&qaHdTimeline.save()==hdSaved);
+   auto legacy=juce::JSON::parse(project);legacy.getDynamicObject()->removeProperty("audioTrackerHD");restoreUi(juce::JSON::toString(legacy,true));
+   record(w,"hd-legacy-project",!atHdReady&&atDetectedNotes()==original);
+   restoreUi(project);record(w,"hd-restore-again",atHdReady&&qaHdTimeline.save()==hdSaved);
+#endif
    atBeginEdit();atSelected=0;record(w,"at-e2e-edit-copy",two&&atEditing&&atEdited==original);
    const bool pitchChanged=two&&atEditOperation(1);record(w,"at-e2e-pitch-correction",pitchChanged&&atEdited.size()==2&&atEdited[0].pitch==41&&atPitch==bins);
    const bool velocityChanged=pitchChanged&&atChangeVelocity(-5);record(w,"at-e2e-velocity",velocityChanged&&atEdited[0].vel==juce::jlimit(1,127,original[0].vel-5));
@@ -974,7 +993,11 @@ public:
    qaHdSnapshot=false;
   }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
+  #ifdef LIBERTY_AT_HYBRID_PREVIEW
+  return checks==1512&&failures==0;
+#else
   return checks==1491&&failures==0;
+#endif
  }
 
 #endif
@@ -993,6 +1016,9 @@ private:
   object->setProperty("sections",juce::var(sections));object->setProperty("clips",juce::var(clips));object->setProperty("trackClips",juce::var(serializeClips()));object->setProperty("chords",juce::var(chords));
   juce::Array<juce::var> gf;for(bool v:grooveFavourites)gf.add(juce::var(v));object->setProperty("grooveFavourites",juce::var(gf));
   object->setProperty("audioTracker",encodeAT());object->setProperty("drumsKeys",encodeDK());object->setProperty("editorNotes",juce::var(serializeEditorNotes()));object->setProperty("editorCapacity",editorCapacity);if(editorMeter!=0)object->setProperty("editorMeter",editorMeter);if(editorBoundBar>=0&&editorBoundBar<16)object->setProperty("editorBinding",encodeClip(editorBoundBar,editorBoundClip));
+#ifdef LIBERTY_AT_HYBRID_PREVIEW
+  if(atHdReady&&!qaHdSnapshot)object->setProperty("audioTrackerHD",atHdEncode());
+#endif
   return juce::JSON::toString(juce::var(object.release()),true);
  }
  void restoreUi(const juce::String& json){
@@ -1010,7 +1036,14 @@ private:
   strings("sections",sectionNames);if(o->hasProperty("trackClips")){restoreClips(o->getProperty("trackClips"));}else migrateLegacyClips(o->getProperty("clips"));strings("chords",chordNames);
   auto gf=o->getProperty("grooveFavourites");if(auto* a=gf.getArray();a&&a->size()==9)for(int i=0;i<9;++i)if(a->getReference(i).isBool())grooveFavourites[size_t(i)]=bool(a->getReference(i));refreshGrooveSelection();groovePlaying=false;
   if(o->hasProperty("editorNotes")){int meter=number("editorMeter",0,0,2),spb=meter==0?16:12;int cap=number("editorCapacity",4*spb,24,128);if(cap==2*spb||cap==4*spb||cap==8*spb){auto old=editorCapacity,oldMeter=editorMeter;editorCapacity=cap;editorMeter=meter;if(!restoreEditorNotes(o->getProperty("editorNotes"))){editorCapacity=old;editorMeter=oldMeter;}}}editorStart=editorH=editorV=0;editorTop=52;editorMulti=false;editorSelection.clear();editorUndo.clear();editorRedo.clear();editorDragging=false;editorDragIndex=-1;editorDetach();editorLinkNotice.clear();if(o->hasProperty("editorBinding"))restoreEditorBinding(o->getProperty("editorBinding"));
-  if(o->hasProperty("audioTracker"))restoreAT(o->getProperty("audioTracker"));else atReset();atPlaying=false;atSlider=-1;
+  const bool trackerRestored=o->hasProperty("audioTracker")&&restoreAT(o->getProperty("audioTracker"));
+  if(!o->hasProperty("audioTracker"))atReset();atPlaying=false;atSlider=-1;
+#ifdef LIBERTY_AT_HYBRID_PREVIEW
+  atHdClear();
+  if(trackerRestored&&o->hasProperty("audioTrackerHD"))atHdRestore(o->getProperty("audioTrackerHD"));
+#else
+  juce::ignoreUnused(trackerRestored);
+#endif
   if(o->hasProperty("drumsKeys"))restoreDK(o->getProperty("drumsKeys"));dkPlaying=false;dkSlider=-1;
   undoTrack.clear();redoTrack.clear();play=false;beatPosition=0;activeDrag=-1;allArts=false;closePresets();repaint();
  }
@@ -1846,6 +1879,9 @@ private:
  juce::String atName,atNotice;int atRate=44100,atBits=24,atDuration=8889,atZoom=0,atStart=0,atQuant=0,atSlider=-1;bool atMarkers=true,atPlaying=false;double atPlayStart=0;
  std::unique_ptr<juce::FileChooser> atChooser;
  void atReset(){
+#ifdef LIBERTY_AT_HYBRID_PREVIEW
+ atHdClear();
+#endif
 #ifdef STYLE_UI_QA
  atQARecovered.fill(false);
 #endif
@@ -2071,14 +2107,19 @@ private:
  }
  #endif
  atEditClear();atPeaks=peaks;atRms=rms;atPitch=pitch;atConfidence=confidence;atPitchLevel=level;atHasAnalysis=true;atName=name.substring(0,80);atRate=juce::roundToInt(reader.sampleRate);atBits=int(reader.bitsPerSample);atDuration=juce::jmax(1,juce::roundToInt(1000.0*reader.lengthInSamples/reader.sampleRate));atZoom=atStart=0;atPlaying=false;atNotice=u("Analyse monophonique hors ligne · notes estimées · aucune sortie MIDI.");repaint();return true;}
- bool atImport(const juce::File& file,int windowMs=atDefaultImportMode){if(!file.hasFileExtension("wav;aif;aiff;flac")||file.getSize()<=0||file.getSize()>64*1024*1024){atNotice=u("Audio invalide ou supérieur à 64 Mio.");repaint();return false;}juce::AudioFormatManager fm;fm.registerBasicFormats();std::unique_ptr<juce::AudioFormatReader> reader(fm.createReaderFor(file));if(!reader||!atAnalyseReader(*reader,file.getFileName(),windowMs)){atNotice=u("Audio illisible ou hors limites : mono/stéréo, 30 s maximum.");repaint();return false;}return true;}
+ bool atImport(const juce::File& file,int windowMs=atDefaultImportMode){if(!file.hasFileExtension("wav;aif;aiff;flac")||file.getSize()<=0||file.getSize()>64*1024*1024){atNotice=u("Audio invalide ou supérieur à 64 Mio.");repaint();return false;}juce::AudioFormatManager fm;fm.registerBasicFormats();std::unique_ptr<juce::AudioFormatReader> reader(fm.createReaderFor(file));if(!reader||!atAnalyseReader(*reader,file.getFileName(),windowMs)){atNotice=u("Audio illisible ou hors limites : mono/stéréo, 30 s maximum.");repaint();return false;}
+#ifdef LIBERTY_AT_HYBRID_PREVIEW
+  atHdClear();
+  if(windowMs==atDefaultImportMode)atHdFromImport(reader->lengthInSamples);
+#endif
+  return true;}
  void atChoose(){atChooser=std::make_unique<juce::FileChooser>(u("Importer une prise audio"),juce::File{},"*.wav;*.aif;*.aiff;*.flac");atChooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,[safe=juce::Component::SafePointer<FoundationEditor>(this)](const juce::FileChooser& f){if(safe==nullptr||safe->tab!=4||safe->presetOpen)return;auto file=f.getResult();if(file.existsAsFile()){safe->syncUi();safe->atImport(file);safe->publishUi();}});}
  juce::var encodeAT()const{auto o=std::make_unique<juce::DynamicObject>();juce::Array<juce::var> peaks,rms,vals,pitch,confidence,level;for(int v:atPitch)pitch.add(v);for(int v:atConfidence)confidence.add(v);for(int v:atPitchLevel)level.add(v);for(int v:atPeaks)peaks.add(v);for(int v:atRms)rms.add(v);for(int v:atValues)vals.add(v);o->setProperty("peaks",peaks);o->setProperty("rms",rms);o->setProperty("pitch",pitch);o->setProperty("confidence",confidence);o->setProperty("pitchLevel",level);o->setProperty("hasAnalysis",atHasAnalysis);o->setProperty("values",vals);o->setProperty("name",atName);o->setProperty("rate",atRate);o->setProperty("bits",atBits);o->setProperty("duration",atDuration);o->setProperty("zoom",atZoom);o->setProperty("start",atStart);o->setProperty("quant",atQuant);o->setProperty("markers",atMarkers);if(atEditing){o->setProperty("editedNotes",atEncodeEdited());o->setProperty("editUndo",atEncodeHistory(atEditUndo));o->setProperty("editRedo",atEncodeHistory(atEditRedo));}return juce::var(o.release());}
  bool restoreAT(const juce::var& state){auto* o=state.getDynamicObject();if(!o)return false;auto peaks=atPeaks,rms=atRms;std::array<int,256> pitch{},confidence{},level{};bool analysed=false;auto vals=atValues;auto read=[&](const char* key,auto& a,int max){auto v=o->getProperty(key);auto* list=v.getArray();if(!list||list->size()!=int(a.size()))return false;for(int i=0;i<list->size();++i){auto n=list->getReference(i);if(!n.isInt()||int(n)<0||int(n)>max)return false;a[size_t(i)]=int(n);}return true;};auto num=[&](const char* key,int lo,int hi,int& dst){auto v=o->getProperty(key);if(!v.isInt()||int(v)<lo||int(v)>hi)return false;dst=int(v);return true;};int rate,bits,duration,zoom,start,quant;auto name=o->getProperty("name"),markers=o->getProperty("markers");if(!read("peaks",peaks,1000)||!read("values",vals,100)||!num("rate",8000,192000,rate)||!num("bits",1,64,bits)||!num("duration",1,30000,duration)||!num("zoom",0,2,zoom)||!num("start",0,255,start)||start>256-256/(1<<zoom)||!num("quant",0,3,quant)||!name.isString()||!markers.isBool())return false;if(o->hasProperty("rms")){if(!read("rms",rms,1000))return false;for(int i=0;i<256;++i)if(rms[size_t(i)]>peaks[size_t(i)])return false;}else rms.fill(0);if(o->hasProperty("hasAnalysis")){auto v=o->getProperty("hasAnalysis");if(!v.isBool()||!read("pitch",pitch,7100)||!read("confidence",confidence,100)||!read("pitchLevel",level,1000))return false;analysed=bool(v);for(int i=0;i<256;++i)if((pitch[size_t(i)]!=0&&pitch[size_t(i)]<2250)||(pitch[size_t(i)]==0&&confidence[size_t(i)]!=0))return false;}ATNotes edited;bool editing=o->hasProperty("editedNotes");if(editing&&(!analysed||name.toString().isEmpty()||!atDecodeEdited(o->getProperty("editedNotes"),edited)))return false;std::vector<ATNotes> undo,redo;if(!editing&&(o->hasProperty("editUndo")||o->hasProperty("editRedo")))return false;if(editing&&((o->hasProperty("editUndo")&&!atDecodeHistory(o->getProperty("editUndo"),undo))||(o->hasProperty("editRedo")&&!atDecodeHistory(o->getProperty("editRedo"),redo))))return false;atEditClear();atEditing=editing;atEdited=std::move(edited);atEditUndo=std::move(undo);atEditRedo=std::move(redo);atPeaks=peaks;atRms=rms;atPitch=pitch;atConfidence=confidence;atPitchLevel=level;atHasAnalysis=analysed;atValues=vals;atName=name.toString().substring(0,80);atRate=rate;atBits=bits;atDuration=duration;atZoom=zoom;atStart=start;atQuant=quant;atMarkers=bool(markers);atPlaying=false;atNotice.clear();if(atEditing){auto migrate=[this](ATNotes& notes){for(auto& n:notes)if(n.vel==0)n.vel=atSourceVelocity(n.start,n.end);};migrate(atEdited);for(auto& notes:atEditUndo)migrate(notes);for(auto& notes:atEditRedo)migrate(notes);}return true;}
  R atSliderBounds(int i)const{const float ys[]={354,390,426,462,499,535,597};return {1207,ys[i],277,13};}
  void atSetSlider(int i,float x){if(i<0||i>=7)return;auto r=atSliderBounds(i);atValues[size_t(i)]=juce::roundToInt(100*juce::jlimit(0.0f,1.0f,(x-r.getX())/r.getWidth()));atNotice.clear();repaint();}
-#ifdef STYLE_UI_QA
- // Qualification-only native view; all buttons execute real model operations.
+#if defined(STYLE_UI_QA) || defined(LIBERTY_AT_HYBRID_PREVIEW)
+ // Native HD view shared by QA and the opt-in hybrid preview.
  at_timeline::Timeline qaHdTimeline;
  bool qaHdSnapshot=false,qaHdOriginal=false;
  int qaHdSelected=-1,qaHdZoom=0;
@@ -2088,6 +2129,44 @@ private:
  at_timeline::Timeline::View qaHdDragView{};
  at_timeline::Timeline::Edge qaHdEdge=at_timeline::Timeline::Edge::move;
  at_timeline::Notes qaHdCandidate;
+ bool hdVisible()const{
+#ifdef LIBERTY_AT_HYBRID_PREVIEW
+  return qaHdSnapshot||(atHdReady&&atHdOpen);
+#else
+  return qaHdSnapshot;
+#endif
+ }
+#ifdef LIBERTY_AT_HYBRID_PREVIEW
+ bool atHdReady=false,atHdOpen=false;
+ static constexpr size_t atHdWordLimit=12000;
+ void atHdClear(){atHdReady=atHdOpen=false;qaHdDragging=false;qaHdCandidate.clear();qaHdTimeline={};qaHdSelected=-1;qaHdZoom=0;qaHdCentre=0;qaHdOriginal=false;}
+ bool atHdFromImport(juce::int64 samples){
+  using namespace at_timeline;
+  Notes notes;for(const auto& n:atDetectedNotes())notes.push_back({Tick(samples)*n.start,Tick(samples)*n.end,n.pitch,atNoteVelocity(n),int(notes.size()+1),false,-1});
+  if(!qaHdTimeline.reset(Tick(samples)*256,std::move(notes),atRate))return false;
+  atHdReady=true;qaHdCentre=qaHdTimeline.length()/2;return true;
+ }
+ juce::var atHdEncode()const{
+  juce::Array<juce::var> words;
+  for(auto word:qaHdTimeline.save())words.add(juce::var(juce::int64(word)));
+  auto object=std::make_unique<juce::DynamicObject>();object->setProperty("name",atName);object->setProperty("words",words);
+  return juce::var(object.release());
+ }
+ bool atHdRestore(const juce::var& state){
+  auto* o=state.getDynamicObject();if(!o||!atHasAnalysis||atName.isEmpty()||o->getProperty("name").toString()!=atName)return false;
+  auto value=o->getProperty("words");auto* words=value.getArray();if(!words||size_t(words->size())>atHdWordLimit)return false;
+  at_timeline::Timeline::State data;data.reserve(size_t(words->size()));
+  for(const auto& word:*words){if(!word.isInt()&&!word.isInt64())return false;data.push_back(at_timeline::Tick(juce::int64(word)));}
+  at_timeline::Timeline model;if(!model.restore(data)||model.rate()!=atRate||model.length()%256!=0||std::abs(1000.0*model.length()/(256.0*atRate)-atDuration)>0.501)return false;
+  qaHdTimeline=std::move(model);atHdReady=true;atHdOpen=false;qaHdCentre=qaHdTimeline.length()/2;return true;
+ }
+#endif
+ bool qaHdCommit(at_timeline::Notes candidate){
+#ifdef LIBERTY_AT_HYBRID_PREVIEW
+  if(atHdReady&&!qaHdSnapshot){auto next=qaHdTimeline;if(!next.apply(std::move(candidate)))return false;if(next.save().size()>atHdWordLimit){atNotice=u("Historique HD plein · annulez des corrections.");return false;}qaHdTimeline=std::move(next);return true;}
+#endif
+  return qaHdTimeline.apply(std::move(candidate));
+ }
  bool qaHdBegin(juce::Point<float> p){
   if(!R(148,368,1034,45).contains(p))return false;
   if(qaHdOriginal)return true;
@@ -2115,7 +2194,7 @@ private:
  void qaHdFinish(juce::Point<float> p){
   if(!qaHdDragging)return;
   qaHdUpdate(p);
-  if(qaHdCandidateValid&&!qaHdOriginal)qaHdTimeline.apply(std::move(qaHdCandidate));
+  if(qaHdCandidateValid&&!qaHdOriginal)qaHdCommit(std::move(qaHdCandidate));
   qaHdDragging=false;qaHdCandidate.clear();repaint();
  }
  at_timeline::Tick qaHdStep()const{return at_timeline::Tick(qaHdTimeline.rate())*256/100;}
@@ -2128,9 +2207,18 @@ private:
  void qaHdPaint(juce::Graphics& g){
   box(g,{20,138,1500,550},bg,border,4);label(g,u("AUDIO TRACKER · Qualification HD"),{42,151,1100,38},25,ink,true);
   label(g,u("Vue expérimentale native · modèle temporel indépendant"),{42,194,1100,25},14,muted);
+#ifdef LIBERTY_AT_HYBRID_PREVIEW
+  if(atHdOpen&&!qaHdSnapshot){
+   box(g,{42,151,1100,70},bg,bg,0);label(g,u("AUDIO TRACKER · Édition HD"),{42,151,1100,38},25,ink,true);
+   label(g,atName+u(" · détection initiale 256 segments · corrections indépendantes"),{42,194,1100,25},14,muted);
+   button(g,{1210,155,270,40},u("Retour à l’analyse"),false,[this]{atHdOpen=false;atNotice=u("Corrections HD conservées · transfert classique indépendant.");});
+  }
+#endif
   box(g,{42,242,1141,411},panel,border,4);
   auto view=qaHdTimeline.viewport(qaHdZoom,qaHdCentre);
   using T=at_timeline::Timeline;
+  button(g,{880,240,38,30},"<",false,[this]{auto v=qaHdTimeline.viewport(qaHdZoom,qaHdCentre);qaHdCentre=juce::jmax(at_timeline::Tick(0),qaHdCentre-(v.end-v.start)/2);});
+  button(g,{922,240,38,30},">",false,[this]{auto v=qaHdTimeline.viewport(qaHdZoom,qaHdCentre);qaHdCentre=juce::jmin(qaHdTimeline.length(),qaHdCentre+(v.end-v.start)/2);});
   button(g,{980,240,28,30},"-",false,[this]{qaHdZoom=juce::jmax(0,qaHdZoom-1);});
   button(g,{1006,240,28,30},"+",false,[this]{qaHdZoom=juce::jmin(8,qaHdZoom+1);});
   label(g,juce::String(1<<qaHdZoom)+"x",{1042,240,100,30},14,ice,true);
@@ -2152,18 +2240,25 @@ private:
   }
   label(g,qaHdDragging&&!qaHdCandidateValid?u("Déplacement refusé · chevauchement ou limite"):u("Glissez la note ou ses extrémités · précision HD"),{148,445,1034,25},13,muted);
   box(g,{1194,242,304,411},panel,border,4);label(g,u("CORRECTIONS HD"),{1210,258,270,30},16,ink,true);
-  auto change=[this](T::Edge edge){if(!qaHdOriginal)qaHdTimeline.drag(qaHdSelected,edge,qaHdStep());};
+  auto change=[this](T::Edge edge){if(!qaHdOriginal&&qaHdSelected>=0&&size_t(qaHdSelected)<qaHdTimeline.current().size()){auto candidate=qaHdTimeline.current();auto& n=candidate[size_t(qaHdSelected)];if(edge!=T::Edge::end)n.start+=qaHdStep();if(edge!=T::Edge::start)n.end+=qaHdStep();qaHdCommit(std::move(candidate));}};
   button(g,{1210,310,270,40},u("Déplacer +10 ms"),false,[change]{change(T::Edge::move);});
   button(g,{1210,355,270,40},u("Allonger +10 ms"),false,[change]{change(T::Edge::end);});
   button(g,{1210,400,270,40},u("Annuler"),false,[this]{if(!qaHdOriginal)qaHdTimeline.step(false);});
   button(g,{1210,445,270,40},u("Rétablir"),false,[this]{if(!qaHdOriginal)qaHdTimeline.step(true);});
   button(g,{1210,490,270,40},qaHdOriginal?u("A · Original"):u("B · Corrigé"),qaHdOriginal,[this]{qaHdOriginal=!qaHdOriginal;});
+#ifdef LIBERTY_AT_HYBRID_PREVIEW
+  if(atHdOpen&&!qaHdSnapshot)label(g,u("Corrections locales · transfert HD à venir"),{1210,590,270,36},12,muted);
+  else
+#endif
   label(g,u("Qualification uniquement"),{1210,590,270,22},12,muted);
  }
 #endif
  void audioTracker(juce::Graphics& g){
   box(g,{20,138,1500,550},bg,border,4);tracked(g,"05 / TRANSCRIPTION",{42,151,126,23},11,copper);box(g,{170,152,59,18},bg,border,3);g.setColour(ice);g.fillEllipse(176,159,4,4);tracked(g,u("APERÇU"),{185,152,42,18},9,muted);
   label(g,u("Analyse audio"),{42,176,920,39},28,ink,true);if(atName.isNotEmpty()&&atHasAnalysis){auto detected=atEffectiveNotes();int hints=int(std::count_if(detected.begin(),detected.end(),[this](const auto& n){return n.manualArt>0||(n.manualArt<0&&atArticulation(n).kind!=ATArt::none);}));label(g,juce::String(int(detected.size()))+u(" notes / ")+juce::String(hints)+u(" articulations"),{920,176,260,22},13,ice,true,juce::Justification::centredRight);}label(g,u("Visualisez les transitoires, les inflexions et les notes d'une prise de basse."),{42,216,1100,20},14,muted);
+#ifdef LIBERTY_AT_HYBRID_PREVIEW
+  if(atHdReady)button(g,{1190,151,188,32},u("Édition HD"),false,[this]{atHdOpen=true;atPlaying=false;});
+#endif
   button(g,{1190,194,113,32},"Transitoires",atMarkers,[this]{atMarkers=!atMarkers;});
   button(g,{1310,194,188,32},atName.isEmpty()?u("MIDI · Maquette"):u("Vers Song Track"),atCanAdd(),atCanAdd()?std::function<void()>([this]{atAdd();}):std::function<void()>{});
   box(g,{42,242,1141,411},panel,border,4);box(g,{51,248,385,34},bg,border,3);g.setColour(copper.withAlpha(.55f));for(int x=55;x<431;x+=8){g.drawHorizontalLine(249,float(x),float(x+4));g.drawHorizontalLine(280,float(x),float(x+4));}
