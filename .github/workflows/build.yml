@@ -71,8 +71,8 @@ jobs:
       # Never publish the preview binary under the standard artifact name.
       - name: Configure isolated hybrid preview
         run: cmake -S . -B build ${{ matrix.flags }} -DLIBERTY_AT_HYBRID_PREVIEW=ON
-      - name: Compile hybrid preview shared code and native QA
-        run: cmake --build build --config Release --target LaBasse StyleUIQA --parallel 3
+      - name: Compile hybrid preview plugin formats and native QA
+        run: cmake --build build --config Release --parallel 3
       - name: Verify hybrid preview default import and native UI
         run: ctest --test-dir build -C Release -R "TrackerImportMode|StyleNativeSnapshots" --output-on-failure --no-tests=error
       - uses: actions/upload-artifact@v4
@@ -84,4 +84,11 @@ jobs:
             style-ui-qa/*.csv
             style-ui-qa/*.txt
             style-ui-qa/di-default-import.json
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: La-Basse-Hybrid-Preview-EXPERIMENTAL-${{ matrix.arch }}
+          path: build/LaBasse_artefacts/Release/
           if-no-files-found: error

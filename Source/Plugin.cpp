@@ -736,7 +736,35 @@ public:
    bpm=oldBpm;beatsPerBar=oldBeats;if(!paintNow())return false;atReset();
   }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
-  return checks==1380&&failures==0;
+  // Actual imported PCM -> corrections -> stored clip -> editor, in both builds.
+  for(int w:{1157,1542,1928}){
+   qaState(14);setSize(w,juce::roundToInt(w*960.0/1542.0));if(!paintNow())return false;
+   const auto priorTrack=trackState();const int oldBpm=bpm,oldBeats=beatsPerBar;
+   bpm=120;beatsPerBar=4;editorDetach();trackClips={};undoTrack.clear();redoTrack.clear();selectedBar=0;atReset();
+   juce::MemoryOutputStream bytes;constexpr int rate=16000,count=rate*4;
+   bytes.write("RIFF",4);bytes.writeInt(36+count*2);bytes.write("WAVEfmt ",8);bytes.writeInt(16);bytes.writeShort(1);bytes.writeShort(1);bytes.writeInt(rate);bytes.writeInt(rate*2);bytes.writeShort(2);bytes.writeShort(16);bytes.write("data",4);bytes.writeInt(count*2);
+   for(int i=0;i<count;++i){const int pos=i% (rate*2);const bool voiced=pos>=rate/4&&pos<rate*5/4;const double hz=i<rate*2?82.406889:97.998859;const int local=pos-rate/4;const double env=voiced?juce::jlimit(0.0,1.0,juce::jmin(local/(rate*.005),(rate-local)/(rate*.008))):0.0;bytes.writeShort(short(12000*env*std::sin(6.283185307179586*hz*i/rate)));}
+   juce::TemporaryFile file(".wav");const bool imported=file.getFile().replaceWithData(bytes.getData(),bytes.getDataSize())&&atImport(file.getFile());
+   record(w,"at-e2e-default-wav",imported&&atHasAnalysis&&atRate==rate&&atDuration==4000);
+   auto original=atDetectedNotes();const auto bins=atPitch;const bool two=original.size()==2&&original[0].pitch==40&&original[1].pitch==43;
+   record(w,"at-e2e-detected-pitches",two);
+   atBeginEdit();atSelected=0;record(w,"at-e2e-edit-copy",two&&atEditing&&atEdited==original);
+   const bool pitchChanged=two&&atEditOperation(1);record(w,"at-e2e-pitch-correction",pitchChanged&&atEdited.size()==2&&atEdited[0].pitch==41&&atPitch==bins);
+   const bool velocityChanged=pitchChanged&&atChangeVelocity(-5);record(w,"at-e2e-velocity",velocityChanged&&atEdited[0].vel==juce::jlimit(1,127,original[0].vel-5));
+   const bool artChanged=velocityChanged&&atSetManualArt(23);const auto corrected=atEdited;record(w,"at-e2e-articulation",artChanged&&atTransferArt(corrected[0])==15);
+   atEditHistory(false);record(w,"at-e2e-correction-undo",artChanged&&atEdited.size()==2&&atEdited[0].manualArt!=23);
+   atEditHistory(true);record(w,"at-e2e-correction-redo",artChanged&&atEdited==corrected);
+   auto state=encodeAT();atReset();const bool restored=restoreAT(state);record(w,"at-e2e-state-restore",restored&&atEdited==corrected&&atPitch==bins&&!atEditUndo.empty());
+   atToggleCompare();record(w,"at-e2e-ab-readonly",restored&&atEffectiveNotes()==original&&!atCanAdd()&&!atSetManualArt(8));atToggleCompare();
+   atQuant=0;auto converted=atTransferNotes();record(w,"at-e2e-midi-notes",converted.size()==2&&converted[0].pitch==41&&converted[0].art==15&&converted[0].vel==corrected[0].vel&&converted[1].pitch==43);
+   const bool added=atAdd();record(w,"at-e2e-song-track",added&&trackClips[0].customNotes&&trackClips[0].notes==converted&&!atAdd());
+   const bool loaded=added&&editorLoadSelectedClip();record(w,"at-e2e-editor",loaded&&editorNotes==converted);editorDetach();
+   undoArrangement();record(w,"at-e2e-song-undo",added&&clipAt(trackClips,0)<0);
+   redoArrangement();record(w,"at-e2e-song-redo",added&&trackClips[0].notes==converted);
+   editorDetach();restoreTrack(priorTrack);undoTrack.clear();redoTrack.clear();bpm=oldBpm;beatsPerBar=oldBeats;atReset();
+  }
+  qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
+  return checks==1425&&failures==0;
  }
 
 #endif
