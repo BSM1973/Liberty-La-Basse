@@ -89,21 +89,40 @@ def measure(ref, pred, tolerance=50.0):
                 hint_confusion=[dict(expected=a, predicted=b, count=n) for (a,b),n in sorted(hints.items())])
 
 def analyse(exe, audio, window_ms=120):
-    require(window_ms in (0,100,120), "unsupported QA window")
+    require(window_ms in (0,1,100,120), "unsupported QA window")
     command=[str(exe), "--analyse-di", str(audio.resolve())]
     if window_ms==100:
         command.append("100")
     elif window_ms==0:
         command.append("adaptive")
+    elif window_ms==1:
+        command.append("adaptive100")
     result = subprocess.run(command,
                             capture_output=True, text=True, encoding="utf-8", timeout=120)
     require(result.returncode == 0, f"import failed ({result.returncode}): {audio.name}")
     output=json.loads(result.stdout)
     require(output["pitch_window_ms"]==window_ms,"analysis window mismatch")
-    require(output["analysis_mode"]==("adaptive_120_80_qa" if window_ms==0 else "fixed"),"analysis mode mismatch")
+    require(output["analysis_mode"]=={0:"adaptive_120_80_qa",1:"adaptive_100_80_qa",100:"fixed",120:"fixed"}[window_ms],"analysis mode mismatch")
     require(type(output["short_frames_selected"]) is int and 0<=output["short_frames_selected"]<=256,"invalid selection count")
-    require(window_ms==0 or output["short_frames_selected"]==0,"fixed analysis changed mode")
+    require(window_ms in (0,1) or output["short_frames_selected"]==0,"fixed analysis changed mode")
+    wall=output["analysis_wall_ms"]
+    cpu=output["analysis_process_cpu_ms"]
+    require(type(wall) in (float,int) and math.isfinite(wall) and wall>=0,"invalid wall timing")
+    require(cpu is None or (type(cpu) in (float,int) and math.isfinite(cpu) and cpu>=0),"invalid CPU timing")
     return output
+
+
+def timing(result):
+    return dict(wall_ms=result["analysis_wall_ms"],process_cpu_ms=result["analysis_process_cpu_ms"])
+
+def timing_summary(values):
+    wall=[v["wall_ms"] for v in values]
+    cpu=[v["process_cpu_ms"] for v in values if v["process_cpu_ms"] is not None]
+    return dict(measurements=len(values),cpu_measurements=len(cpu),
+                wall_total_ms=sum(wall),wall_median_ms=statistics.median(wall) if wall else None,
+                wall_max_ms=max(wall) if wall else None,
+                process_cpu_total_ms=sum(cpu) if cpu else None,
+                process_cpu_median_ms=statistics.median(cpu) if cpu else None)
 
 def run_manifest(path, exe, tolerance):
     data = json.loads(path.read_text(encoding="utf-8"))

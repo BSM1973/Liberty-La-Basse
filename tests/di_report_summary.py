@@ -2,6 +2,7 @@
 import json
 import pathlib
 import sys
+from di_benchmark import timing_summary
 
 def main():
     report = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
@@ -26,7 +27,10 @@ def main():
                    window_100ms_matches_spectral=sum(c["metrics"]["window_100ms"]["native_minus_spectral_midi"]==0 for c in clips),
                    window_100ms_segments=sum(c["metrics"]["window_100ms"]["note_segments"] for c in clips),
                    window_adaptive_matches_spectral=sum(c["metrics"]["window_adaptive"]["native_minus_spectral_midi"]==0 for c in clips),
-                   window_adaptive_segments=sum(c["metrics"]["window_adaptive"]["note_segments"] for c in clips))
+                   window_adaptive_segments=sum(c["metrics"]["window_adaptive"]["note_segments"] for c in clips),
+                   window_hybrid_matches_spectral=sum(c["metrics"]["window_hybrid"]["native_minus_spectral_midi"]==0 for c in clips),
+                   window_hybrid_segments=sum(c["metrics"]["window_hybrid"]["note_segments"] for c in clips),
+                   timings={key:timing_summary([c["metrics"]["timings"][key] for c in clips]) for key in ("fixed120","fixed100","adaptive120_80","adaptive100_80")})
     if summary != report["summary"]:
         raise ValueError("Report summary inconsistent with measured clips")
     print("DI_REPORT_SUMMARY", json.dumps(summary, sort_keys=True))
@@ -37,7 +41,7 @@ def main():
               segments=m["note_segments"], voiced_fraction=m["nominal_voiced_duration_fraction"],
               unpitched=m["unpitched_candidates"], spectral_status=m["spectral_reference"]["status"],
               spectral_delta=m["native_minus_spectral_midi"], windows=m["spectral_reference"]["windows"],
-              detected_notes=m["detected_notes"], attack_experiment=m["attack_experiment"], window_100ms=m["window_100ms"], window_adaptive=m["window_adaptive"]), sort_keys=True, allow_nan=False))
+              detected_notes=m["detected_notes"], attack_experiment=m["attack_experiment"], window_100ms=m["window_100ms"], window_adaptive=m["window_adaptive"],window_hybrid=m["window_hybrid"],timings=m["timings"]), sort_keys=True, allow_nan=False))
     print("DI_REPORT_LIMITATION nominal SFZ mapping only; no annotated phrase certification")
     return 0
 

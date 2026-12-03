@@ -8,7 +8,7 @@ import tempfile
 import urllib.parse
 import urllib.request
 
-from di_benchmark import analyse, require, validate_notes
+from di_benchmark import analyse, require, validate_notes, timing, timing_summary
 from di_spectral_reference import analyse_wave, self_test
 from di_attack_experiment import compare_isolated, self_test as attack_self_test
 
@@ -90,6 +90,14 @@ def main():
                     if measured is not None and am["detected_dominant_midi"] is not None else None)
                 am["short_frames_selected"]=adaptive["short_frames_selected"]
                 metrics["window_adaptive"]=am
+                hybrid=analyse(args.exe.resolve(),audio,1)
+                require(hybrid["duration_ms"]==native["duration_ms"],"hybrid duration mismatch")
+                hm=measure_isolated(hybrid,clip["sfz_keycenter"])
+                hm["native_minus_spectral_midi"]=(hm["detected_dominant_midi"]-measured
+                    if measured is not None and hm["detected_dominant_midi"] is not None else None)
+                hm["short_frames_selected"]=hybrid["short_frames_selected"]
+                metrics["window_hybrid"]=hm
+                metrics["timings"]={key:timing(value) for key,value in (("fixed120",native),("fixed100",candidate),("adaptive120_80",adaptive),("adaptive100_80",hybrid))}
                 report["clips"].append(dict(path=path, git_blob_sha1=clip["git_blob_sha1"], metrics=metrics))
         report["status"] = "MEASURED_ISOLATED_NOT_CERTIFIED"
         report["five_string_status"] = ("ISOLATED_MEASURED_DI_CHAIN_UNVERIFIED" if report["scope"]=="five_string_electric_bass_isolated" else "NOT_TESTED")
@@ -106,7 +114,10 @@ def main():
             window_100ms_matches_spectral=sum(c["metrics"]["window_100ms"]["native_minus_spectral_midi"]==0 for c in report["clips"]),
             window_100ms_segments=sum(c["metrics"]["window_100ms"]["note_segments"] for c in report["clips"]),
             window_adaptive_matches_spectral=sum(c["metrics"]["window_adaptive"]["native_minus_spectral_midi"]==0 for c in report["clips"]),
-            window_adaptive_segments=sum(c["metrics"]["window_adaptive"]["note_segments"] for c in report["clips"]))
+            window_adaptive_segments=sum(c["metrics"]["window_adaptive"]["note_segments"] for c in report["clips"]),
+            window_hybrid_matches_spectral=sum(c["metrics"]["window_hybrid"]["native_minus_spectral_midi"]==0 for c in report["clips"]),
+            window_hybrid_segments=sum(c["metrics"]["window_hybrid"]["note_segments"] for c in report["clips"]),
+            timings={key:timing_summary([c["metrics"]["timings"][key] for c in report["clips"]]) for key in ("fixed120","fixed100","adaptive120_80","adaptive100_80")})
     except Exception as exc:
         report["status"] = "SOURCE_OR_MEASUREMENT_FAILED"
         report["error"] = str(exc)

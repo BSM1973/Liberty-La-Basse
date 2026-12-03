@@ -12,7 +12,7 @@ import struct
 import tempfile
 import urllib.parse
 import wave
-from di_benchmark import analyse, measure, require, validate_notes
+from di_benchmark import analyse, measure, require, validate_notes, timing, timing_summary
 from di_isolated_reference import download_verified
 from di_attack_experiment import compare_isolated
 
@@ -92,6 +92,9 @@ def run_case(exe, root, name, events, provider, source):
     adaptive=analyse(exe,path,0)
     validate_notes(adaptive["notes"],adaptive["duration_ms"])
     require(adaptive["duration_ms"]==native["duration_ms"],"adaptive duration mismatch")
+    hybrid=analyse(exe,path,1)
+    validate_notes(hybrid["notes"],hybrid["duration_ms"])
+    require(hybrid["duration_ms"]==native["duration_ms"],"hybrid duration mismatch")
     # The isolation experiment must never be enabled for phrase scopes.
     guarded=compare_isolated(pred,ref[-1]["pitch"] if ref else None,"controlled_phrase")
     require(not guarded["changed"] and guarded["candidate_notes"]==pred,"phrase guard violated")
@@ -105,6 +108,9 @@ def run_case(exe, root, name, events, provider, source):
                 candidate_unpitched=len(candidate["unpitched_candidates"]),
                 adaptive_predicted=adaptive["notes"],adaptive_metrics=measure(ref,adaptive["notes"],50),
                 adaptive_short_frames=adaptive["short_frames_selected"],adaptive_unpitched=len(adaptive["unpitched_candidates"]),
+                hybrid_predicted=hybrid["notes"],hybrid_metrics=measure(ref,hybrid["notes"],50),
+                hybrid_short_frames=hybrid["short_frames_selected"],hybrid_unpitched=len(hybrid["unpitched_candidates"]),
+                timings={key:timing(value) for key,value in (("fixed120",native),("fixed100",candidate),("adaptive120_80",adaptive),("adaptive100_80",hybrid))},
                 unpitched_candidates=len(native["unpitched_candidates"]),
                 guarded_unchanged=True,misapplied_isolation_would_change=unsafe["changed"],
                 misapplied_metrics=measure(ref,unsafe["candidate_notes"],50))
@@ -159,6 +165,8 @@ def main():
         totals[source]=dict(cases=len(group),**{k:sum(r["metrics"][k] for r in group) for k in keys})
         totals[source]["candidate_100ms"]={k:sum(r["candidate_metrics"][k] for r in group) for k in keys}
         totals[source]["candidate_adaptive"]={k:sum(r["adaptive_metrics"][k] for r in group) for k in keys}
+        totals[source]["candidate_hybrid"]={k:sum(r["hybrid_metrics"][k] for r in group) for k in keys}
+        totals[source]["timings"]={key:timing_summary([r["timings"][key] for r in group]) for key in ("fixed120","fixed100","adaptive120_80","adaptive100_80")}
     report=dict(status="MEASURED_CONTROLLED_NOT_CERTIFIED",real_performed_phrase_status="NOT_TESTED",
                 onset_tolerance_ms=50,guarded_cases=len(rows),totals=totals,clips=rows)
     args.report.parent.mkdir(parents=True,exist_ok=True)

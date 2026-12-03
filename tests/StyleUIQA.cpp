@@ -37,7 +37,7 @@ int main(int argc,char** argv){
  std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
  std::unique_ptr<juce::AudioProcessorEditor> editor(processor->createEditor());
  if(!editor)return 1;
- if((argc==3||argc==4)&&juce::String(argv[1])=="--analyse-di"){int windowMs=120;if(argc==4){if(juce::String(argv[3])=="100")windowMs=100;else if(juce::String(argv[3])=="adaptive")windowMs=0;else return 14;}juce::String result;if(!runStyleAcousticExport(*editor,juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(argv[2])),result,windowMs)){std::cerr<<"DI import failed\n";return 13;}std::cout<<result.toRawUTF8()<<"\n";return 0;}
+ if((argc==3||argc==4)&&juce::String(argv[1])=="--analyse-di"){int windowMs=120;if(argc==4){if(juce::String(argv[3])=="100")windowMs=100;else if(juce::String(argv[3])=="adaptive")windowMs=0;else if(juce::String(argv[3])=="adaptive100")windowMs=1;else return 14;}juce::String result;if(!runStyleAcousticExport(*editor,juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(argv[2])),result,windowMs)){std::cerr<<"DI import failed\n";return 13;}std::cout<<result.toRawUTF8()<<"\n";return 0;}
  if(argc!=1)return 14;
  auto out=juce::File::getCurrentWorkingDirectory().getChildFile("style-ui-qa");
  if(out.createDirectory().failed())return 2;
