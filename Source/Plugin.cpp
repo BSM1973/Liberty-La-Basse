@@ -62,6 +62,10 @@ public:
  void mouseDown(const juce::MouseEvent& e) override { syncUi();dispatchClick(point(e));if(tab==4&&atEditing&&atDragging&&e.mods.isPopupMenu()){atDragging=false;atChooseArt();}publishUi(); }
  void dispatchClick(juce::Point<float> p){
   hover=p;activeDrag=-1;grooveSlider=-1;grooveDragItem=-1;grooveDragging=false;editorDragging=false;editorDragIndex=-1;editorMarquee=false;dkSlider=-1;atSlider=-1;
+#ifdef STYLE_UI_QA
+  qaHdDragging=false;
+  if(!presetOpen&&tab==4&&qaHdSnapshot&&qaHdBegin(p)){repaint();return;}
+#endif
   if(!presetOpen&&tab==0&&!allArts&&velocityBounds().contains(p)){activeDrag=13;setVelocity(p.x);repaint();return;}
   if(!presetOpen && !allArts && tab==0 && R(1203,618,278,20).contains(p)){activeDrag=12;values[12]=1.0f-juce::jlimit(0.0f,1.0f,(p.x-1203)/278);repaint();return;}
   for(int i=int(dragZones.size())-1;i>=0;--i)if(dragZones[size_t(i)].r.contains(p)){activeDrag=dragZones[size_t(i)].index;dragStart=p.y;dragValue=values[size_t(activeDrag)];return;}
@@ -69,6 +73,9 @@ public:
  }
  void mouseDrag(const juce::MouseEvent& e) override { syncUi();dragTo(point(e));publishUi(); }
  void dragTo(juce::Point<float> pos){
+#ifdef STYLE_UI_QA
+  if(qaHdDragging){qaHdUpdate(pos);return;}
+#endif
   if(tab==4&&!presetOpen&&atMarquee){atUpdateMarquee(pos);return;}
   if(tab==4&&!presetOpen&&atDragging){atDragDelta=juce::roundToInt((pos.x-atDragX)*atWindow()/1034.0f);repaint();return;}
   if(tab==4&&!presetOpen&&atSlider>=0){atSetSlider(atSlider,pos.x);return;}
@@ -81,7 +88,11 @@ public:
   if(activeDrag==12){values[12]=1.0f-juce::jlimit(0.0f,1.0f,(pos.x-1203)/278);repaint();return;}
   if(activeDrag>=0){values[size_t(activeDrag)]=juce::jlimit(0.0f,1.0f,dragValue+(dragStart-pos.y)/160.0f);repaint();}
  }
- void mouseUp(const juce::MouseEvent& e) override{if(atMarquee){atUpdateMarquee(point(e));atMarquee=false;repaint();}if(atDragging){atDragDelta=juce::roundToInt((point(e).x-atDragX)*atWindow()/1034.0f);atFinishDrag();publishUi();}if(grooveDragItem>=0){syncUi();finishGrooveDrag(point(e));publishUi();}activeDrag=-1;grooveSlider=-1;dkSlider=-1;atSlider=-1;if(editorDragging)editorFinishDrag();if(editorMarquee){editorMarquee=false;repaint();}}
+ void mouseUp(const juce::MouseEvent& e) override{
+#ifdef STYLE_UI_QA
+  if(qaHdDragging){qaHdFinish(point(e));return;}
+#endif
+  if(atMarquee){atUpdateMarquee(point(e));atMarquee=false;repaint();}if(atDragging){atDragDelta=juce::roundToInt((point(e).x-atDragX)*atWindow()/1034.0f);atFinishDrag();publishUi();}if(grooveDragItem>=0){syncUi();finishGrooveDrag(point(e));publishUi();}activeDrag=-1;grooveSlider=-1;dkSlider=-1;atSlider=-1;if(editorDragging)editorFinishDrag();if(editorMarquee){editorMarquee=false;repaint();}}
  void mouseMove(const juce::MouseEvent& e) override {hover=point(e);repaint();}
  void mouseExit(const juce::MouseEvent&) override {hover={-100,-100};repaint();}
  void mouseDoubleClick(const juce::MouseEvent& e) override {syncUi();if(presetOpen){auto pos=point(e);if(R(402,378,610,273).contains(pos)){int row=int((pos.y-378)/39);for(int i=0;i<int(presets.size());++i)if(visiblePreset(i)){if(row--==0){selectPreset(i);closePresets();repaint();break;}}}}else if(!allArts){auto pos=point(e);for(const auto& d:dragZones)if(d.r.contains(pos)){values[size_t(d.index)]=defaults[size_t(d.index)];repaint();break;}}publishUi();}
@@ -92,7 +103,7 @@ public:
   selectPreset(2);art=21;selectFret(3,10);velocity=117;values[1]=.31f;values[12]=.82f;favourites[2]=true;bpm=147;beatsPerBar=3;mode=1;collapsed=true;follow=false;loop=false;
   editTrack(0,12,"Pocket Motif");editTrack(1,12,u("Pré-refrain"));editTrack(2,12,"G7");resetGrooveFilters();trackClips={};selectGroove(5);grooveVariation=2;grooveSwing=63;grooveHuman=41;grooveTempo=111;insertGroove(5,1);selectGroove(3);insertGroove(3,8);grooveFavourites[5]=true;editorNotes=demoEditorNotes();editorSelected=3;editorChange(4,119);editorAdd(63,40);TrackClip custom{"Edited Demo",4};custom.customNotes=true;custom.notes=editorNotes;putClip(4,custom);selectedBar=4;editorLoadSelectedClip();editorSelected=0;editorChange(4,123);dkTake=1;dkValues[0]=67;dkSteps[0]^=2;publishUi();
  }
- void qaState(int state){qaHdSnapshot=false;if(qaClipSnapshot){trackClips=qaSavedClips;qaClipSnapshot=false;}setTab(state>=14?4:state>=10?3:state>=8?2:state>=5?1:0);mode=state==1?1:0;allArts=state==2;closePresets();collapsed=state==4;if(state==3)openPresets();if(state>=5&&state<=7){resetGrooveFilters();rhythmOpen=state==6;grooveAuto=false;grooveSwing=16;grooveHuman=12;grooveVariation=0;selectGroove(0);grooveTempo=grooveBank[0].tempo;groovePlaying=false;}
+ void qaState(int state){qaHdDragging=false;qaHdSnapshot=false;if(qaClipSnapshot){trackClips=qaSavedClips;qaClipSnapshot=false;}setTab(state>=14?4:state>=10?3:state>=8?2:state>=5?1:0);mode=state==1?1:0;allArts=state==2;closePresets();collapsed=state==4;if(state==3)openPresets();if(state>=5&&state<=7){resetGrooveFilters();rhythmOpen=state==6;grooveAuto=false;grooveSwing=16;grooveHuman=12;grooveVariation=0;selectGroove(0);grooveTempo=grooveBank[0].tempo;groovePlaying=false;}
   if(state==6){for(int j=0;j<16;++j)if(grooveVisualNote(2,j,0))rhythmMask|=1u<<j;refreshGrooveSelection();}
   if(state==7){qaSavedClips=trackClips;qaClipSnapshot=true;trackClips={};trackClips[0]={u(grooveBank[5].name),2,5,1,25,18,82};trackClips[2]={u(grooveBank[0].name),4,0,0,16,12,96};trackClips[6]={u(grooveBank[3].name),8,3,2,35,20,108};selectedBar=0;}
   if(state>=14){atReset();if(state==15){atZoom=1;atMarkers=false;atStart=64;}if(state==16||state==17){atName=u("Test synthétique.wav");atHasAnalysis=true;atDuration=4000;atValues[5]=20;atPitch.fill(0);atConfidence.fill(0);atPitchLevel.fill(0);atPeaks.fill(0);atRms.fill(0);for(int i=16;i<80;++i){atPitch[size_t(i)]=4000;atConfidence[size_t(i)]=100;atPitchLevel[size_t(i)]=500;atPeaks[size_t(i)]=650;atRms[size_t(i)]=450;}for(int i=112;i<176;++i){atPitch[size_t(i)]=4300;atConfidence[size_t(i)]=100;atPitchLevel[size_t(i)]=250;atPeaks[size_t(i)]=400;atRms[size_t(i)]=200;}atBeginEdit();atSelected=0;atSetManualArt(23);atChangeVelocity(10);if(state==17)atToggleCompare();}}
@@ -924,10 +935,46 @@ public:
    dispatchClick({1230,510});record(w,"hd-native-corrected",!qaHdOriginal);
    at_timeline::Timeline restored;record(w,"hd-native-state",restored.restore(qaHdTimeline.save())&&restored.current()==corrected&&restored.source()==prior);
    record(w,"hd-native-nonoverlap",at_timeline::Timeline::valid(corrected,qaHdTimeline.length()));
-   record(w,"hd-native-paint",paintNow());qaHdSnapshot=false;
+   record(w,"hd-native-paint",paintNow());
+   qaHdSetup(false);if(!paintNow())return false;
+   using T=at_timeline::Timeline;const auto initial=qaHdTimeline.current();
+   const auto full=qaHdTimeline.viewport(qaHdZoom,qaHdCentre);
+   auto px=[&](at_timeline::Tick t){return 148.0f+float(T::toPixel(t,full,1034));};
+   const float dx=1034.0f/32;
+   const float centre=px((initial[0].start+initial[0].end)/2);
+   auto delta=[&](float a,float b){return T::fromPixel(b-148,full,1034)-T::fromPixel(a-148,full,1034);};
+   dispatchClick({centre,390});dragTo({centre+dx/2,390});dragTo({centre+dx,390});
+   record(w,"hd-drag-preview",qaHdDragging&&qaHdCandidateValid&&qaHdTimeline.current()==initial&&qaHdCandidate[0].start==initial[0].start+delta(centre,centre+dx));
+   qaHdFinish({centre+dx,390});auto moved=qaHdTimeline.current();
+   record(w,"hd-drag-move",!qaHdDragging&&moved[0].start==initial[0].start+delta(centre,centre+dx)&&moved[0].end-moved[0].start==initial[0].end-initial[0].start);
+   record(w,"hd-drag-one-undo",qaHdTimeline.step(false)&&qaHdTimeline.current()==initial&&!qaHdTimeline.step(false));
+   record(w,"hd-drag-redo",qaHdTimeline.step(true)&&qaHdTimeline.current()==moved);
+   if(!paintNow())return false;
+   float left=px(moved[0].start)+2;
+   dispatchClick({left,390});dragTo({left-dx,390});qaHdFinish({left-dx,390});
+   auto resized=qaHdTimeline.current();
+   record(w,"hd-drag-start",resized[0].start==moved[0].start+delta(left,left-dx)&&resized[0].end==moved[0].end);
+   if(!paintNow())return false;
+   float right=px(resized[0].end)-2;
+   dispatchClick({right,390});dragTo({right+dx/2,390});qaHdFinish({right+dx/2,390});
+   auto extended=qaHdTimeline.current();
+   record(w,"hd-drag-end",extended[0].end==resized[0].end+delta(right,right+dx/2)&&extended[0].start==resized[0].start);
+   if(!paintNow())return false;
+   right=px(extended[0].end)-2;auto savedHD=qaHdTimeline.save();
+   dispatchClick({right,390});dragTo({right+3*dx,390});
+   record(w,"hd-drag-collision-preview",qaHdDragging&&!qaHdCandidateValid);
+   qaHdFinish({right+3*dx,390});record(w,"hd-drag-collision-veto",qaHdTimeline.save()==savedHD);
+   qaHdOriginal=true;if(!paintNow())return false;
+   dispatchClick({centre,390});dragTo({centre+dx,390});qaHdFinish({centre+dx,390});
+   record(w,"hd-drag-original-lock",!qaHdDragging&&qaHdTimeline.save()==savedHD);
+   qaHdOriginal=false;if(!paintNow())return false;
+   const float mid=px((extended[0].start+extended[0].end)/2);
+   dispatchClick({mid,390});qaHdFinish({mid,390});
+   record(w,"hd-drag-noop",qaHdTimeline.save()==savedHD);
+   qaHdSnapshot=false;
   }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
-  return checks==1461&&failures==0;
+  return checks==1491&&failures==0;
  }
 
 #endif
@@ -2036,12 +2083,47 @@ private:
  bool qaHdSnapshot=false,qaHdOriginal=false;
  int qaHdSelected=-1,qaHdZoom=0;
  at_timeline::Tick qaHdCentre=0;
+ bool qaHdDragging=false,qaHdCandidateValid=false;
+ float qaHdAnchor=0;
+ at_timeline::Timeline::View qaHdDragView{};
+ at_timeline::Timeline::Edge qaHdEdge=at_timeline::Timeline::Edge::move;
+ at_timeline::Notes qaHdCandidate;
+ bool qaHdBegin(juce::Point<float> p){
+  if(!R(148,368,1034,45).contains(p))return false;
+  if(qaHdOriginal)return true;
+  using T=at_timeline::Timeline;
+  auto view=qaHdTimeline.viewport(qaHdZoom,qaHdCentre);
+  qaHdSelected=qaHdTimeline.noteAt(T::fromPixel(p.x-148,view,1034));
+  if(qaHdSelected<0)return true;
+  const auto& n=qaHdTimeline.current()[size_t(qaHdSelected)];
+  const auto left=T::toPixel(n.start,view,1034),right=T::toPixel(n.end,view,1034);
+  const double handle=std::min(7.0,(right-left)/3.0);
+  qaHdEdge=n.start>=view.start&&std::abs(p.x-148-left)<=handle?T::Edge::start:
+      n.end<=view.end&&std::abs(p.x-148-right)<=handle?T::Edge::end:T::Edge::move;
+  qaHdAnchor=p.x;qaHdDragView=view;qaHdDragging=true;qaHdCandidateValid=true;qaHdCandidate=qaHdTimeline.current();return true;
+ }
+ void qaHdUpdate(juce::Point<float> p){
+  if(!qaHdDragging)return;
+  using T=at_timeline::Timeline;
+  const auto delta=T::fromPixel(p.x-148,qaHdDragView,1034)-T::fromPixel(qaHdAnchor-148,qaHdDragView,1034);
+  qaHdCandidate=qaHdTimeline.current();
+  auto& n=qaHdCandidate[size_t(qaHdSelected)];
+  if(qaHdEdge!=T::Edge::end)n.start+=delta;
+  if(qaHdEdge!=T::Edge::start)n.end+=delta;
+  qaHdCandidateValid=qaHdTimeline.provenance(qaHdCandidate);repaint();
+ }
+ void qaHdFinish(juce::Point<float> p){
+  if(!qaHdDragging)return;
+  qaHdUpdate(p);
+  if(qaHdCandidateValid&&!qaHdOriginal)qaHdTimeline.apply(std::move(qaHdCandidate));
+  qaHdDragging=false;qaHdCandidate.clear();repaint();
+ }
  at_timeline::Tick qaHdStep()const{return at_timeline::Tick(qaHdTimeline.rate())*256/100;}
  void qaHdSetup(bool zoomed){
   using namespace at_timeline;
   const Tick sec=16000*256;
   Notes n{{sec/4,sec,40,90,1,false,-1},{sec*5/4,sec*2,43,86,2,true,-1,2,80},{sec*9/4,sec*3,45,95,3,false,-1}};
-  qaHdTimeline.reset(4*sec,n,16000);qaHdSelected=zoomed?0:-1;qaHdZoom=zoomed?2:0;qaHdCentre=zoomed?sec/2:sec;qaHdOriginal=false;
+  qaHdDragging=false;qaHdCandidate.clear();qaHdTimeline.reset(4*sec,n,16000);qaHdSelected=zoomed?0:-1;qaHdZoom=zoomed?2:0;qaHdCentre=zoomed?sec/2:sec;qaHdOriginal=false;
  }
  void qaHdPaint(juce::Graphics& g){
   box(g,{20,138,1500,550},bg,border,4);label(g,u("AUDIO TRACKER · Qualification HD"),{42,151,1100,38},25,ink,true);
@@ -2052,7 +2134,7 @@ private:
   button(g,{980,240,28,30},"-",false,[this]{qaHdZoom=juce::jmax(0,qaHdZoom-1);});
   button(g,{1006,240,28,30},"+",false,[this]{qaHdZoom=juce::jmin(8,qaHdZoom+1);});
   label(g,juce::String(1<<qaHdZoom)+"x",{1042,240,100,30},14,ice,true);
-  const auto& notes=qaHdOriginal?qaHdTimeline.source():qaHdTimeline.current();
+  const auto& notes=qaHdOriginal?qaHdTimeline.source():(qaHdDragging&&qaHdCandidateValid?qaHdCandidate:qaHdTimeline.current());
   label(g,juce::String(int(notes.size()))+u(" notes · coordonnées haute résolution"),{148,280,1034,24},14,muted);
   g.setColour(border);for(int i=0;i<=8;++i){const float x=148+i*1034.0f/8;g.drawVerticalLine(int(x),315,560);}
   box(g,{148,355,1034,70},bg,border,3);
@@ -2062,9 +2144,13 @@ private:
    R rect{x,368,juce::jmax(1.0f,end-x),45};
    box(g,rect,int(i)==qaHdSelected&&!qaHdOriginal?ice:copper,border,3);
    if(rect.getWidth()>70)label(g,noteName(n.pitch)+(n.ambiguous?" ?":""),rect.reduced(4,0),12,bg,true);
-   hit(rect,[this,intIndex=int(i)]{if(!qaHdOriginal)qaHdSelected=intIndex;});
+   if(!qaHdOriginal&&rect.getWidth()>18){
+    g.setColour(bg.withAlpha(.65f));
+    if(n.start>=view.start)g.drawVerticalLine(int(x+5),378,403);
+    if(n.end<=view.end)g.drawVerticalLine(int(end-5),378,403);
+   }
   }
-  label(g,u("Les notes restent à leur position exacte lors du zoom."),{148,445,1034,25},13,muted);
+  label(g,qaHdDragging&&!qaHdCandidateValid?u("Déplacement refusé · chevauchement ou limite"):u("Glissez la note ou ses extrémités · précision HD"),{148,445,1034,25},13,muted);
   box(g,{1194,242,304,411},panel,border,4);label(g,u("CORRECTIONS HD"),{1210,258,270,30},16,ink,true);
   auto change=[this](T::Edge edge){if(!qaHdOriginal)qaHdTimeline.drag(qaHdSelected,edge,qaHdStep());};
   button(g,{1210,310,270,40},u("Déplacer +10 ms"),false,[change]{change(T::Edge::move);});
