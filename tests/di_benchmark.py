@@ -89,7 +89,7 @@ def measure(ref, pred, tolerance=50.0):
                 hint_confusion=[dict(expected=a, predicted=b, count=n) for (a,b),n in sorted(hints.items())])
 
 def analyse(exe, audio, window_ms=120):
-    require(window_ms in (0,1,100,120), "unsupported QA window")
+    require(window_ms in (0,1,2,3,100,120), "unsupported QA window")
     command=[str(exe), "--analyse-di", str(audio.resolve())]
     if window_ms==100:
         command.append("100")
@@ -97,20 +97,34 @@ def analyse(exe, audio, window_ms=120):
         command.append("adaptive")
     elif window_ms==1:
         command.append("adaptive100")
+    elif window_ms==2:
+        command.append("adaptive100fast")
+    elif window_ms==3:
+        command.append("recovery70")
     result = subprocess.run(command,
                             capture_output=True, text=True, encoding="utf-8", timeout=120)
     require(result.returncode == 0, f"import failed ({result.returncode}): {audio.name}")
     output=json.loads(result.stdout)
     require(output["pitch_window_ms"]==window_ms,"analysis window mismatch")
-    require(output["analysis_mode"]=={0:"adaptive_120_80_qa",1:"adaptive_100_80_qa",100:"fixed",120:"fixed"}[window_ms],"analysis mode mismatch")
+    require(output["analysis_mode"]=={0:"adaptive_120_80_qa",1:"adaptive_100_80_qa",2:"adaptive_100_80_pruned_qa",3:"adaptive_100_80_recovery_qa",100:"fixed",120:"fixed"}[window_ms],"analysis mode mismatch")
     require(type(output["short_frames_selected"]) is int and 0<=output["short_frames_selected"]<=256,"invalid selection count")
-    require(window_ms in (0,1) or output["short_frames_selected"]==0,"fixed analysis changed mode")
+    require(window_ms in (0,1,2,3) or output["short_frames_selected"]==0,"fixed analysis changed mode")
+    for key in ("short_frames_evaluated","rescued_frames"):
+        require(type(output[key]) is int and 0<=output[key]<=256,"invalid frame count")
+    require(output["short_frames_selected"]<=output["short_frames_evaluated"],"selection exceeds evaluations")
+    require(window_ms==3 or output["rescued_frames"]==0,"unexpected recovery")
+    require(isinstance(output["pitch_bins"],list) and len(output["pitch_bins"])==256,"invalid bin export")
     wall=output["analysis_wall_ms"]
     cpu=output["analysis_process_cpu_ms"]
     require(type(wall) in (float,int) and math.isfinite(wall) and wall>=0,"invalid wall timing")
     require(cpu is None or (type(cpu) in (float,int) and math.isfinite(cpu) and cpu>=0),"invalid CPU timing")
     return output
 
+
+def require_equivalent_hybrid(original,pruned):
+    for key in ("duration_ms","bin_ms","sample_rate","pitch_bins","notes","unpitched_candidates","short_frames_selected"):
+        require(original[key]==pruned[key],"pruned hybrid differs: "+key)
+    require(pruned["short_frames_evaluated"]<=original["short_frames_evaluated"],"pruning increased evaluations")
 
 def timing(result):
     return dict(wall_ms=result["analysis_wall_ms"],process_cpu_ms=result["analysis_process_cpu_ms"])

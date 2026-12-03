@@ -49,7 +49,7 @@ def self_test():
 def enrich(row):
     ref=row["reference"]
     modes={"fixed120":row["predicted"],"fixed100":row["candidate_predicted"],
-           "adaptive120_80":row["adaptive_predicted"],"adaptive100_80":row["hybrid_predicted"]}
+           "adaptive120_80":row["adaptive_predicted"],"adaptive100_80":row["hybrid_predicted"],"recovery70":row["recovery_predicted"]}
     row["duration_metrics"]={k:overlap_metrics(ref,v) for k,v in modes.items()}
     row["onset_tolerance_sensitivity"]={k:{str(t):measure(ref,v,t) for t in (25,50,75)} for k,v in modes.items()}
     return row
@@ -104,7 +104,7 @@ def main():
     for source in ("heldout_generated","heldout_DI_montage"):
         group=[r for r in rows if r["source"]==source]
         totals[source]={}
-        for mode in ("fixed120","fixed100","adaptive120_80","adaptive100_80"):
+        for mode in ("fixed120","fixed100","adaptive120_80","adaptive100_80","recovery70"):
             duration={k:sum(r["duration_metrics"][mode][k] for r in group) for k in (
                 "reference_ms","predicted_ms","correct_pitch_ms","wrong_pitch_ms","octave_error_ms","missed_voiced_ms","spurious_voiced_ms")}
             denom=duration["reference_ms"]+duration["predicted_ms"]
