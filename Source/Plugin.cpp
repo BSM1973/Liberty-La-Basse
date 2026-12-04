@@ -335,7 +335,7 @@ public:
       const double hz=440.0*std::pow(2.0,(pitch-69)/12.0);
       if(hi-lo>=sr*.020&&hi-lo<=sr*.130&&(hi-lo)*hz/sr>=(deepBass?2.08:pitch<40?3.0:2.3)&&lo>=gapStart&&hi<=gapEnd&&
          (pitch!=leftPitch||lo-gapStart>=sr*.020)&&(pitch!=rightPitch||gapEnd-hi>=sr*.020)&&
-         (extra.empty()||lo>=extra.back().end)&&result.notes.size()+extra.size()<1024){
+         std::none_of(extra.begin(),extra.end(),[&](const auto& n){return lo<n.end&&hi>n.start;})&&result.notes.size()+extra.size()<1024){
        const int vel=juce::jlimit(1,127,juce::roundToInt(127*std::sqrt(level/1000.0)));
        extra.push_back({double(lo),double(hi),double(lo),double(hi),pitch,vel,0,0,cents,false,-1,0});
       }
@@ -354,8 +354,9 @@ public:
      if(p!=pitch){finish();first=k;pitch=p;cents=estimate.cents;}
      last=k;++hits;level=juce::jmax(level,estimate.level);
     }
-    finish();if(extra.size()!=before)break;
+    finish();
    }
+   std::sort(extra.begin(),extra.end(),[](const auto& x,const auto& y){return x.start<y.start;});
   };
   juce::int64 previous=0;int leftPitch=-1;
   for(size_t i=0;i<=result.notes.size();++i){
