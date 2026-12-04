@@ -328,6 +328,21 @@ def main():
     # Report results even when a regression rejects the experimental candidate.
     print("DI_ASCENDING_PRE_GATE",json.dumps(low_transitions,sort_keys=True,allow_nan=False))
     print("DI_DESCENDING_PRE_GATE",json.dumps(descending,sort_keys=True,allow_nan=False))
+    # Keep unmatched transition notes visible even when the candidate fails its gate.
+    transition_errors=[]
+    for direction, cases in (("ascending",low_transitions),("descending",descending)):
+        for row in cases:
+            available=list(row["notes"])
+            for ref in row["reference"]:
+                candidates=[n for n in available if n["pitch"]==ref["pitch"] and abs(n["start_ms"]-ref["start_ms"])<=50]
+                if not candidates:
+                    transition_errors.append(dict(direction=direction,case=row["case"],reference=ref,matched=False))
+                    continue
+                chosen=min(candidates,key=lambda n:abs(n["start_ms"]-ref["start_ms"]))
+                available.remove(chosen)
+                transition_errors.append(dict(direction=direction,case=row["case"],reference=ref,matched=True,onset_error_ms=chosen["start_ms"]-ref["start_ms"],offset_error_ms=chosen["end_ms"]-ref["end_ms"]))
+    report["transition_note_errors"]=transition_errors
+    print("DI_TRANSITION_NOTE_ERRORS",json.dumps(transition_errors,sort_keys=True,allow_nan=False))
     # Retain the independent transition baseline while exploring recovery changes.
     require(sum(r["metrics"]["reference"] for r in low_transitions)==36 and sum(r["metrics"]["true_positive"] for r in low_transitions)>=35 and sum(r["metrics"]["false_positive"] for r in low_transitions)==0 and sum(r["metrics"]["octave_errors"] for r in low_transitions)==0,"low transition regression")
     require(sum(r["metrics"]["true_positive"] for r in repeated)==24 and sum(r["metrics"]["false_positive"] for r in repeated)==0,"repeat gap regression")

@@ -284,9 +284,10 @@ public:
   const double threshold=juce::jmax(.045,std::pow(10.0,(atValues[3]-100)/20.0));
   std::vector<ATDenseRow> extra;extra.reserve(32);
   juce::AudioBuffer<float> chunk(int(reader.numChannels),hop*128);
+  bool residualPass=false;
   auto inspectWhole=[&](juce::int64 a,juce::int64 b,int leftPitch,int rightPitch,juce::int64 gapStart,juce::int64 gapEnd){
    if(b-a<sr*.020||b-a>sr*.125)return;
-   a=juce::jmax(gapStart,a-hop);b=juce::jmin(gapEnd,b+hop);
+   a=juce::jmax(gapStart,a-(residualPass?0:hop));b=juce::jmin(gapEnd,b+(residualPass?0:hop));
    const int count=int((b-a)/dec);if(count<84)return;
    juce::AudioBuffer<float> data(int(reader.numChannels),count*dec);data.clear();
    if(!reader.read(&data,0,count*dec,a,true,reader.numChannels>1))return;
@@ -302,13 +303,14 @@ public:
    const int trim2=juce::jmin(trim,juce::jmax(0,(count-80)/2));
    const std::vector<float> wider(mono.begin()+trim2,mono.end()-trim2);
    const auto second=atEstimatePitch(wider,rate,2,true);
-   if(first.cents<2800||first.cents>6400||first.confidence<92||second.confidence<82||std::abs(first.cents-second.cents)>35||first.level<100)return;
+   const bool deep=first.cents>=2250&&first.cents<2800;
+   if(first.cents<2250||first.cents>6400||first.confidence<(deep?94:92)||second.confidence<(deep?90:82)||std::abs(first.cents-second.cents)>(deep?25:35)||first.level<100)return;
    const int pitch=juce::roundToInt(first.cents/100.0);
    const double hz=440.0*std::pow(2.0,(first.cents/100.0-69)/12.0);
-   if((b-a)*hz/sr<2.3||(first.cents<4000&&(b-a)*hz/sr<3.0))return;
+   if((b-a)*hz/sr<(deep?2.5:2.3)||(!deep&&first.cents<4000&&(b-a)*hz/sr<3.0))return;
    if((pitch==leftPitch&&a-gapStart<sr*.012)||(pitch==rightPitch&&gapEnd-b<sr*.012))return;
    const int vel=juce::jlimit(1,127,juce::roundToInt(127*std::sqrt(first.level/1000.0)));
-   if(!extra.empty()&&a<extra.back().end)return; // avoid overlapping padded candidates
+   if(std::any_of(extra.begin(),extra.end(),[&](const auto& n){return a<n.end&&b>n.start;}))return; // reject every overlap
    if(result.notes.size()+extra.size()>=1024)return;
    extra.push_back({double(a),double(b),double(a),double(b),pitch,vel,0,0,first.cents,false,-1,0});
   };
@@ -358,10 +360,11 @@ public:
    }
    std::sort(extra.begin(),extra.end(),[](const auto& x,const auto& y){return x.start<y.start;});
   };
+  auto scanGaps=[&](const std::vector<ATDenseRow>& anchors)->bool{
   juce::int64 previous=0;int leftPitch=-1;
-  for(size_t i=0;i<=result.notes.size();++i){
-   const auto end=i<result.notes.size()?juce::int64(std::floor(result.notes[i].start)):total;
-   const int rightPitch=i<result.notes.size()?result.notes[i].pitch:-1;
+  for(size_t i=0;i<=anchors.size();++i){
+   const auto end=i<anchors.size()?juce::int64(std::floor(anchors[i].start)):total;
+   const int rightPitch=i<anchors.size()?anchors[i].pitch:-1;
    if(end-previous>=sr*.020){
     juce::int64 run=-1,lastVoiced=-1;
     for(auto offset=previous;offset<end;){
@@ -377,7 +380,16 @@ public:
     }
     if(run>=0)inspect(run,lastVoiced,leftPitch,rightPitch,previous,end);
    }
-   if(i<result.notes.size()){previous=juce::int64(std::ceil(result.notes[i].end));leftPitch=result.notes[i].pitch;}
+   if(i<anchors.size()){previous=juce::int64(std::ceil(anchors[i].end));leftPitch=anchors[i].pitch;}
+  }
+   return true;
+  };
+  if(!scanGaps(result.notes))return false;
+  if(!extra.empty()){
+   auto anchors=result.notes;anchors.insert(anchors.end(),extra.begin(),extra.end());
+   std::sort(anchors.begin(),anchors.end(),[](const auto& x,const auto& y){return x.start<y.start;});
+   residualPass=true;
+   if(!scanGaps(anchors))return false;
   }
   if(result.notes.size()+extra.size()>1024)return false;
   if(extra.empty()){result.shortRecovered=0;return true;}
