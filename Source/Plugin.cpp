@@ -282,7 +282,7 @@ public:
   const int hop=juce::jmax(1,juce::roundToInt(sr*.002)),dec=juce::jmax(1,juce::roundToInt(sr/4000.0));
   const double rate=sr/dec;
   const double threshold=juce::jmax(.045,std::pow(10.0,(atValues[3]-100)/20.0));
-  std::vector<ATDenseRow> extra;
+  std::vector<ATDenseRow> extra;extra.reserve(32);
   juce::AudioBuffer<float> chunk(int(reader.numChannels),hop*128);
   auto inspectWhole=[&](juce::int64 a,juce::int64 b,int leftPitch,int rightPitch,juce::int64 gapStart,juce::int64 gapEnd){
    if(b-a<sr*.020||b-a>sr*.100)return;
@@ -378,7 +378,7 @@ public:
    if(i<result.notes.size()){previous=juce::int64(std::ceil(result.notes[i].end));leftPitch=result.notes[i].pitch;}
   }
   if(result.notes.size()+extra.size()>1024)return false;
-  auto combined=result.notes;combined.insert(combined.end(),extra.begin(),extra.end());
+  auto combined=result.notes;combined.reserve(result.notes.size()+extra.size());combined.insert(combined.end(),extra.begin(),extra.end());
   std::sort(combined.begin(),combined.end(),[](const auto& a,const auto& b){return a.start<b.start;});
   double end=0;for(const auto& n:combined){if(n.start<end||n.end<=n.start||n.end>total)return false;end=n.end;}
   result.notes=std::move(combined);result.shortRecovered=int(extra.size());return true;
@@ -1322,13 +1322,16 @@ public:
    record(w,"hd-art-invalid",!qaHdSetArt(22)&&!qaHdSetArt(-2)&&qaHdTimeline.save()==artState);
    qaHdOriginal=true;record(w,"hd-art-a-lock",!qaHdSetArt(0)&&qaHdTimeline.save()==artState);qaHdOriginal=false;
    record(w,"hd-art-clear",qaHdSetArt(-1)&&qaHdTimeline.current()==originalArt);
+   qaHdSetup(false);qaHdSelected=0;bool allArts=true;
+   for(int art=0;art<22;++art){std::vector<T::MidiNote> mapped;allArts=qaHdSetArt(art)&&qaHdTimeline.quantize(120,4,1,mapped)&&!mapped.empty()&&mapped[0].art==art&&allArts;}
+   record(w,"hd-all-articulations",allArts);
    qaHdSnapshot=false;
   }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
   #ifdef LIBERTY_AT_HYBRID_PREVIEW
-  return checks==1890&&failures==0;
+  return checks==1893&&failures==0;
 #else
-  return checks==1644&&failures==0;
+  return checks==1647&&failures==0;
 #endif
  }
 
@@ -2729,6 +2732,7 @@ private:
    label(g,noteName(n.pitch)+u(" · Début : ")+juce::String(n.start*scale,2)+u(" ms · Durée : ")+juce::String((n.end-n.start)*scale,2)+u(" ms · Vélocité : ")+juce::String(n.velocity),{148,523,1034,28},15,ice,true);
   }
   box(g,{1194,242,304,411},panel,border,4);label(g,u("CORRECTIONS HD"),{1210,258,270,30},16,ink,true);
+  if(qaHdHasSelection()){const int art=qaHdTimeline.current()[size_t(qaHdSelected)].manualArt;label(g,art>=0&&art<22?u(arts[size_t(art)]):u("Sans affectation manuelle"),{1210,287,270,20},12,muted);}
   const bool selected=qaHdHasSelection()&&!qaHdDragging;
   auto correction=[&](R bounds,const juce::String& name,int pitch,int velocity,int move,int end){
    button(g,bounds,name,false,selected?std::function<void()>([this,pitch,velocity,move,end]{qaHdAdjust(pitch,velocity,move,end);}):std::function<void()>{});
