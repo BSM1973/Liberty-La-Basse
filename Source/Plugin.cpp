@@ -378,6 +378,7 @@ public:
    if(i<result.notes.size()){previous=juce::int64(std::ceil(result.notes[i].end));leftPitch=result.notes[i].pitch;}
   }
   if(result.notes.size()+extra.size()>1024)return false;
+  if(extra.empty()){result.shortRecovered=0;return true;}
   auto combined=result.notes;combined.reserve(result.notes.size()+extra.size());combined.insert(combined.end(),extra.begin(),extra.end());
   std::sort(combined.begin(),combined.end(),[](const auto& a,const auto& b){return a.start<b.start;});
   double end=0;for(const auto& n:combined){if(n.start<end||n.end<=n.start||n.end>total)return false;end=n.end;}
