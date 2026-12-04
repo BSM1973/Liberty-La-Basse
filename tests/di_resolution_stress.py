@@ -243,6 +243,20 @@ def main():
                 require(len(trial)==len(base["notes"])+base["short_recovered_count"],"low transition accounting")
                 low_transitions.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
         require(len(low_transitions)==12,"low transition coverage")
+        descending=[]
+        for rate in (44100,48000,96000,192000):
+            for pitch in (23,28,33):
+                name=f"descending_low_{rate}_{pitch}"
+                path=root/(name+".wav")
+                ref,duration=make_fixture(path,rate,[(None,100,""),(pitch+17,160,""),(pitch+12,65,""),(pitch,100,""),(None,180,"")],0.006,2)
+                base=dense_analyse(args.exe.resolve(),path,8)
+                trial=base["short_recovery_notes"]
+                validate_notes(trial,duration)
+                require(len(trial)==len(base["notes"])+base["short_recovered_count"],"descending recovery accounting")
+                for n in base["notes"]:
+                    require(any(all(q[k]==n[k] for k in ("start_ms","end_ms","pitch","velocity")) for q in trial),"descending baseline mutation")
+                descending.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
+        require(len(descending)==12,"descending coverage")
 
 
     require(len(rows)==26,"stress coverage")
@@ -312,8 +326,10 @@ def main():
     require(sum(r["metrics"]["true_positive"] for r in extended)==36 and sum(r["metrics"]["false_positive"] for r in extended)==0 and sum(r["metrics"]["octave_errors"] for r in extended)==0,"extended low-register regression")
     report["extended_low_register"]=extended
     # Retain the independent transition baseline while exploring recovery changes.
-    require(sum(r["metrics"]["reference"] for r in low_transitions)==36 and sum(r["metrics"]["true_positive"] for r in low_transitions)>=26 and sum(r["metrics"]["false_positive"] for r in low_transitions)==0 and sum(r["metrics"]["octave_errors"] for r in low_transitions)==0,"low transition regression")
+    require(sum(r["metrics"]["reference"] for r in low_transitions)==36 and sum(r["metrics"]["true_positive"] for r in low_transitions)>=29 and sum(r["metrics"]["false_positive"] for r in low_transitions)==0 and sum(r["metrics"]["octave_errors"] for r in low_transitions)==0,"low transition regression")
     require(sum(r["metrics"]["true_positive"] for r in repeated)==24 and sum(r["metrics"]["false_positive"] for r in repeated)==0,"repeat gap regression")
+    report["descending_transition_diagnostics"]=descending
+    print("DI_DESCENDING_TRANSITIONS",json.dumps(descending,sort_keys=True,allow_nan=False))
     report["low_transition_diagnostics"]=low_transitions
     print("DI_LOW_TRANSITIONS",json.dumps(low_transitions,sort_keys=True,allow_nan=False))
     print("DI_EXTENDED_LOW_REGISTER",json.dumps(extended,sort_keys=True,allow_nan=False))
