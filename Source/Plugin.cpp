@@ -329,7 +329,7 @@ public:
     const int width=juce::roundToInt(rate*seconds);if(width>count||width<80)continue;
     int first=-1,last=-1,pitch=-1,hits=0,level=0,cents=0;
     auto finish=[&](){
-     const bool deepBass=seconds>=.068&&pitch>=23&&pitch<28;
+     const bool deepBass=seconds>=.068&&pitch>=23&&pitch<=28;
      if(hits>=(deepBass?2:3)&&(deepBass||pitch>=28)&&pitch<=64){
       const auto lo=a+juce::int64(first)*dec,hi=a+juce::int64(last+width)*dec;
       const double hz=440.0*std::pow(2.0,(pitch-69)/12.0);
@@ -347,7 +347,7 @@ public:
      std::copy_n(mono.begin()+k,width,window.begin());
      const auto estimate=atEstimatePitch(window,rate,2,true);
      const int p=juce::roundToInt(estimate.cents/100.0);
-     const bool deepBass=seconds>=.068&&p>=23&&p<28;
+     const bool deepBass=seconds>=.068&&p>=23&&p<=28;
      const bool usable=estimate.confidence>=(deepBass?94:96)&&estimate.level>=100&&(deepBass||p>=28)&&p<=64&&
        std::abs(estimate.cents-p*100)<=30&&seconds*440.0*std::pow(2.0,(p-69)/12.0)>=(deepBass?2.05:2.2);
      if(!usable){finish();continue;}
