@@ -285,7 +285,7 @@ public:
   std::vector<ATDenseRow> extra;extra.reserve(32);
   juce::AudioBuffer<float> chunk(int(reader.numChannels),hop*128);
   auto inspectWhole=[&](juce::int64 a,juce::int64 b,int leftPitch,int rightPitch,juce::int64 gapStart,juce::int64 gapEnd){
-   if(b-a<sr*.020||b-a>sr*.100)return;
+   if(b-a<sr*.020||b-a>sr*.125)return;
    a=juce::jmax(gapStart,a-hop);b=juce::jmin(gapEnd,b+hop);
    const int count=int((b-a)/dec);if(count<84)return;
    juce::AudioBuffer<float> data(int(reader.numChannels),count*dec);data.clear();
@@ -333,7 +333,7 @@ public:
      if(hits>=(deepBass?2:3)&&(deepBass||pitch>=28)&&pitch<=64&&pitch!=leftPitch&&pitch!=rightPitch){
       const auto lo=a+juce::int64(first)*dec,hi=a+juce::int64(last+width)*dec;
       const double hz=440.0*std::pow(2.0,(pitch-69)/12.0);
-      if(hi-lo>=sr*.020&&hi-lo<=sr*.105&&(hi-lo)*hz/sr>=(deepBass?2.08:pitch<40?3.0:2.3)&&lo>=gapStart&&hi<=gapEnd&&
+      if(hi-lo>=sr*.020&&hi-lo<=sr*.130&&(hi-lo)*hz/sr>=(deepBass?2.08:pitch<40?3.0:2.3)&&lo>=gapStart&&hi<=gapEnd&&
          (extra.empty()||lo>=extra.back().end)&&result.notes.size()+extra.size()<1024){
        const int vel=juce::jlimit(1,127,juce::roundToInt(127*std::sqrt(level/1000.0)));
        extra.push_back({double(lo),double(hi),double(lo),double(hi),pitch,vel,0,0,cents,false,-1,0});
