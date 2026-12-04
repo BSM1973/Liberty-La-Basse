@@ -227,6 +227,16 @@ inline bool selfTest(){
  for(int invalidBpm:{0,19,401})if(boundary.quantize(invalidBpm,4,1,edgeMidi)||!edgeMidi.empty()||boundary.save()!=boundaryState)return false;
  for(int invalidGrid:{0,3,16})if(boundary.quantize(120,4,invalidGrid,edgeMidi)||!edgeMidi.empty()||boundary.save()!=boundaryState)return false;
  last[1].end=unit*16+1;if(!boundary.reset(unit*16+1,last,48000)||boundary.quantize(120,4,1,edgeMidi)||!edgeMidi.empty())return false;
+ // Dense phrases must not silently collapse into a smaller set of notes.
+ for(int rate:{16000,44100,192000}){
+  const Tick unit=Tick(rate)*256;Timeline denseMidi;
+  Notes shortPhrase{{0,unit/100,40,90,1,false,-1},{unit/100,unit/50,41,95,2,false,-1}};
+  if(!denseMidi.reset(unit,shortPhrase,rate))return false;
+  const auto stable=denseMidi.save();
+  for(int grid:{1,2,4,8}){std::vector<Timeline::MidiNote> rejected{{0,1,40,90,0}};
+   if(denseMidi.quantize(120,4,grid,rejected)||!rejected.empty()||denseMidi.save()!=stable)return false;
+  }
+ }
  return true;
 }
 }
