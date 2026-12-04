@@ -370,7 +370,7 @@ public:
       const int len=juce::jmin(hop,n-k);double energy=0;
       for(int ch=0;ch<chunk.getNumChannels();++ch)for(int j=0;j<len;++j){const float x=chunk.getSample(ch,k+j);if(!std::isfinite(x))return false;energy+=double(x)*x;}
       const bool voiced=std::sqrt(energy/(len*chunk.getNumChannels()))>=threshold;
-      if(voiced){if(run<0)run=offset+k;lastVoiced=offset+k+len;}else if(run>=0&&offset+k+len-lastVoiced>2*hop){inspect(run,lastVoiced,leftPitch,rightPitch,previous,end);run=lastVoiced=-1;}
+      if(voiced){if(run<0)run=offset+k;lastVoiced=offset+k+len;}else if(run>=0&&offset+k+len-lastVoiced>hop){inspect(run,lastVoiced,leftPitch,rightPitch,previous,end);run=lastVoiced=-1;}
      }
      offset+=n;
     }
