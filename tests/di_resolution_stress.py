@@ -235,6 +235,12 @@ def main():
     report=dict(status="MEASURED_STRESS_SYNTHETIC_NOT_CERTIFIED",real_performed_phrase_status="NOT_TESTED",
                 totals=totals,short_recovery_totals=short_totals,clips=rows,off_seam_reattacks=reattacks,
                 independent_heldout=heldout,independent_heldout_totals=heldout_totals)
+    # Measure onset sensitivity rather than treating a 50 ms match as exact.
+    for row in heldout:
+        row["onset_tolerance"]={str(t):measure(row["reference"],row["notes"],t) for t in (10,20,30,50)}
+    tolerance_totals={str(t):{k:sum(r["onset_tolerance"][str(t)][k] for r in heldout) for k in ("true_positive","false_positive","false_negative","octave_errors")} for t in (10,20,30,50)}
+    report["independent_onset_tolerance"]=tolerance_totals
+    print("DI_TRANSIENT_TOLERANCE",json.dumps(tolerance_totals,sort_keys=True))
     print("DI_INDEPENDENT_HELDOUT_SUMMARY",json.dumps(heldout_totals,sort_keys=True))
     for row in heldout:
         print("DI_INDEPENDENT_HELDOUT_CASE",json.dumps(row,sort_keys=True,allow_nan=False))
