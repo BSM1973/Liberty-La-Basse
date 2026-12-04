@@ -325,7 +325,7 @@ public:
    std::vector<float> mono(size_t(count),0.f);
    for(int i=0;i<count;++i){double sum=0;for(int j=0;j<dec;++j){const float x=data.getSample(ch,i*dec+j);if(!std::isfinite(x))return;sum+=x;}mono[size_t(i)]=float(sum/dec);}
    const int stride=juce::jmax(1,juce::roundToInt(rate*.004));
-   for(double seconds:{.024,.040,.060,.068,.072}){
+   for(double seconds:{.024,.040,.060,.068,.072,.076,.080,.084}){
     const int width=juce::roundToInt(rate*seconds);if(width>count||width<80)continue;
     int first=-1,last=-1,pitch=-1,hits=0,level=0,cents=0;
     auto finish=[&](){
@@ -333,7 +333,7 @@ public:
      if(hits>=(deepBass?2:3)&&(deepBass||pitch>=28)&&pitch<=64){
       const auto lo=a+juce::int64(first)*dec,hi=a+juce::int64(last+width)*dec;
       const double hz=440.0*std::pow(2.0,(pitch-69)/12.0);
-      if(hi-lo>=sr*.020&&hi-lo<=sr*.130&&(hi-lo)*hz/sr>=(deepBass?2.08:pitch<40?3.0:2.3)&&lo>=gapStart&&hi<=gapEnd&&
+      if(hi-lo>=sr*.020&&hi-lo<=sr*.130&&(hi-lo)*hz/sr>=(deepBass?2.08:pitch<40?2.65:2.3)&&lo>=gapStart&&hi<=gapEnd&&
          (pitch!=leftPitch||lo-gapStart>=sr*.020)&&(pitch!=rightPitch||gapEnd-hi>=sr*.020)&&
          (extra.empty()||lo>=extra.back().end)&&result.notes.size()+extra.size()<1024){
        const int vel=juce::jlimit(1,127,juce::roundToInt(127*std::sqrt(level/1000.0)));
