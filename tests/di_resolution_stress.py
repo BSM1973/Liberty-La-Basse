@@ -215,6 +215,21 @@ def main():
                         added=base["short_recovered_count"],wall_ms=base["short_recovery_wall_ms"],
                         cpu_ms=base["short_recovery_cpu_ms"],peak_process_resident_bytes=base["short_recovery_peak_resident_bytes"]))
         require(len(heldout)==18,"heldout coverage")
+        # Additional independent diagnostics, excluded from the fixed regression corpus.
+        extended=[]
+        for rate in (48000,192000):
+            for pitch in (23,28,33):
+                for ms in (75,100):
+                    name=f"extended_low_{rate}_{pitch}_{ms}"
+                    path=root/(name+".wav")
+                    ref,duration=make_fixture(path,rate,[(None,100,""),(pitch,ms,""),(pitch+12,180,""),(None,30,""),(pitch,150,""),(None,100,"")],0.008,2)
+                    base=dense_analyse(args.exe.resolve(),path,8)
+                    trial=base["short_recovery_notes"]
+                    validate_notes(trial,duration)
+                    require(len(trial)==len(base["notes"])+base["short_recovered_count"],"extended recovery accounting")
+                    extended.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
+        require(len(extended)==12,"extended low-register coverage")
+
     require(len(rows)==26,"stress coverage")
     totals={}
     for mode in MODES:
@@ -279,6 +294,8 @@ def main():
                 misses.append(dict(case=row["case"],reference=ref,nearest_same_pitch=nearest))
     report["unmatched_reference_notes"]=misses
     report["repeat_gap_diagnostics"]=repeated
+    report["extended_low_register"]=extended
+    print("DI_EXTENDED_LOW_REGISTER",json.dumps(extended,sort_keys=True,allow_nan=False))
     print("DI_UNMATCHED_REFERENCE",json.dumps(misses,sort_keys=True,allow_nan=False))
     report["signed_boundary_errors"]=signed
     print("DI_SIGNED_BOUNDARIES",json.dumps(signed,sort_keys=True,allow_nan=False))
