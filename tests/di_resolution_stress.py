@@ -263,6 +263,20 @@ def main():
             n=min(candidates,key=lambda x:abs(x["start_ms"]-ref["start_ms"]))
             available.remove(n)
             signed.append(dict(case=row["case"],pitch=ref["pitch"],onset_ms=n["start_ms"]-ref["start_ms"],offset_ms=n["end_ms"]-ref["end_ms"]))
+    # Keep unmatched notes explicit, with nearest same-pitch evidence for diagnosis.
+    misses=[]
+    for row in heldout:
+        available=list(row["notes"])
+        for ref in row["reference"]:
+            candidates=[n for n in available if n["pitch"]==ref["pitch"] and abs(n["start_ms"]-ref["start_ms"])<=50]
+            if candidates:
+                available.remove(min(candidates,key=lambda n:abs(n["start_ms"]-ref["start_ms"])))
+            else:
+                nearest=min((n for n in row["notes"] if n["pitch"]==ref["pitch"]),key=lambda n:abs(n["start_ms"]-ref["start_ms"]),default=None)
+                misses.append(dict(case=row["case"],reference=ref,nearest_same_pitch=nearest))
+    report["unmatched_reference_notes"]=misses
+    report["repeat_gap_diagnostics"]=repeated
+    print("DI_UNMATCHED_REFERENCE",json.dumps(misses,sort_keys=True,allow_nan=False))
     report["signed_boundary_errors"]=signed
     print("DI_SIGNED_BOUNDARIES",json.dumps(signed,sort_keys=True,allow_nan=False))
     print("DI_TRANSIENT_TOLERANCE",json.dumps(tolerance_totals,sort_keys=True))
