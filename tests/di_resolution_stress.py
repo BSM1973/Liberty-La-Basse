@@ -215,6 +215,21 @@ def main():
                         added=base["short_recovered_count"],wall_ms=base["short_recovery_wall_ms"],
                         cpu_ms=base["short_recovery_cpu_ms"],peak_process_resident_bytes=base["short_recovery_peak_resident_bytes"]))
         require(len(heldout)==18,"heldout coverage")
+        # Additional independent diagnostics, excluded from the fixed regression corpus.
+        extended=[]
+        for rate in (48000,192000):
+            for pitch in (23,28,33):
+                for ms in (75,100):
+                    name=f"extended_low_{rate}_{pitch}_{ms}"
+                    path=root/(name+".wav")
+                    ref,duration=make_fixture(path,rate,[(None,100,""),(pitch,ms,""),(pitch+12,180,""),(None,30,""),(pitch,150,""),(None,100,"")],0.008,2)
+                    base=dense_analyse(args.exe.resolve(),path,8)
+                    trial=base["short_recovery_notes"]
+                    validate_notes(trial,duration)
+                    require(len(trial)==len(base["notes"])+base["short_recovered_count"],"extended recovery accounting")
+                    extended.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
+        require(len(extended)==12,"extended low-register coverage")
+
     require(len(rows)==26,"stress coverage")
     totals={}
     for mode in MODES:
@@ -252,8 +267,8 @@ def main():
         row["onset_tolerance"]={str(t):measure(row["reference"],row["notes"],t) for t in (10,20,30,50)}
     tolerance_totals={str(t):{k:sum(r["onset_tolerance"][str(t)][k] for r in heldout) for k in ("true_positive","false_positive","false_negative","octave_errors")} for t in (10,20,30,50)}
     # Freeze the measured block 119 improvement on the controlled held-out corpus.
-    require(heldout_totals["reference"]==72 and heldout_totals["true_positive"]>=60 and heldout_totals["false_positive"]==0 and heldout_totals["octave_errors"]==0,"block 119 heldout regression")
-    require(tolerance_totals["10"]["true_positive"]>=24,"block 119 strict onset regression")
+    require(heldout_totals["reference"]==72 and heldout_totals["true_positive"]>=66 and heldout_totals["false_positive"]==0 and heldout_totals["octave_errors"]==0,"block 119 heldout regression")
+    require(tolerance_totals["10"]["true_positive"]>=30,"block 119 strict onset regression")
     report["independent_onset_tolerance"]=tolerance_totals
     # Match each predicted note at most once, using the existing 50 ms tolerance.
     signed=[]
@@ -279,6 +294,9 @@ def main():
                 misses.append(dict(case=row["case"],reference=ref,nearest_same_pitch=nearest))
     report["unmatched_reference_notes"]=misses
     report["repeat_gap_diagnostics"]=repeated
+    require(sum(r["metrics"]["true_positive"] for r in extended)==36 and sum(r["metrics"]["false_positive"] for r in extended)==0 and sum(r["metrics"]["octave_errors"] for r in extended)==0,"extended low-register regression")
+    report["extended_low_register"]=extended
+    print("DI_EXTENDED_LOW_REGISTER",json.dumps(extended,sort_keys=True,allow_nan=False))
     print("DI_UNMATCHED_REFERENCE",json.dumps(misses,sort_keys=True,allow_nan=False))
     report["signed_boundary_errors"]=signed
     print("DI_SIGNED_BOUNDARIES",json.dumps(signed,sort_keys=True,allow_nan=False))
