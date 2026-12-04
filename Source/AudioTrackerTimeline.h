@@ -227,6 +227,16 @@ inline bool selfTest(){
  for(int invalidBpm:{0,19,401})if(boundary.quantize(invalidBpm,4,1,edgeMidi)||!edgeMidi.empty()||boundary.save()!=boundaryState)return false;
  for(int invalidGrid:{0,3,16})if(boundary.quantize(120,4,invalidGrid,edgeMidi)||!edgeMidi.empty()||boundary.save()!=boundaryState)return false;
  last[1].end=unit*16+1;if(!boundary.reset(unit*16+1,last,48000)||boundary.quantize(120,4,1,edgeMidi)||!edgeMidi.empty())return false;
+ // Verify branching history after deletion and restoration of all notes.
+ Timeline history;Notes h{{0,100,40,90,1,false,-1},{120,180,43,91,2,false,-1}};
+ if(!history.reset(200,h))return false;
+ auto removed=h;removed.erase(removed.begin());
+ if(!history.apply(removed)||!history.step(false)||history.current()!=h||!history.step(true)||history.current()!=removed)return false;
+ if(!history.step(false))return false;
+ auto changed=h;changed[0].velocity=110;
+ if(!history.apply(changed)||history.step(true)||history.source()!=h)return false;
+ if(!history.apply({})||!history.current().empty()||!history.step(false)||history.current()!=changed)return false;
+ Timeline hcopy;if(!hcopy.restore(history.save())||hcopy.current()!=changed||hcopy.source()!=h)return false;
  return true;
 }
 }
