@@ -240,6 +240,19 @@ def main():
         row["onset_tolerance"]={str(t):measure(row["reference"],row["notes"],t) for t in (10,20,30,50)}
     tolerance_totals={str(t):{k:sum(r["onset_tolerance"][str(t)][k] for r in heldout) for k in ("true_positive","false_positive","false_negative","octave_errors")} for t in (10,20,30,50)}
     report["independent_onset_tolerance"]=tolerance_totals
+    # Match each predicted note at most once, using the existing 50 ms tolerance.
+    signed=[]
+    for row in heldout:
+        available=list(row["notes"])
+        for ref in row["reference"]:
+            candidates=[n for n in available if n["pitch"]==ref["pitch"] and abs(n["start_ms"]-ref["start_ms"])<=50]
+            if not candidates:
+                continue
+            n=min(candidates,key=lambda x:abs(x["start_ms"]-ref["start_ms"]))
+            available.remove(n)
+            signed.append(dict(case=row["case"],pitch=ref["pitch"],onset_ms=n["start_ms"]-ref["start_ms"],offset_ms=n["end_ms"]-ref["end_ms"]))
+    report["signed_boundary_errors"]=signed
+    print("DI_SIGNED_BOUNDARIES",json.dumps(signed,sort_keys=True,allow_nan=False))
     print("DI_TRANSIENT_TOLERANCE",json.dumps(tolerance_totals,sort_keys=True))
     print("DI_INDEPENDENT_HELDOUT_SUMMARY",json.dumps(heldout_totals,sort_keys=True))
     for row in heldout:
