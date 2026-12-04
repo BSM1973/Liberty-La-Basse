@@ -302,10 +302,11 @@ public:
    const int trim2=juce::jmin(trim,juce::jmax(0,(count-80)/2));
    const std::vector<float> wider(mono.begin()+trim2,mono.end()-trim2);
    const auto second=atEstimatePitch(wider,rate,2,true);
-   if(first.cents<2800||first.cents>6400||first.confidence<92||second.confidence<82||std::abs(first.cents-second.cents)>35||first.level<100)return;
+   const bool deep=first.cents>=2250&&first.cents<2800;
+   if(first.cents<2250||first.cents>6400||first.confidence<(deep?94:92)||second.confidence<(deep?90:82)||std::abs(first.cents-second.cents)>(deep?25:35)||first.level<100)return;
    const int pitch=juce::roundToInt(first.cents/100.0);
    const double hz=440.0*std::pow(2.0,(first.cents/100.0-69)/12.0);
-   if((b-a)*hz/sr<2.3||(first.cents<4000&&(b-a)*hz/sr<3.0))return;
+   if((b-a)*hz/sr<(deep?2.5:2.3)||(!deep&&first.cents<4000&&(b-a)*hz/sr<3.0))return;
    if((pitch==leftPitch&&a-gapStart<sr*.012)||(pitch==rightPitch&&gapEnd-b<sr*.012))return;
    const int vel=juce::jlimit(1,127,juce::roundToInt(127*std::sqrt(first.level/1000.0)));
    if(!extra.empty()&&a<extra.back().end)return; // avoid overlapping padded candidates
