@@ -230,6 +230,21 @@ def main():
                     extended.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
         require(len(extended)==12,"extended low-register coverage")
 
+        # Separate new diagnostic corpus, not part of the tuning gate.
+        low_transitions=[]
+        for rate in (44100,48000,96000):
+            for pitch in (23,28,33,35):
+                name=f"low_transition_{rate}_{pitch}"
+                path=root/(name+".wav")
+                ref,duration=make_fixture(path,rate,[(None,100,""),(pitch,85,""),(pitch+12,55,""),(pitch+17,180,""),(None,180,"")],0.006,2)
+                base=dense_analyse(args.exe.resolve(),path,8)
+                trial=base["short_recovery_notes"]
+                validate_notes(trial,duration)
+                require(len(trial)==len(base["notes"])+base["short_recovered_count"],"low transition accounting")
+                low_transitions.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
+        require(len(low_transitions)==12,"low transition coverage")
+
+
     require(len(rows)==26,"stress coverage")
     totals={}
     for mode in MODES:
@@ -296,6 +311,8 @@ def main():
     report["repeat_gap_diagnostics"]=repeated
     require(sum(r["metrics"]["true_positive"] for r in extended)==36 and sum(r["metrics"]["false_positive"] for r in extended)==0 and sum(r["metrics"]["octave_errors"] for r in extended)==0,"extended low-register regression")
     report["extended_low_register"]=extended
+    report["low_transition_diagnostics"]=low_transitions
+    print("DI_LOW_TRANSITIONS",json.dumps(low_transitions,sort_keys=True,allow_nan=False))
     print("DI_EXTENDED_LOW_REGISTER",json.dumps(extended,sort_keys=True,allow_nan=False))
     print("DI_UNMATCHED_REFERENCE",json.dumps(misses,sort_keys=True,allow_nan=False))
     report["signed_boundary_errors"]=signed
