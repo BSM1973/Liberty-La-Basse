@@ -251,6 +251,9 @@ def main():
     for row in heldout:
         row["onset_tolerance"]={str(t):measure(row["reference"],row["notes"],t) for t in (10,20,30,50)}
     tolerance_totals={str(t):{k:sum(r["onset_tolerance"][str(t)][k] for r in heldout) for k in ("true_positive","false_positive","false_negative","octave_errors")} for t in (10,20,30,50)}
+    # Freeze the measured block 119 improvement on the controlled held-out corpus.
+    require(heldout_totals["reference"]==72 and heldout_totals["true_positive"]>=60 and heldout_totals["false_positive"]==0 and heldout_totals["octave_errors"]==0,"block 119 heldout regression")
+    require(tolerance_totals["10"]["true_positive"]>=24,"block 119 strict onset regression")
     report["independent_onset_tolerance"]=tolerance_totals
     # Match each predicted note at most once, using the existing 50 ms tolerance.
     signed=[]

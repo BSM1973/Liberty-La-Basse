@@ -247,6 +247,15 @@ inline bool selfTest(){
    if(denseMidi.quantize(120,4,grid,rejected)||!rejected.empty()||denseMidi.save()!=stable)return false;
   }
  }
+ // Exercise bounded undo history and verify exact round-trip at eviction.
+ Timeline boundedHistory;Notes seed{{0,100,40,90,1,false,-1}};
+ if(!boundedHistory.reset(200,seed))return false;
+ for(int k=0;k<80;++k){auto next=boundedHistory.current();next[0].velocity=91+(k%2);if(!boundedHistory.apply(next))return false;}
+ Timeline restoredHistory;if(!restoredHistory.restore(boundedHistory.save())||restoredHistory.save()!=boundedHistory.save())return false;
+ for(int k=0;k<64;++k){if(!boundedHistory.step(false)||!restoredHistory.step(false)||boundedHistory.current()!=restoredHistory.current())return false;}
+ if(boundedHistory.step(false)||restoredHistory.step(false)||boundedHistory.source()!=seed)return false;
+ for(int k=0;k<64;++k){if(!boundedHistory.step(true)||!restoredHistory.step(true)||boundedHistory.current()!=restoredHistory.current())return false;}
+ if(boundedHistory.step(true)||restoredHistory.step(true))return false;
  Timeline articulation;const Tick artUnit=44100*256;
  Notes artPhrase{{0,artUnit/2,40,90,1,false,-1}};
  if(!articulation.reset(artUnit,artPhrase,44100))return false;
