@@ -348,7 +348,7 @@ public:
      const auto estimate=atEstimatePitch(window,rate,2,true);
      const int p=juce::roundToInt(estimate.cents/100.0);
      const bool deepBass=seconds>=.068&&p>=23&&p<28;
-     const bool usable=estimate.confidence>=(deepBass?94:96)&&estimate.level>=100&&(deepBass||p>=28)&&p<=64&&
+     const bool usable=estimate.confidence>=(deepBass?94:95)&&estimate.level>=100&&(deepBass||p>=28)&&p<=64&&
        std::abs(estimate.cents-p*100)<=30&&seconds*440.0*std::pow(2.0,(p-69)/12.0)>=(deepBass?2.05:2.2);
      if(!usable){finish();continue;}
      if(p!=pitch){finish();first=k;pitch=p;cents=estimate.cents;}
