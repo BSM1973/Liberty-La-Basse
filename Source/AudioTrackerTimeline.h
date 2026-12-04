@@ -218,6 +218,15 @@ inline bool selfTest(){
   if(!gridTest.apply(close)||gridTest.quantize(120,4,1,notes)||!notes.empty())return false;
  }
 
+ // Verify the exact eight-bar boundary and invalid parameter handling.
+ Timeline boundary;const Tick unit=48000*256;
+ Notes last{{0,unit/4,28,90,1,false,0},{unit*15,unit*16,64,100,2,false,21}};
+ if(!boundary.reset(unit*16,last,48000))return false;
+ const auto boundaryState=boundary.save();std::vector<Timeline::MidiNote> edgeMidi;
+ if(!boundary.quantize(120,4,1,edgeMidi)||edgeMidi.size()!=2||edgeMidi[1].start+edgeMidi[1].length!=128)return false;
+ for(int invalidBpm:{0,19,401})if(boundary.quantize(invalidBpm,4,1,edgeMidi)||!edgeMidi.empty()||boundary.save()!=boundaryState)return false;
+ for(int invalidGrid:{0,3,16})if(boundary.quantize(120,4,invalidGrid,edgeMidi)||!edgeMidi.empty()||boundary.save()!=boundaryState)return false;
+ last[1].end=unit*16+1;if(!boundary.reset(unit*16+1,last,48000)||boundary.quantize(120,4,1,edgeMidi)||!edgeMidi.empty())return false;
  return true;
 }
 }
