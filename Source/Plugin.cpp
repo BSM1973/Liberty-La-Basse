@@ -317,7 +317,7 @@ public:
   // the entire gap has one pitch. Existing notes are never modified.
   auto inspect=[&](juce::int64 a,juce::int64 b,int leftPitch,int rightPitch,juce::int64 gapStart,juce::int64 gapEnd){
    const auto before=extra.size();inspectWhole(a,b,leftPitch,rightPitch,gapStart,gapEnd);
-   if(extra.size()!=before||b-a<sr*.024||b-a>sr*.180)return;
+   if(extra.size()!=before||b-a<sr*.024||b-a>sr*.300)return;
    const int count=int((b-a)/dec);if(count<96)return;
    juce::AudioBuffer<float> data(int(reader.numChannels),count*dec);data.clear();
    if(!reader.read(&data,0,count*dec,a,true,reader.numChannels>1))return;
@@ -325,7 +325,8 @@ public:
    std::vector<float> mono(size_t(count),0.f);
    for(int i=0;i<count;++i){double sum=0;for(int j=0;j<dec;++j){const float x=data.getSample(ch,i*dec+j);if(!std::isfinite(x))return;sum+=x;}mono[size_t(i)]=float(sum/dec);}
    const int stride=juce::jmax(1,juce::roundToInt(rate*.004));
-   for(double seconds:{.024,.040,.060,.068,.072}){
+   for(double seconds:{.024,.040,.060,.068,.072,.080,.088,.096}){
+    if(seconds>.072&&b-a<=sr*.180)continue;
     const int width=juce::roundToInt(rate*seconds);if(width>count||width<80)continue;
     int first=-1,last=-1,pitch=-1,hits=0,level=0,cents=0;
     auto finish=[&](){
