@@ -312,8 +312,18 @@ def main():
     require(sum(r["metrics"]["true_positive"] for r in extended)==36 and sum(r["metrics"]["false_positive"] for r in extended)==0 and sum(r["metrics"]["octave_errors"] for r in extended)==0,"extended low-register regression")
     report["extended_low_register"]=extended
     # Retain the independent transition baseline while exploring recovery changes.
-    require(sum(r["metrics"]["reference"] for r in low_transitions)==36 and sum(r["metrics"]["true_positive"] for r in low_transitions)>=26 and sum(r["metrics"]["false_positive"] for r in low_transitions)==0 and sum(r["metrics"]["octave_errors"] for r in low_transitions)==0,"low transition regression")
+    require(sum(r["metrics"]["reference"] for r in low_transitions)==36 and sum(r["metrics"]["true_positive"] for r in low_transitions)>=29 and sum(r["metrics"]["false_positive"] for r in low_transitions)==0 and sum(r["metrics"]["octave_errors"] for r in low_transitions)==0,"low transition regression")
     require(sum(r["metrics"]["true_positive"] for r in repeated)==24 and sum(r["metrics"]["false_positive"] for r in repeated)==0,"repeat gap regression")
+    # Separate per-phrase processing cost from recognition quality.
+    performance={}
+    for name in ("wall_ms","cpu_ms","peak_process_resident_bytes"):
+        values=[r[name] for r in heldout if r[name] is not None]
+        require(all(math.isfinite(v) and v>=0 for v in values),"invalid recovery performance "+name)
+        performance[name]=dict(count=len(values),median=sorted(values)[len(values)//2] if values else None,maximum=max(values) if values else None)
+        if name!="peak_process_resident_bytes":
+            performance[name]["total"]=sum(values) if values else None
+    report["heldout_recovery_performance"]=performance
+    print("DI_HELDOUT_RECOVERY_PERFORMANCE",json.dumps(performance,sort_keys=True,allow_nan=False))
     report["low_transition_diagnostics"]=low_transitions
     print("DI_LOW_TRANSITIONS",json.dumps(low_transitions,sort_keys=True,allow_nan=False))
     print("DI_EXTENDED_LOW_REGISTER",json.dumps(extended,sort_keys=True,allow_nan=False))
