@@ -279,7 +279,7 @@ public:
  // estimates, and an upper-register pitch with enough observed cycles.
  bool atRecoverDenseShort(juce::AudioFormatReader& reader,ATDenseResult& result){
   const double sr=reader.sampleRate;const auto total=reader.lengthInSamples;
-  const int hop=juce::jmax(1,juce::roundToInt(sr*.002)),dec=juce::jmax(1,juce::roundToInt(sr/4000.0));
+  const int hop=juce::jmax(1,juce::roundToInt(sr*.003)),dec=juce::jmax(1,juce::roundToInt(sr/4000.0));
   const double rate=sr/dec;
   const double threshold=juce::jmax(.045,std::pow(10.0,(atValues[3]-100)/20.0));
   std::vector<ATDenseRow> extra;extra.reserve(32);
@@ -305,7 +305,7 @@ public:
    if(first.cents<2800||first.cents>6400||first.confidence<92||second.confidence<82||std::abs(first.cents-second.cents)>35||first.level<100)return;
    const int pitch=juce::roundToInt(first.cents/100.0);
    const double hz=440.0*std::pow(2.0,(first.cents/100.0-69)/12.0);
-   if((b-a)*hz/sr<2.3||(first.cents<4000&&(b-a)*hz/sr<3.0))return;
+   if((b-a)*hz/sr<2.3||(first.cents<4000&&(b-a)*hz/sr<2.65))return;
    if((pitch==leftPitch&&a-gapStart<sr*.012)||(pitch==rightPitch&&gapEnd-b<sr*.012))return;
    const int vel=juce::jlimit(1,127,juce::roundToInt(127*std::sqrt(first.level/1000.0)));
    if(!extra.empty()&&a<extra.back().end)return; // avoid overlapping padded candidates
@@ -333,7 +333,7 @@ public:
      if(hits>=(deepBass?2:3)&&(deepBass||pitch>=28)&&pitch<=64&&pitch!=leftPitch&&pitch!=rightPitch){
       const auto lo=a+juce::int64(first)*dec,hi=a+juce::int64(last+width)*dec;
       const double hz=440.0*std::pow(2.0,(pitch-69)/12.0);
-      if(hi-lo>=sr*.020&&hi-lo<=sr*.105&&(hi-lo)*hz/sr>=(deepBass?2.08:pitch<40?3.0:2.3)&&lo>=gapStart&&hi<=gapEnd&&
+      if(hi-lo>=sr*.020&&hi-lo<=sr*.105&&(hi-lo)*hz/sr>=(deepBass?2.08:pitch<40?2.65:2.3)&&lo>=gapStart&&hi<=gapEnd&&
          (extra.empty()||lo>=extra.back().end)&&result.notes.size()+extra.size()<1024){
        const int vel=juce::jlimit(1,127,juce::roundToInt(127*std::sqrt(level/1000.0)));
        extra.push_back({double(lo),double(hi),double(lo),double(hi),pitch,vel,0,0,cents,false,-1,0});
