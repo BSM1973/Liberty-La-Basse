@@ -1322,13 +1322,16 @@ public:
    record(w,"hd-art-invalid",!qaHdSetArt(22)&&!qaHdSetArt(-2)&&qaHdTimeline.save()==artState);
    qaHdOriginal=true;record(w,"hd-art-a-lock",!qaHdSetArt(0)&&qaHdTimeline.save()==artState);qaHdOriginal=false;
    record(w,"hd-art-clear",qaHdSetArt(-1)&&qaHdTimeline.current()==originalArt);
+   qaHdSetup(false);qaHdSelected=0;bool allArts=true;
+   for(int art=0;art<22;++art){std::vector<T::MidiNote> mapped;allArts=qaHdSetArt(art)&&qaHdTimeline.quantize(120,4,1,mapped)&&!mapped.empty()&&mapped[0].art==art&&allArts;}
+   record(w,"hd-all-articulations",allArts);
    qaHdSnapshot=false;
   }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
   #ifdef LIBERTY_AT_HYBRID_PREVIEW
-  return checks==1890&&failures==0;
+  return checks==1893&&failures==0;
 #else
-  return checks==1644&&failures==0;
+  return checks==1647&&failures==0;
 #endif
  }
 
@@ -2729,6 +2732,7 @@ private:
    label(g,noteName(n.pitch)+u(" · Début : ")+juce::String(n.start*scale,2)+u(" ms · Durée : ")+juce::String((n.end-n.start)*scale,2)+u(" ms · Vélocité : ")+juce::String(n.velocity),{148,523,1034,28},15,ice,true);
   }
   box(g,{1194,242,304,411},panel,border,4);label(g,u("CORRECTIONS HD"),{1210,258,270,30},16,ink,true);
+  if(qaHdHasSelection()){const int art=qaHdTimeline.current()[size_t(qaHdSelected)].manualArt;label(g,art>=0&&art<22?u(arts[size_t(art)]):u("Sans affectation manuelle"),{1210,287,270,20},12,muted);}
   const bool selected=qaHdHasSelection()&&!qaHdDragging;
   auto correction=[&](R bounds,const juce::String& name,int pitch,int velocity,int move,int end){
    button(g,bounds,name,false,selected?std::function<void()>([this,pitch,velocity,move,end]{qaHdAdjust(pitch,velocity,move,end);}):std::function<void()>{});
