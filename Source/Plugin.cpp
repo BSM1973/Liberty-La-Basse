@@ -325,7 +325,7 @@ public:
    std::vector<float> mono(size_t(count),0.f);
    for(int i=0;i<count;++i){double sum=0;for(int j=0;j<dec;++j){const float x=data.getSample(ch,i*dec+j);if(!std::isfinite(x))return;sum+=x;}mono[size_t(i)]=float(sum/dec);}
    const int stride=juce::jmax(1,juce::roundToInt(rate*.004));
-   for(double seconds:{.024,.040,.060,.068,.072}){
+   for(double seconds:{.072,.068,.060,.040,.024}){
     const int width=juce::roundToInt(rate*seconds);if(width>count||width<80)continue;
     int first=-1,last=-1,pitch=-1,hits=0,level=0,cents=0;
     auto finish=[&](){
