@@ -1325,13 +1325,17 @@ public:
    qaHdSetup(false);qaHdSelected=0;bool allArts=true;
    for(int art=0;art<22;++art){std::vector<T::MidiNote> mapped;allArts=qaHdSetArt(art)&&qaHdTimeline.quantize(120,4,1,mapped)&&!mapped.empty()&&mapped[0].art==art&&allArts;}
    record(w,"hd-all-articulations",allArts);
+   qaHdSetup(false);qaHdSelected=0;const auto beforeArmed=qaHdTimeline.save();qaHdSplitArmed=true;
+   record(w,"hd-armed-adjust-veto",!qaHdAdjust(1,0,0,0)&&qaHdTimeline.save()==beforeArmed);
+   qaHdSplitArmed=false;
+   record(w,"hd-disarmed-adjust",qaHdAdjust(1,0,0,0)&&qaHdTimeline.current()[0].pitch==qaHdTimeline.source()[0].pitch+1);
    qaHdSnapshot=false;
   }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
   #ifdef LIBERTY_AT_HYBRID_PREVIEW
-  return checks==1893&&failures==0;
+  return checks==1899&&failures==0;
 #else
-  return checks==1647&&failures==0;
+  return checks==1653&&failures==0;
 #endif
  }
 
@@ -2613,7 +2617,7 @@ private:
  }
  // Apply only explicit user corrections; the acoustic source stays immutable.
  bool qaHdAdjust(int pitchDelta,int velocityDelta,int moveMs,int endMs){
-  if(!qaHdHasSelection()||qaHdDragging)return false;
+  if(!qaHdHasSelection()||qaHdDragging||qaHdSplitArmed)return false;
   auto candidate=qaHdTimeline.current();auto& n=candidate[size_t(qaHdSelected)];
   const int pitch=n.pitch+pitchDelta,velocity=n.velocity+velocityDelta;
   if(pitch<23||pitch>64||velocity<1||velocity>127)return false;
@@ -2733,7 +2737,7 @@ private:
   }
   box(g,{1194,242,304,411},panel,border,4);label(g,u("CORRECTIONS HD"),{1210,258,270,30},16,ink,true);
   if(qaHdHasSelection()){const int art=qaHdTimeline.current()[size_t(qaHdSelected)].manualArt;label(g,art>=0&&art<22?u(arts[size_t(art)]):u("Sans affectation manuelle"),{1210,287,270,20},12,muted);}
-  const bool selected=qaHdHasSelection()&&!qaHdDragging;
+  const bool selected=qaHdHasSelection()&&!qaHdDragging&&!qaHdSplitArmed;
   auto correction=[&](R bounds,const juce::String& name,int pitch,int velocity,int move,int end){
    button(g,bounds,name,false,selected?std::function<void()>([this,pitch,velocity,move,end]{qaHdAdjust(pitch,velocity,move,end);}):std::function<void()>{});
   };
