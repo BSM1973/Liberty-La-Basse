@@ -282,7 +282,7 @@ public:
   const int hop=juce::jmax(1,juce::roundToInt(sr*.002)),dec=juce::jmax(1,juce::roundToInt(sr/4000.0));
   const double rate=sr/dec;
   const double threshold=juce::jmax(.045,std::pow(10.0,(atValues[3]-100)/20.0));
-  std::vector<ATDenseRow> extra;
+  std::vector<ATDenseRow> extra;extra.reserve(32);
   juce::AudioBuffer<float> chunk(int(reader.numChannels),hop*128);
   auto inspectWhole=[&](juce::int64 a,juce::int64 b,int leftPitch,int rightPitch,juce::int64 gapStart,juce::int64 gapEnd){
    if(b-a<sr*.020||b-a>sr*.100)return;
@@ -378,7 +378,7 @@ public:
    if(i<result.notes.size()){previous=juce::int64(std::ceil(result.notes[i].end));leftPitch=result.notes[i].pitch;}
   }
   if(result.notes.size()+extra.size()>1024)return false;
-  auto combined=result.notes;combined.insert(combined.end(),extra.begin(),extra.end());
+  auto combined=result.notes;combined.reserve(result.notes.size()+extra.size());combined.insert(combined.end(),extra.begin(),extra.end());
   std::sort(combined.begin(),combined.end(),[](const auto& a,const auto& b){return a.start<b.start;});
   double end=0;for(const auto& n:combined){if(n.start<end||n.end<=n.start||n.end>total)return false;end=n.end;}
   result.notes=std::move(combined);result.shortRecovered=int(extra.size());return true;
