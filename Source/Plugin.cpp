@@ -343,7 +343,8 @@ public:
      first=last=-1;pitch=-1;hits=level=cents=0;
     };
     std::vector<float> window(size_t(width),0.f);
-    for(int k=0;k+width<=count;k+=stride){
+    const int step=seconds>=.068?juce::jmax(1,juce::roundToInt(rate*.002)):stride;
+    for(int k=0;k+width<=count;k+=step){
      std::copy_n(mono.begin()+k,width,window.begin());
      const auto estimate=atEstimatePitch(window,rate,2,true);
      const int p=juce::roundToInt(estimate.cents/100.0);
