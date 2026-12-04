@@ -317,7 +317,7 @@ public:
   // the entire gap has one pitch. Existing notes are never modified.
   auto inspect=[&](juce::int64 a,juce::int64 b,int leftPitch,int rightPitch,juce::int64 gapStart,juce::int64 gapEnd){
    const auto before=extra.size();inspectWhole(a,b,leftPitch,rightPitch,gapStart,gapEnd);
-   if(extra.size()!=before||b-a<sr*.024||b-a>sr*.180)return;
+   if(extra.size()!=before||b-a<sr*.024||b-a>sr*.300)return;
    const int count=int((b-a)/dec);if(count<96)return;
    juce::AudioBuffer<float> data(int(reader.numChannels),count*dec);data.clear();
    if(!reader.read(&data,0,count*dec,a,true,reader.numChannels>1))return;
@@ -333,7 +333,7 @@ public:
      if(hits>=(deepBass?2:3)&&(deepBass||pitch>=28)&&pitch<=64){
       const auto lo=a+juce::int64(first)*dec,hi=a+juce::int64(last+width)*dec;
       const double hz=440.0*std::pow(2.0,(pitch-69)/12.0);
-      if(hi-lo>=sr*.020&&hi-lo<=sr*.130&&(hi-lo)*hz/sr>=(deepBass?2.08:pitch<40?3.0:2.3)&&lo>=gapStart&&hi<=gapEnd&&
+      if(hi-lo>=sr*.020&&hi-lo<=sr*(b-a>sr*.180?.180:.130)&&(hi-lo)*hz/sr>=(deepBass?2.08:pitch<40?3.0:2.3)&&lo>=gapStart&&hi<=gapEnd&&
          (pitch!=leftPitch||lo-gapStart>=sr*.020)&&(pitch!=rightPitch||gapEnd-hi>=sr*.020)&&
          std::none_of(extra.begin(),extra.end(),[&](const auto& n){return lo<n.end&&hi>n.start;})&&result.notes.size()+extra.size()<1024){
        const int vel=juce::jlimit(1,127,juce::roundToInt(127*std::sqrt(level/1000.0)));
