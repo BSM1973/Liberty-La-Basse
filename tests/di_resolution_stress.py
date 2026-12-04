@@ -178,6 +178,18 @@ def main():
                     baseline=measure(ref,base["notes"],50),recovery=measure(ref,trial,50),
                     notes=trial,added=base["short_recovered_count"]))
         require(len(reattacks)==12,"reattack coverage")
+        repeated=[]
+        for rate in (16000,44100,96000):
+            for rest in (0,10,30,60):
+                name=f"repeat_gap_{rate}_{rest}"
+                path=root/(name+".wav")
+                ref,duration=make_fixture(path,rate,[(None,100,""),(40,150,""),(None,rest,""),(40,150,""),(None,180,"")])
+                base=dense_analyse(args.exe.resolve(),path,8)
+                trial=base["short_recovery_notes"]
+                validate_notes(trial,duration)
+                repeated.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
+        require(len(repeated)==12,"repeat diagnostic coverage")
+        print("DI_REPEAT_GAP",json.dumps(repeated,sort_keys=True,allow_nan=False))
         # New held-out diagnostics, distinct from the original tuning corpus.
         # Mixed register, phrase direction, rests, noise and stereo.
         heldout=[]
