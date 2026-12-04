@@ -333,7 +333,7 @@ public:
      if(hits>=(deepBass?2:3)&&(deepBass||pitch>=28)&&pitch<=64){
       const auto lo=a+juce::int64(first)*dec,hi=a+juce::int64(last+width)*dec;
       const double hz=440.0*std::pow(2.0,(pitch-69)/12.0);
-      if(hi-lo>=sr*.020&&hi-lo<=sr*.130&&(hi-lo)*hz/sr>=(deepBass?2.08:pitch<40?3.0:2.3)&&lo>=gapStart&&hi<=gapEnd&&
+      if(hi-lo>=sr*.020&&hi-lo<=sr*.130&&(hi-lo)*hz/sr>=(deepBass?2.08:pitch<36?2.6:pitch<40?3.0:2.3)&&lo>=gapStart&&hi<=gapEnd&&
          (pitch!=leftPitch||lo-gapStart>=sr*.020)&&(pitch!=rightPitch||gapEnd-hi>=sr*.020)&&
          std::none_of(extra.begin(),extra.end(),[&](const auto& n){return lo<n.end&&hi>n.start;})&&result.notes.size()+extra.size()<1024){
        const int vel=juce::jlimit(1,127,juce::roundToInt(127*std::sqrt(level/1000.0)));
