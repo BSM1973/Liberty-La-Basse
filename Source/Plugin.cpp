@@ -308,7 +308,7 @@ public:
    if((b-a)*hz/sr<2.3||(first.cents<4000&&(b-a)*hz/sr<3.0))return;
    if((pitch==leftPitch&&a-gapStart<sr*.012)||(pitch==rightPitch&&gapEnd-b<sr*.012))return;
    const int vel=juce::jlimit(1,127,juce::roundToInt(127*std::sqrt(first.level/1000.0)));
-   if(!extra.empty()&&a<extra.back().end)return; // avoid overlapping padded candidates
+   if(std::any_of(extra.begin(),extra.end(),[&](const auto& n){return a<n.end&&b>n.start;}))return; // reject every overlap
    if(result.notes.size()+extra.size()>=1024)return;
    extra.push_back({double(a),double(b),double(a),double(b),pitch,vel,0,0,first.cents,false,-1,0});
   };
@@ -358,10 +358,11 @@ public:
    }
    std::sort(extra.begin(),extra.end(),[](const auto& x,const auto& y){return x.start<y.start;});
   };
+  auto scanGaps=[&](const std::vector<ATDenseRow>& anchors)->bool{
   juce::int64 previous=0;int leftPitch=-1;
-  for(size_t i=0;i<=result.notes.size();++i){
-   const auto end=i<result.notes.size()?juce::int64(std::floor(result.notes[i].start)):total;
-   const int rightPitch=i<result.notes.size()?result.notes[i].pitch:-1;
+  for(size_t i=0;i<=anchors.size();++i){
+   const auto end=i<anchors.size()?juce::int64(std::floor(anchors[i].start)):total;
+   const int rightPitch=i<anchors.size()?anchors[i].pitch:-1;
    if(end-previous>=sr*.020){
     juce::int64 run=-1,lastVoiced=-1;
     for(auto offset=previous;offset<end;){
@@ -377,7 +378,15 @@ public:
     }
     if(run>=0)inspect(run,lastVoiced,leftPitch,rightPitch,previous,end);
    }
-   if(i<result.notes.size()){previous=juce::int64(std::ceil(result.notes[i].end));leftPitch=result.notes[i].pitch;}
+   if(i<anchors.size()){previous=juce::int64(std::ceil(anchors[i].end));leftPitch=anchors[i].pitch;}
+  }
+   return true;
+  };
+  if(!scanGaps(result.notes))return false;
+  if(!extra.empty()){
+   auto anchors=result.notes;anchors.insert(anchors.end(),extra.begin(),extra.end());
+   std::sort(anchors.begin(),anchors.end(),[](const auto& x,const auto& y){return x.start<y.start;});
+   if(!scanGaps(anchors))return false;
   }
   if(result.notes.size()+extra.size()>1024)return false;
   if(extra.empty()){result.shortRecovered=0;return true;}
