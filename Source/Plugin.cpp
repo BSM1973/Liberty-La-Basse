@@ -325,7 +325,7 @@ public:
    std::vector<float> mono(size_t(count),0.f);
    for(int i=0;i<count;++i){double sum=0;for(int j=0;j<dec;++j){const float x=data.getSample(ch,i*dec+j);if(!std::isfinite(x))return;sum+=x;}mono[size_t(i)]=float(sum/dec);}
    const int stride=juce::jmax(1,juce::roundToInt(rate*.004));
-   for(double seconds:{.024,.040,.060,.068,.072}){
+   for(double seconds:{.024,.040,.060,.068,.072,.076,.084,.092,.100}){
     const int width=juce::roundToInt(rate*seconds);if(width>count||width<80)continue;
     int first=-1,last=-1,pitch=-1,hits=0,level=0,cents=0;
     auto finish=[&](){
@@ -348,7 +348,7 @@ public:
      const auto estimate=atEstimatePitch(window,rate,2,true);
      const int p=juce::roundToInt(estimate.cents/100.0);
      const bool deepBass=seconds>=.068&&p>=23&&p<28;
-     const bool usable=estimate.confidence>=(deepBass?94:96)&&estimate.level>=100&&(deepBass||p>=28)&&p<=64&&
+     const bool usable=(seconds<=.072||deepBass)&&estimate.confidence>=(deepBass?94:96)&&estimate.level>=100&&(deepBass||p>=28)&&p<=64&&
        std::abs(estimate.cents-p*100)<=30&&seconds*440.0*std::pow(2.0,(p-69)/12.0)>=(deepBass?2.05:2.2);
      if(!usable){finish();continue;}
      if(p!=pitch){finish();first=k;pitch=p;cents=estimate.cents;}
