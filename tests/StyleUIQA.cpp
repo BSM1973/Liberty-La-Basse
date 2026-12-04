@@ -55,17 +55,18 @@ int main(int argc,char** argv){
  juce::String stateReport;const bool stateOk=stateQA(stateReport);
  if(!out.getChildFile("ui-state.csv").replaceWithText(stateReport))return 12;
  if(!fretOk||!clickOk||!interactionsOk||!stateOk)return 9;
- juce::String visualReport="state,width,height,decoded,non_uniform\n";
+ juce::String visualReport="state,width,height,decoded,non_uniform,pixel_fidelity\n";
  auto verifySnapshot=[&](const juce::Image& original,const juce::File& file,const juce::String& name,int width){
   const auto decoded=juce::ImageFileFormat::loadFrom(file);
   const int height=juce::roundToInt(width*960.0/1542.0);
   const bool dimensions=original.getWidth()==width&&original.getHeight()==height&&decoded.isValid()&&decoded.getWidth()==width&&decoded.getHeight()==height;
-  bool varied=false;if(dimensions){
+  bool varied=false;bool fidelity=dimensions;if(dimensions){
+   for(int y=0;y<height&&fidelity;y+=17)for(int x=0;x<width;x+=17)if(decoded.getPixelAt(x,y)!=original.getPixelAt(x,y)){fidelity=false;break;}
    const auto first=decoded.getPixelAt(0,0);
    for(int y=0;y<height&&!varied;y+=8)for(int x=0;x<width;x+=8)if(decoded.getPixelAt(x,y)!=first){varied=true;break;}
   }
-  visualReport+=name+","+juce::String(width)+","+juce::String(height)+","+(dimensions?"PASS":"FAIL")+","+(varied?"PASS":"FAIL")+"\n";
-  return dimensions&&varied;
+  visualReport+=name+","+juce::String(width)+","+juce::String(height)+","+(dimensions?"PASS":"FAIL")+","+(varied?"PASS":"FAIL")+","+(fidelity?"PASS":"FAIL")+"\n";
+  return dimensions&&varied&&fidelity;
  };
  const int widths[]={1157,1542,1928};
  for(auto w:widths){
