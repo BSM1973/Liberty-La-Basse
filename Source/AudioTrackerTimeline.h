@@ -227,6 +227,18 @@ inline bool selfTest(){
  for(int invalidBpm:{0,19,401})if(boundary.quantize(invalidBpm,4,1,edgeMidi)||!edgeMidi.empty()||boundary.save()!=boundaryState)return false;
  for(int invalidGrid:{0,3,16})if(boundary.quantize(120,4,invalidGrid,edgeMidi)||!edgeMidi.empty()||boundary.save()!=boundaryState)return false;
  last[1].end=unit*16+1;if(!boundary.reset(unit*16+1,last,48000)||boundary.quantize(120,4,1,edgeMidi)||!edgeMidi.empty())return false;
+ Timeline articulation;const Tick artUnit=44100*256;
+ Notes artPhrase{{0,artUnit/2,40,90,1,false,-1}};
+ if(!articulation.reset(artUnit,artPhrase,44100))return false;
+ for(int art=0;art<22;++art){
+  auto corrected=artPhrase;corrected[0].manualArt=art;
+  if(!articulation.apply(corrected))return false;
+  Timeline restoredArt;if(!restoredArt.restore(articulation.save()))return false;
+  for(int grid:{1,2,4,8}){std::vector<Timeline::MidiNote> mapped;
+   if(!restoredArt.quantize(120,4,grid,mapped)||mapped.size()!=1||mapped[0].art!=art||mapped[0].pitch!=40||mapped[0].velocity!=90)return false;
+  }
+  if(restoredArt.source()!=artPhrase)return false;
+ }
  return true;
 }
 }
