@@ -279,7 +279,7 @@ public:
  // estimates, and an upper-register pitch with enough observed cycles.
  bool atRecoverDenseShort(juce::AudioFormatReader& reader,ATDenseResult& result){
   const double sr=reader.sampleRate;const auto total=reader.lengthInSamples;
-  const int hop=juce::jmax(1,juce::roundToInt(sr*.002)),dec=juce::jmax(1,juce::roundToInt(sr/4000.0));
+  const int hop=juce::jmax(1,juce::roundToInt(sr*.003)),dec=juce::jmax(1,juce::roundToInt(sr/4000.0));
   const double rate=sr/dec;
   const double threshold=juce::jmax(.045,std::pow(10.0,(atValues[3]-100)/20.0));
   std::vector<ATDenseRow> extra;extra.reserve(32);
