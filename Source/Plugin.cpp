@@ -286,7 +286,7 @@ public:
   juce::AudioBuffer<float> chunk(int(reader.numChannels),hop*128);
   auto inspectWhole=[&](juce::int64 a,juce::int64 b,int leftPitch,int rightPitch,juce::int64 gapStart,juce::int64 gapEnd){
    if(b-a<sr*.020||b-a>sr*.125)return;
-   a=juce::jmax(gapStart,a-hop);b=juce::jmin(gapEnd,b+hop);
+   a=juce::jmax(gapStart,a-hop/2);b=juce::jmin(gapEnd,b+hop/2);
    const int count=int((b-a)/dec);if(count<84)return;
    juce::AudioBuffer<float> data(int(reader.numChannels),count*dec);data.clear();
    if(!reader.read(&data,0,count*dec,a,true,reader.numChannels>1))return;
