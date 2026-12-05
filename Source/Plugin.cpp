@@ -272,6 +272,27 @@ public:
     notes.push_back(row);
    }
   }
+  // Experimental dense-route correction of unsupported triple segmentation.
+  if(guarded&&fast&&blocks==1&&notes.size()>=3){
+   const auto step=juce::jmax(1,juce::roundToInt(sr*.002));
+   auto supportedBoundary=[&](const ATDenseRow& left,const ATDenseRow& right){
+    const auto centre=juce::int64(std::llround((left.end+right.start)*.5));
+    for(int k=-6;k<=6;++k)if(shortReattack(centre+k*step,left.pitch))return true;
+    return false;
+   };
+   for(size_t i=0;i+2<notes.size();++i){
+    const auto a=notes[i],b=notes[i+1],c=notes[i+2];
+    if(a.pitch<40||a.pitch!=b.pitch||b.pitch!=c.pitch||a.clipped||b.clipped||c.clipped||
+       b.start-a.end>sr*.012||c.start-b.end>sr*.012||c.end-a.start>sr*.300||c.end-a.start<sr*.120)continue;
+    const bool ab=supportedBoundary(a,b),bc=supportedBoundary(b,c);
+    if(ab==bc)continue;
+    const size_t j=ab?i+1:i;
+    auto& left=notes[j];const auto right=notes[j+1];
+    left.end=right.end;left.contextEnd=right.contextEnd;left.velocity=juce::jmax(left.velocity,right.velocity);
+    left.hint=0;left.score=0;left.contextHint=-1;left.contextScore=0;
+    notes.erase(notes.begin()+j+1);
+   }
+  }
   return true;
  }
  // Experimental recovery: inspect only uncovered intervals. The original
