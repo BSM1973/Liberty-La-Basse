@@ -358,12 +358,13 @@ public:
    }
    std::sort(extra.begin(),extra.end(),[](const auto& x,const auto& y){return x.start<y.start;});
   };
-  auto scanGaps=[&](const std::vector<ATDenseRow>& anchors)->bool{
+  auto scanGaps=[&](const std::vector<ATDenseRow>& anchors,const std::vector<ATDenseRow>* recovered)->bool{
   juce::int64 previous=0;int leftPitch=-1;
   for(size_t i=0;i<=anchors.size();++i){
    const auto end=i<anchors.size()?juce::int64(std::floor(anchors[i].start)):total;
    const int rightPitch=i<anchors.size()?anchors[i].pitch:-1;
-   if(end-previous>=sr*.020){
+   const bool changed=!recovered||std::any_of(recovered->begin(),recovered->end(),[&](const auto& n){return (i>0&&n.start==anchors[i-1].start&&n.end==anchors[i-1].end)||(i<anchors.size()&&n.start==anchors[i].start&&n.end==anchors[i].end);});
+   if(changed&&end-previous>=sr*.020){
     juce::int64 run=-1,lastVoiced=-1;
     for(auto offset=previous;offset<end;){
      const int n=int(juce::jmin(juce::int64(hop*128),end-offset));chunk.clear();
@@ -382,11 +383,12 @@ public:
   }
    return true;
   };
-  if(!scanGaps(result.notes))return false;
+  if(!scanGaps(result.notes,nullptr))return false;
   if(!extra.empty()){
    auto anchors=result.notes;anchors.insert(anchors.end(),extra.begin(),extra.end());
    std::sort(anchors.begin(),anchors.end(),[](const auto& x,const auto& y){return x.start<y.start;});
-   if(!scanGaps(anchors))return false;
+   const auto frozenRecovered=extra;
+   if(!scanGaps(anchors,&frozenRecovered))return false;
   }
   if(result.notes.size()+extra.size()>1024)return false;
   if(extra.empty()){result.shortRecovered=0;return true;}

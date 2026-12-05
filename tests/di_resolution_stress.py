@@ -296,7 +296,7 @@ def main():
         row["onset_tolerance"]={str(t):measure(row["reference"],row["notes"],t) for t in (10,20,30,50)}
     tolerance_totals={str(t):{k:sum(r["onset_tolerance"][str(t)][k] for r in heldout) for k in ("true_positive","false_positive","false_negative","octave_errors")} for t in (10,20,30,50)}
     # Freeze the measured block 119 improvement on the controlled held-out corpus.
-    require(heldout_totals["reference"]==72 and heldout_totals["true_positive"]>=66 and heldout_totals["false_positive"]==0 and heldout_totals["octave_errors"]==0,"block 119 heldout regression")
+    require(heldout_totals["reference"]==72 and heldout_totals["true_positive"]==72 and heldout_totals["false_positive"]==0 and heldout_totals["octave_errors"]==0,"block 119 heldout regression")
     require(tolerance_totals["10"]["true_positive"]>=30,"block 119 strict onset regression")
     report["independent_onset_tolerance"]=tolerance_totals
     # Match each predicted note at most once, using the existing 50 ms tolerance.
@@ -344,7 +344,7 @@ def main():
     report["transition_note_errors"]=transition_errors
     print("DI_TRANSITION_NOTE_ERRORS",json.dumps(transition_errors,sort_keys=True,allow_nan=False))
     # Retain the independent transition baseline while exploring recovery changes.
-    require(sum(r["metrics"]["reference"] for r in low_transitions)==36 and sum(r["metrics"]["true_positive"] for r in low_transitions)>=35 and sum(r["metrics"]["false_positive"] for r in low_transitions)==0 and sum(r["metrics"]["octave_errors"] for r in low_transitions)==0,"low transition regression")
+    require(sum(r["metrics"]["reference"] for r in low_transitions)==36 and sum(r["metrics"]["true_positive"] for r in low_transitions)==36 and sum(r["metrics"]["false_positive"] for r in low_transitions)==0 and sum(r["metrics"]["octave_errors"] for r in low_transitions)==0,"low transition regression")
     require(sum(r["metrics"]["true_positive"] for r in repeated)==24 and sum(r["metrics"]["false_positive"] for r in repeated)==0,"repeat gap regression")
     # Separate per-phrase processing cost from recognition quality.
     performance={}
@@ -356,7 +356,7 @@ def main():
             performance[name]["total"]=sum(values) if values else None
     report["heldout_recovery_performance"]=performance
     print("DI_HELDOUT_RECOVERY_PERFORMANCE",json.dumps(performance,sort_keys=True,allow_nan=False))
-    require(sum(r["metrics"]["reference"] for r in descending)==36 and sum(r["metrics"]["true_positive"] for r in descending)>=32 and sum(r["metrics"]["false_positive"] for r in descending)==0 and sum(r["metrics"]["octave_errors"] for r in descending)==0,"descending transition regression")
+    require(sum(r["metrics"]["reference"] for r in descending)==36 and sum(r["metrics"]["true_positive"] for r in descending)==36 and sum(r["metrics"]["false_positive"] for r in descending)==0 and sum(r["metrics"]["octave_errors"] for r in descending)==0,"descending transition regression")
     report["descending_transition_diagnostics"]=descending
     print("DI_DESCENDING_TRANSITIONS",json.dumps(descending,sort_keys=True,allow_nan=False))
     report["low_transition_diagnostics"]=low_transitions
