@@ -336,6 +336,22 @@ def main():
                     repeated_triples.append(dict(case=name,reference=ref,baseline=base["notes"],notes=trial,metrics=measure(ref,trial,50)))
         require(len(repeated_triples)==24 and sum(r["metrics"]["reference"] for r in repeated_triples)==96,"true triple coverage")
 
+        repeated_quads=[]
+        for rate in (44100,48000,96000,192000):
+            for pitch in (40,52,57):
+                for durations in ((65,85,110,75),(110,65,75,85)):
+                    name=f"quad_{rate}_{pitch}_{durations[0]}"
+                    path=root/(name+".wav")
+                    events=[(None,141,"")]+[(pitch,ms,"") for ms in durations]+[(pitch+3,155,""),(None,180,"")]
+                    ref,duration=make_fixture(path,rate,events,0.010,2)
+                    base=dense_analyse(args.exe.resolve(),path,8)
+                    trial=base["short_recovery_notes"]
+                    validate_notes(trial,duration)
+                    require(len(trial)==len(base["notes"])+base["short_recovered_count"],"quad recovery accounting")
+                    repeated_quads.append(dict(case=name,reference=ref,baseline=base["notes"],notes=trial,metrics=measure(ref,trial,50)))
+        require(len(repeated_quads)==24 and sum(r["metrics"]["reference"] for r in repeated_quads)==120,"quad coverage")
+
+
 
 
 
@@ -461,6 +477,8 @@ def main():
     print("DI_TRUE_TRIPLE",json.dumps(repeated_triples,sort_keys=True,allow_nan=False))
     tt={k:sum(r["metrics"][k] for r in repeated_triples) for k in ("reference","true_positive","false_positive","octave_errors")}
     require(tt["reference"]==96 and tt["true_positive"]>=92 and tt["false_positive"]==0 and tt["octave_errors"]==0,"true triple regression")
+    report["true_quad_diagnostics"]=repeated_quads
+    print("DI_TRUE_QUAD",json.dumps(repeated_quads,sort_keys=True,allow_nan=False))
     report["articulation_diagnostics"]=articulation
     print("DI_ARTICULATION_CORPUS",json.dumps(articulation,sort_keys=True,allow_nan=False))
     for variant, expected, floor in (("vibrato",24,24),("reattack",36,36)):
