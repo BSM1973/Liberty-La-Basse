@@ -281,7 +281,7 @@ public:
   const double sr=reader.sampleRate;const auto total=reader.lengthInSamples;
   const int hop=juce::jmax(1,juce::roundToInt(sr*.002)),dec=juce::jmax(1,juce::roundToInt(sr/4000.0));
   const double rate=sr/dec;
-  const double threshold=juce::jmax(.045,std::pow(10.0,(atValues[3]-100)/20.0));
+  const double threshold=juce::jmax(.075,std::pow(10.0,(atValues[3]-100)/20.0));
   std::vector<ATDenseRow> extra;extra.reserve(32);
   juce::AudioBuffer<float> chunk(int(reader.numChannels),hop*128);
   auto inspectWhole=[&](juce::int64 a,juce::int64 b,int leftPitch,int rightPitch,juce::int64 gapStart,juce::int64 gapEnd){
@@ -317,7 +317,7 @@ public:
   // the entire gap has one pitch. Existing notes are never modified.
   auto inspect=[&](juce::int64 a,juce::int64 b,int leftPitch,int rightPitch,juce::int64 gapStart,juce::int64 gapEnd){
    const auto before=extra.size();inspectWhole(a,b,leftPitch,rightPitch,gapStart,gapEnd);
-   if(extra.size()!=before||b-a<sr*.024||b-a>sr*.240)return;
+   if(extra.size()!=before||b-a<sr*.024||b-a>sr*.280)return;
    const int count=int((b-a)/dec);if(count<96)return;
    juce::AudioBuffer<float> data(int(reader.numChannels),count*dec);data.clear();
    if(!reader.read(&data,0,count*dec,a,true,reader.numChannels>1))return;
