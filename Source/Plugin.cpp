@@ -327,6 +327,31 @@ public:
     notes[i]=left;notes[i+1]=right;notes.erase(notes.begin()+i+2);
    }
   }
+  // Experimental dense route: recover a third event from a fragmented pair
+  // only with two distinct, localized acoustic valleys and adequate spacing.
+  if(guarded&&fast&&blocks==1&&notes.size()>=2){
+   const auto step=juce::jmax(1,juce::roundToInt(sr*.002));
+   for(size_t i=0;i+1<notes.size();++i){
+    const auto a=notes[i],b=notes[i+1];
+    if(a.pitch<40||a.pitch>=48||a.pitch!=b.pitch||a.clipped||b.clipped||
+       b.start<a.end||b.start-a.end>sr*.080||b.end-a.start>sr*.400||b.end-a.start<sr*.150||notes.size()>=1024)continue;
+    std::vector<std::pair<juce::int64,juce::int64>> groups;
+    for(auto pos=juce::int64(std::ceil(a.start+sr*.045));pos<=juce::int64(std::floor(b.end-sr*.045));pos+=step){
+     if(!shortReattack(pos,a.pitch,.12))continue;
+     if(groups.empty()||pos-groups.back().second>3*step)groups.emplace_back(pos,pos);
+     else groups.back().second=pos;
+    }
+    if(groups.size()!=2||groups[0].second-groups[0].first>6*step||groups[1].second-groups[1].first>6*step)continue;
+    const double x=double(groups[0].first+(groups[0].second-groups[0].first)/2);
+    const double y=double(groups[1].first+(groups[1].second-groups[1].first)/2);
+    if(y-x<sr*.045)continue;
+    auto first=a,middle=a,last=b;
+    first.end=x;first.contextEnd=x;middle.start=x;middle.contextStart=x;middle.end=y;middle.contextEnd=y;last.start=y;last.contextStart=y;
+    middle.velocity=juce::jmax(a.velocity,b.velocity);
+    for(auto* row:{&first,&middle,&last}){row->hint=0;row->score=0;row->contextHint=-1;row->contextScore=0;}
+    notes[i]=first;notes[i+1]=middle;notes.insert(notes.begin()+i+2,last);i+=2;
+   }
+  }
   return true;
  }
  // Experimental recovery: inspect only uncovered intervals. The original
