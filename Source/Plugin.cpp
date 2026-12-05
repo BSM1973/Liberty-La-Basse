@@ -203,7 +203,7 @@ public:
   // A short envelope dip near a core boundary may be masked by a 5 ms
   // grid. Only use this additional veto in the upper bass register, where
   // a 4 ms central interval is less vulnerable to low-frequency phase.
-  auto shortReattack=[&](juce::int64 centre,int pitch){
+  auto shortReattack=[&](juce::int64 centre,int pitch,double ratio=.12){
    if(pitch<40)return false;
    const int half=juce::jmax(1,juce::roundToInt(sr*.002));
    const int inner=juce::roundToInt(sr*.010),outer=juce::roundToInt(sr*.030);
@@ -217,7 +217,7 @@ public:
    const double left=power(0,outer-inner),right=power(outer+inner,2*outer);
    const double valley=power(outer-half,outer+half);
    const double flank=juce::jmin(left,right);
-   return flank>1e-6&&valley>=0&&valley<flank*.12;
+   return flank>1e-6&&valley>=0&&valley<flank*ratio;
   };
   // Compare local energy on either side of the core boundary. This is a
   // conservative heuristic, not evidence of a particular playing technique.
@@ -271,6 +271,29 @@ public:
     if(notes.size()>=1024)return false;
     notes.push_back(row);
    }
+  }
+  // Experimental dense-route interior reattack evidence; standard import unchanged.
+  if(guarded&&fast&&blocks==1){
+   std::vector<ATDenseRow> split;split.reserve(notes.size());
+   const auto step=juce::jmax(1,juce::roundToInt(sr*.002));
+   for(const auto& row:notes){
+    juce::int64 first=-1,last=-1;int groups=0;
+    if(!row.clipped&&row.pitch>=48&&row.end-row.start>=sr*.150&&row.end-row.start<=sr*.400&&notes.size()+split.size()<1024){
+     for(auto pos=juce::int64(std::ceil(row.start+sr*.045));pos<=juce::int64(std::floor(row.end-sr*.045));pos+=step){
+      if(!shortReattack(pos,row.pitch,.20))continue;
+      if(last<0||pos-last>3*step){++groups;first=pos;}
+      last=pos;
+     }
+    }
+    if(groups==1&&first>=0&&last-first<=6*step){
+     const double boundary=double(first+(last-first)/2);
+     auto left=row,right=row;left.end=boundary;left.contextEnd=boundary;right.start=boundary;right.contextStart=boundary;
+     left.hint=right.hint=0;left.score=right.score=0;left.contextHint=right.contextHint=-1;left.contextScore=right.contextScore=0;
+     split.push_back(left);split.push_back(right);
+    }else split.push_back(row);
+   }
+   if(split.size()>1024)return false;
+   notes=std::move(split);
   }
   return true;
  }
