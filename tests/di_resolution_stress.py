@@ -439,9 +439,11 @@ def main():
     require(all(r["metrics"]["false_positive"]==0 for r in negative),"negative corpus false positive")
     report["reattack_varied_diagnostics"]=reattack_varied
     print("DI_REATTACK_VARIED",json.dumps(reattack_varied,sort_keys=True,allow_nan=False))
+    rt={k:sum(r["metrics"][k] for r in reattack_varied) for k in ("reference","true_positive","false_positive","octave_errors")}
+    require(rt["reference"]==72 and rt["true_positive"]>=64 and rt["false_positive"]<=4 and rt["octave_errors"]==0,"asymmetric reattack regression")
     report["articulation_diagnostics"]=articulation
     print("DI_ARTICULATION_CORPUS",json.dumps(articulation,sort_keys=True,allow_nan=False))
-    for variant, expected, floor in (("vibrato",24,24),("reattack",36,31)):
+    for variant, expected, floor in (("vibrato",24,24),("reattack",36,32)):
         cases=[r for r in articulation if r["case"].endswith("_"+variant)]
         require(len(cases)==12,"articulation subgroup coverage")
         totals={k:sum(r["metrics"][k] for r in cases) for k in ("reference","true_positive","false_positive","octave_errors")}
