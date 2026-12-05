@@ -383,10 +383,12 @@ public:
    return true;
   };
   if(!scanGaps(result.notes))return false;
-  if(!extra.empty()){
+  for(int pass=0;pass<2&&!extra.empty();++pass){
+   const auto before=extra.size();
    auto anchors=result.notes;anchors.insert(anchors.end(),extra.begin(),extra.end());
    std::sort(anchors.begin(),anchors.end(),[](const auto& x,const auto& y){return x.start<y.start;});
    if(!scanGaps(anchors))return false;
+   if(extra.size()==before)break;
   }
   if(result.notes.size()+extra.size()>1024)return false;
   if(extra.empty()){result.shortRecovered=0;return true;}
