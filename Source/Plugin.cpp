@@ -363,7 +363,11 @@ public:
   for(size_t i=0;i<=anchors.size();++i){
    const auto end=i<anchors.size()?juce::int64(std::floor(anchors[i].start)):total;
    const int rightPitch=i<anchors.size()?anchors[i].pitch:-1;
-   const bool changed=!recovered||std::any_of(recovered->begin(),recovered->end(),[&](const auto& n){return (i>0&&n.start==anchors[i-1].start&&n.end==anchors[i-1].end)||(i<anchors.size()&&n.start==anchors[i].start&&n.end==anchors[i].end);});
+   auto wasRecovered=[&](const ATDenseRow& row){
+    const auto it=std::lower_bound(recovered->begin(),recovered->end(),row.start,[](const auto& n,double start){return n.start<start;});
+    return it!=recovered->end()&&it->start==row.start&&it->end==row.end;
+   };
+   const bool changed=!recovered||(i>0&&wasRecovered(anchors[i-1]))||(i<anchors.size()&&wasRecovered(anchors[i]));
    if(changed&&end-previous>=sr*.020){
     juce::int64 run=-1,lastVoiced=-1;
     for(auto offset=previous;offset<end;){
@@ -387,7 +391,8 @@ public:
   if(!extra.empty()){
    auto anchors=result.notes;anchors.insert(anchors.end(),extra.begin(),extra.end());
    std::sort(anchors.begin(),anchors.end(),[](const auto& x,const auto& y){return x.start<y.start;});
-   const auto frozenRecovered=extra;
+   auto frozenRecovered=extra;
+   std::sort(frozenRecovered.begin(),frozenRecovered.end(),[](const auto& x,const auto& y){return x.start<y.start;});
    if(!scanGaps(anchors,&frozenRecovered))return false;
   }
   if(result.notes.size()+extra.size()>1024)return false;
