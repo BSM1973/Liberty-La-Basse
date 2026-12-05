@@ -257,6 +257,56 @@ def main():
                     require(any(all(q[k]==n[k] for k in ("start_ms","end_ms","pitch","velocity")) for q in trial),"descending baseline mutation")
                 descending.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
         require(len(descending)==12,"descending coverage")
+        varied=[]
+        for rate in (44100,48000,96000,192000):
+            for pitch in (24,29,34):
+                for direction in (1,-1):
+                    name=f"varied_{rate}_{pitch}_{direction}"
+                    path=root/(name+".wav")
+                    seq=[(pitch,92,""),(pitch+7,70,""),(pitch+12,145,"")]
+                    if direction<0:
+                        seq=list(reversed(seq))
+                    ref,duration=make_fixture(path,rate,[(None,137,"")]+seq+[(None,211,"")],0.011,1)
+                    base=dense_analyse(args.exe.resolve(),path,8)
+                    trial=base["short_recovery_notes"]
+                    validate_notes(trial,duration)
+                    require(len(trial)==len(base["notes"])+base["short_recovered_count"],"varied recovery accounting")
+                    for n in base["notes"]:
+                        require(any(all(q[k]==n[k] for k in ("start_ms","end_ms","pitch","velocity")) for q in trial),"varied baseline mutation")
+                    varied.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
+        require(len(varied)==24,"varied phrase coverage")
+        negative=[]
+        for rate in (44100,48000,96000,192000):
+            for noise in (0.008,0.025,0.04):
+                name=f"negative_{rate}_{noise}"
+                path=root/(name+".wav")
+                ref,duration=make_fixture(path,rate,[(None,140,""),(None,100,"impulse"),(None,420,"")],noise,2)
+                base=dense_analyse(args.exe.resolve(),path,8)
+                trial=base["short_recovery_notes"]
+                validate_notes(trial,duration)
+                require(len(trial)==len(base["notes"])+base["short_recovered_count"],"negative recovery accounting")
+                negative.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
+        require(len(negative)==12,"negative coverage")
+        articulation=[]
+        for rate in (44100,48000,96000,192000):
+            for pitch in (28,40,52):
+                for variant,events in (
+                    ("vibrato",[(None,110,""),(pitch,450,"vibrato"),(pitch+5,95,""),(None,180,"")]),
+                    ("reattack",[(None,110,""),(pitch,115,""),(pitch,115,""),(pitch+7,155,""),(None,180,"")]),
+                ):
+                    name=f"articulation_{rate}_{pitch}_{variant}"
+                    path=root/(name+".wav")
+                    ref,duration=make_fixture(path,rate,events,0.008,2)
+                    base=dense_analyse(args.exe.resolve(),path,8)
+                    trial=base["short_recovery_notes"]
+                    validate_notes(trial,duration)
+                    require(len(trial)==len(base["notes"])+base["short_recovered_count"],"articulation recovery accounting")
+                    for n in base["notes"]:
+                        require(any(all(q[k]==n[k] for k in ("start_ms","end_ms","pitch","velocity")) for q in trial),"articulation baseline mutation")
+                    articulation.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
+        require(len(articulation)==24,"articulation coverage")
+
+
 
 
     require(len(rows)==26,"stress coverage")
@@ -341,6 +391,14 @@ def main():
                 chosen=min(candidates,key=lambda n:abs(n["start_ms"]-ref["start_ms"]))
                 available.remove(chosen)
                 transition_errors.append(dict(direction=direction,case=row["case"],reference=ref,matched=True,onset_error_ms=chosen["start_ms"]-ref["start_ms"],offset_error_ms=chosen["end_ms"]-ref["end_ms"]))
+    matched=[r for r in transition_errors if r["matched"]]
+    require(len(matched)==72,"transition timing coverage")
+    timing_summary={}
+    for key in ("onset_error_ms","offset_error_ms"):
+        values=sorted(abs(r[key]) for r in matched)
+        timing_summary[key]=dict(mae=sum(values)/len(values),p95=values[math.ceil(.95*len(values))-1],maximum=values[-1],within_5_ms=sum(x<=5 for x in values),within_10_ms=sum(x<=10 for x in values))
+    report["transition_timing_summary"]=timing_summary
+    print("DI_TRANSITION_TIMING_SUMMARY",json.dumps(timing_summary,sort_keys=True,allow_nan=False))
     report["transition_note_errors"]=transition_errors
     print("DI_TRANSITION_NOTE_ERRORS",json.dumps(transition_errors,sort_keys=True,allow_nan=False))
     # Retain the independent transition baseline while exploring recovery changes.
@@ -357,6 +415,14 @@ def main():
     report["heldout_recovery_performance"]=performance
     print("DI_HELDOUT_RECOVERY_PERFORMANCE",json.dumps(performance,sort_keys=True,allow_nan=False))
     require(sum(r["metrics"]["reference"] for r in descending)==36 and sum(r["metrics"]["true_positive"] for r in descending)==36 and sum(r["metrics"]["false_positive"] for r in descending)==0 and sum(r["metrics"]["octave_errors"] for r in descending)==0,"descending transition regression")
+    report["varied_diagnostics"]=varied
+    print("DI_VARIED_CORPUS",json.dumps(varied,sort_keys=True,allow_nan=False))
+    require(sum(r["metrics"]["reference"] for r in varied)==72 and sum(r["metrics"]["true_positive"] for r in varied)==72 and sum(r["metrics"]["false_positive"] for r in varied)==0 and sum(r["metrics"]["octave_errors"] for r in varied)==0,"varied corpus regression")
+    report["negative_diagnostics"]=negative
+    print("DI_NEGATIVE_CORPUS",json.dumps(negative,sort_keys=True,allow_nan=False))
+    require(all(r["metrics"]["false_positive"]==0 for r in negative),"negative corpus false positive")
+    report["articulation_diagnostics"]=articulation
+    print("DI_ARTICULATION_CORPUS",json.dumps(articulation,sort_keys=True,allow_nan=False))
     report["descending_transition_diagnostics"]=descending
     print("DI_DESCENDING_TRANSITIONS",json.dumps(descending,sort_keys=True,allow_nan=False))
     report["low_transition_diagnostics"]=low_transitions
