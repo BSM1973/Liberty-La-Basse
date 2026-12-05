@@ -456,11 +456,11 @@ def main():
     report["reattack_varied_diagnostics"]=reattack_varied
     print("DI_REATTACK_VARIED",json.dumps(reattack_varied,sort_keys=True,allow_nan=False))
     rt={k:sum(r["metrics"][k] for r in reattack_varied) for k in ("reference","true_positive","false_positive","octave_errors")}
-    require(rt["reference"]==72 and rt["true_positive"]==72 and rt["false_positive"]<=4 and rt["octave_errors"]==0,"asymmetric reattack regression")
+    require(rt["reference"]==72 and rt["true_positive"]==72 and rt["false_positive"]==0 and rt["octave_errors"]==0,"asymmetric reattack regression")
     report["true_triple_diagnostics"]=repeated_triples
     print("DI_TRUE_TRIPLE",json.dumps(repeated_triples,sort_keys=True,allow_nan=False))
     tt={k:sum(r["metrics"][k] for r in repeated_triples) for k in ("reference","true_positive","false_positive","octave_errors")}
-    require(tt["reference"]==96 and tt["true_positive"]>=56 and tt["false_positive"]==0 and tt["octave_errors"]==0,"true triple regression")
+    require(tt["reference"]==96 and tt["true_positive"]>=88 and tt["false_positive"]==0 and tt["octave_errors"]==0,"true triple regression")
     report["articulation_diagnostics"]=articulation
     print("DI_ARTICULATION_CORPUS",json.dumps(articulation,sort_keys=True,allow_nan=False))
     for variant, expected, floor in (("vibrato",24,24),("reattack",36,36)):
