@@ -305,6 +305,22 @@ def main():
                         require(any(all(q[k]==n[k] for k in ("start_ms","end_ms","pitch","velocity")) for q in trial),"articulation baseline mutation")
                     articulation.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
         require(len(articulation)==24,"articulation coverage")
+        reattack_varied=[]
+        for rate in (44100,48000,96000,192000):
+            for pitch in (28,40,52):
+                for first_ms,second_ms in ((85,140),(140,85)):
+                    name=f"reattack_varied_{rate}_{pitch}_{first_ms}"
+                    path=root/(name+".wav")
+                    ref,duration=make_fixture(path,rate,[(None,123,""),(pitch,first_ms,""),(pitch,second_ms,""),(pitch+5,170,""),(None,180,"")],0.012,1)
+                    base=dense_analyse(args.exe.resolve(),path,8)
+                    trial=base["short_recovery_notes"]
+                    validate_notes(trial,duration)
+                    require(len(trial)==len(base["notes"])+base["short_recovered_count"],"varied reattack accounting")
+                    for n in base["notes"]:
+                        require(any(all(q[k]==n[k] for k in ("start_ms","end_ms","pitch","velocity")) for q in trial),"varied reattack baseline mutation")
+                    reattack_varied.append(dict(case=name,reference=ref,baseline=base["notes"],notes=trial,metrics=measure(ref,trial,50)))
+        require(len(reattack_varied)==24,"varied reattack coverage")
+
 
 
 
@@ -421,9 +437,11 @@ def main():
     report["negative_diagnostics"]=negative
     print("DI_NEGATIVE_CORPUS",json.dumps(negative,sort_keys=True,allow_nan=False))
     require(all(r["metrics"]["false_positive"]==0 for r in negative),"negative corpus false positive")
+    report["reattack_varied_diagnostics"]=reattack_varied
+    print("DI_REATTACK_VARIED",json.dumps(reattack_varied,sort_keys=True,allow_nan=False))
     report["articulation_diagnostics"]=articulation
     print("DI_ARTICULATION_CORPUS",json.dumps(articulation,sort_keys=True,allow_nan=False))
-    for variant, expected, floor in (("vibrato",24,24),("reattack",36,24)):
+    for variant, expected, floor in (("vibrato",24,24),("reattack",36,31)):
         cases=[r for r in articulation if r["case"].endswith("_"+variant)]
         require(len(cases)==12,"articulation subgroup coverage")
         totals={k:sum(r["metrics"][k] for r in cases) for k in ("reference","true_positive","false_positive","octave_errors")}
