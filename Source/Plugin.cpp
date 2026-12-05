@@ -295,6 +295,30 @@ public:
    if(split.size()>1024)return false;
    notes=std::move(split);
   }
+  // Experimental dense route: replace unsupported triple segmentation only
+  // when a single localized acoustic valley supports a two-note boundary.
+  if(guarded&&fast&&blocks==1&&notes.size()>=3){
+   const auto step=juce::jmax(1,juce::roundToInt(sr*.002));
+   for(size_t i=0;i+2<notes.size();++i){
+    const auto a=notes[i],b=notes[i+1],c=notes[i+2];
+    if(a.pitch<40||a.pitch>=48||a.pitch!=b.pitch||b.pitch!=c.pitch||a.clipped||b.clipped||c.clipped||
+       b.start-a.end>sr*.012||c.start-b.end>sr*.012||c.end-a.start>sr*.300||c.end-a.start<sr*.120)continue;
+    std::vector<std::pair<juce::int64,juce::int64>> groups;
+    for(auto pos=juce::int64(std::ceil(a.start+sr*.045));pos<=juce::int64(std::floor(c.end-sr*.045));pos+=step){
+     if(!shortReattack(pos,a.pitch,.12))continue;
+     if(groups.empty()||pos-groups.back().second>3*step)groups.emplace_back(pos,pos);
+     else groups.back().second=pos;
+    }
+    if(groups.size()!=1||groups[0].second-groups[0].first>6*step)continue;
+    const double boundary=double(groups[0].first+(groups[0].second-groups[0].first)/2);
+    if(boundary<b.start-sr*.012||boundary>b.end+sr*.012)continue;
+    auto left=a,right=c;
+    left.end=boundary;left.contextEnd=boundary;right.start=boundary;right.contextStart=boundary;
+    left.velocity=juce::jmax(a.velocity,b.velocity);right.velocity=juce::jmax(b.velocity,c.velocity);
+    left.hint=right.hint=0;left.score=right.score=0;left.contextHint=right.contextHint=-1;left.contextScore=right.contextScore=0;
+    notes[i]=left;notes[i+1]=right;notes.erase(notes.begin()+i+2);
+   }
+  }
   return true;
  }
  // Experimental recovery: inspect only uncovered intervals. The original
