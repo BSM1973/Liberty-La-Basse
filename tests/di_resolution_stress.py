@@ -321,6 +321,22 @@ def main():
                     reattack_varied.append(dict(case=name,reference=ref,baseline=base["notes"],notes=trial,metrics=measure(ref,trial,50)))
         require(len(reattack_varied)==24,"varied reattack coverage")
 
+        repeated_triples=[]
+        for rate in (44100,48000,96000,192000):
+            for pitch in (40,52,57):
+                for durations in ((75,115,90),(115,75,90)):
+                    name=f"triple_{rate}_{pitch}_{durations[0]}"
+                    path=root/(name+".wav")
+                    events=[(None,137,"")]+[(pitch,ms,"") for ms in durations]+[(pitch+3,160,""),(None,180,"")]
+                    ref,duration=make_fixture(path,rate,events,0.010,2)
+                    base=dense_analyse(args.exe.resolve(),path,8)
+                    trial=base["short_recovery_notes"]
+                    validate_notes(trial,duration)
+                    require(len(trial)==len(base["notes"])+base["short_recovered_count"],"triple recovery accounting")
+                    repeated_triples.append(dict(case=name,reference=ref,baseline=base["notes"],notes=trial,metrics=measure(ref,trial,50)))
+        require(len(repeated_triples)==24 and sum(r["metrics"]["reference"] for r in repeated_triples)==96,"true triple coverage")
+
+
 
 
 
@@ -441,6 +457,8 @@ def main():
     print("DI_REATTACK_VARIED",json.dumps(reattack_varied,sort_keys=True,allow_nan=False))
     rt={k:sum(r["metrics"][k] for r in reattack_varied) for k in ("reference","true_positive","false_positive","octave_errors")}
     require(rt["reference"]==72 and rt["true_positive"]>=64 and rt["false_positive"]<=4 and rt["octave_errors"]==0,"asymmetric reattack regression")
+    report["true_triple_diagnostics"]=repeated_triples
+    print("DI_TRUE_TRIPLE",json.dumps(repeated_triples,sort_keys=True,allow_nan=False))
     report["articulation_diagnostics"]=articulation
     print("DI_ARTICULATION_CORPUS",json.dumps(articulation,sort_keys=True,allow_nan=False))
     for variant, expected, floor in (("vibrato",24,24),("reattack",36,32)):
