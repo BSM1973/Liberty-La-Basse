@@ -423,6 +423,11 @@ def main():
     require(all(r["metrics"]["false_positive"]==0 for r in negative),"negative corpus false positive")
     report["articulation_diagnostics"]=articulation
     print("DI_ARTICULATION_CORPUS",json.dumps(articulation,sort_keys=True,allow_nan=False))
+    for variant, expected, floor in (("vibrato",24,24),("reattack",36,24)):
+        cases=[r for r in articulation if r["case"].endswith("_"+variant)]
+        require(len(cases)==12,"articulation subgroup coverage")
+        totals={k:sum(r["metrics"][k] for r in cases) for k in ("reference","true_positive","false_positive","octave_errors")}
+        require(totals["reference"]==expected and totals["true_positive"]>=floor and totals["false_positive"]==0 and totals["octave_errors"]==0,"articulation recognition regression: "+variant)
     report["descending_transition_diagnostics"]=descending
     print("DI_DESCENDING_TRANSITIONS",json.dumps(descending,sort_keys=True,allow_nan=False))
     report["low_transition_diagnostics"]=low_transitions

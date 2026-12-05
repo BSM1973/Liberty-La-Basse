@@ -317,7 +317,7 @@ public:
   // the entire gap has one pitch. Existing notes are never modified.
   auto inspect=[&](juce::int64 a,juce::int64 b,int leftPitch,int rightPitch,juce::int64 gapStart,juce::int64 gapEnd){
    const auto before=extra.size();inspectWhole(a,b,leftPitch,rightPitch,gapStart,gapEnd);
-   if(extra.size()!=before||b-a<sr*.024||b-a>sr*.240)return;
+   if(extra.size()!=before||b-a<sr*.024||b-a>sr*.280)return;
    const int count=int((b-a)/dec);if(count<96)return;
    juce::AudioBuffer<float> data(int(reader.numChannels),count*dec);data.clear();
    if(!reader.read(&data,0,count*dec,a,true,reader.numChannels>1))return;
@@ -373,7 +373,7 @@ public:
       const int len=juce::jmin(hop,n-k);double energy=0;
       for(int ch=0;ch<chunk.getNumChannels();++ch)for(int j=0;j<len;++j){const float x=chunk.getSample(ch,k+j);if(!std::isfinite(x))return false;energy+=double(x)*x;}
       const bool voiced=std::sqrt(energy/(len*chunk.getNumChannels()))>=threshold;
-      if(voiced){if(run<0)run=offset+k;lastVoiced=offset+k+len;}else if(run>=0&&offset+k+len-lastVoiced>2*hop){inspect(run,lastVoiced,leftPitch,rightPitch,previous,end);run=lastVoiced=-1;}
+      if(voiced){if(run<0)run=offset+k;lastVoiced=offset+k+len;}else if(run>=0&&offset+k+len-lastVoiced>(lastVoiced-run>=sr*.100?hop:2*hop)){inspect(run,lastVoiced,leftPitch,rightPitch,previous,end);run=lastVoiced=-1;}
      }
      offset+=n;
     }
