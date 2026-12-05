@@ -277,19 +277,27 @@ public:
    std::vector<ATDenseRow> split;split.reserve(notes.size());
    const auto step=juce::jmax(1,juce::roundToInt(sr*.002));
    for(const auto& row:notes){
-    juce::int64 first=-1,last=-1;int groups=0;
+    std::vector<std::pair<juce::int64,juce::int64>> groups;
     if(!row.clipped&&row.pitch>=48&&row.end-row.start>=sr*.150&&row.end-row.start<=sr*.400&&notes.size()+split.size()<1024){
      for(auto pos=juce::int64(std::ceil(row.start+sr*.045));pos<=juce::int64(std::floor(row.end-sr*.045));pos+=step){
-      if(!shortReattack(pos,row.pitch,.12))continue;
-      if(last<0||pos-last>3*step){++groups;first=pos;}
-      last=pos;
+      if(!shortReattack(pos,row.pitch,.20))continue;
+      if(groups.empty()||pos-groups.back().second>3*step)groups.emplace_back(pos,pos);
+      else groups.back().second=pos;
      }
     }
-    if(groups==1&&first>=0&&last-first<=6*step){
-     const double boundary=double(first+(last-first)/2);
-     auto left=row,right=row;left.end=boundary;left.contextEnd=boundary;right.start=boundary;right.contextStart=boundary;
-     left.hint=right.hint=0;left.score=right.score=0;left.contextHint=right.contextHint=-1;left.contextScore=right.contextScore=0;
-     split.push_back(left);split.push_back(right);
+    std::vector<double> boundaries;bool valid=!groups.empty()&&groups.size()<=2;
+    for(const auto& g:groups){
+     const double boundary=double(g.first+(g.second-g.first)/2);
+     if(g.second-g.first>6*step||(!boundaries.empty()&&boundary-boundaries.back()<sr*.045))valid=false;
+     boundaries.push_back(boundary);
+    }
+    if(valid){
+     auto part=row;
+     for(double boundary:boundaries){
+      part.end=boundary;part.contextEnd=boundary;part.hint=0;part.score=0;part.contextHint=-1;part.contextScore=0;
+      split.push_back(part);part=row;part.start=boundary;part.contextStart=boundary;
+     }
+     part.hint=0;part.score=0;part.contextHint=-1;part.contextScore=0;split.push_back(part);
     }else split.push_back(row);
    }
    if(split.size()>1024)return false;
