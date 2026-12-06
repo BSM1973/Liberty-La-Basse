@@ -327,6 +327,35 @@ public:
     notes[i]=left;notes[i+1]=right;notes.erase(notes.begin()+i+2);
    }
   }
+  // Experimental dense route: four same-pitch events require exactly three
+  // localized acoustic valleys and sufficient duration on every segment.
+  if(guarded&&fast&&blocks==1&&notes.size()>=2){
+   const auto step=juce::jmax(1,juce::roundToInt(sr*.002));
+   for(size_t i=0;i+1<notes.size();++i){
+    const auto a=notes[i],b=notes[i+1];
+    if(a.pitch<40||a.pitch>=48||a.pitch!=b.pitch||a.clipped||b.clipped||
+       b.start<a.end||b.start-a.end>sr*.110||b.end-a.start<sr*.240||
+       b.end-a.start>sr*.480||notes.size()>1022)continue;
+    std::vector<std::pair<juce::int64,juce::int64>> groups;
+    for(auto pos=juce::int64(std::ceil(a.start+sr*.040));pos<=juce::int64(std::floor(b.end-sr*.040));pos+=step){
+     if(!shortReattack(pos,a.pitch,.12))continue;
+     if(groups.empty()||pos-groups.back().second>3*step)groups.emplace_back(pos,pos);
+     else groups.back().second=pos;
+    }
+    if(groups.size()!=3)continue;
+    std::array<double,5> edges{a.start,0,0,0,b.end};
+    bool valid=true;
+    for(size_t k=0;k<3;++k){
+     if(groups[k].second-groups[k].first>6*step)valid=false;
+     edges[k+1]=double(groups[k].first+(groups[k].second-groups[k].first)/2);
+    }
+    for(size_t k=0;k<4;++k)if(edges[k+1]-edges[k]<sr*.040)valid=false;
+    if(!valid)continue;
+    std::array<ATDenseRow,4> rows{a,a,b,b};
+    for(size_t k=0;k<4;++k){auto& row=rows[k];row.start=row.contextStart=edges[k];row.end=row.contextEnd=edges[k+1];row.hint=row.score=0;row.contextHint=-1;row.contextScore=0;}
+    notes[i]=rows[0];notes[i+1]=rows[1];notes.insert(notes.begin()+i+2,rows.begin()+2,rows.end());i+=3;
+   }
+  }
   // Experimental dense route: recover a third event from a fragmented pair
   // only with two distinct, localized acoustic valleys and adequate spacing.
   if(guarded&&fast&&blocks==1&&notes.size()>=2){
