@@ -280,7 +280,25 @@ public:
     std::vector<std::pair<juce::int64,juce::int64>> groups;
     if(!row.clipped&&row.pitch>=40&&row.end-row.start>=sr*.150&&row.end-row.start<=sr*.480&&notes.size()+split.size()<1024){
      for(auto pos=juce::int64(std::ceil(row.start+sr*.045));pos<=juce::int64(std::floor(row.end-sr*.025));pos+=step){
-      if(!shortReattack(pos,row.pitch,row.pitch<48?.12:.12))continue;
+      bool evidence=shortReattack(pos,row.pitch,.12);
+      if(!evidence&&row.pitch<48&&row.end-row.start>=sr*.155){
+       const int cycle=juce::jmax(1,juce::roundToInt(sr/(440.0*std::pow(2.0,(row.pitch-69)/12.0))));
+       const int half=juce::jmax(1,cycle/4),outer=2*cycle;
+       if(pos>=outer&&pos+outer<=total){
+        juce::AudioBuffer<float> data(int(reader->numChannels),2*outer);data.clear();
+        if(reader->read(&data,0,2*outer,pos-outer,true,reader->numChannels>1)){
+         double peak[3]{};bool finite=true;
+         for(int ch=0;ch<data.getNumChannels();++ch)for(int k=0;k<2*outer;++k){
+          const double x=std::abs(double(data.getSample(ch,k)));if(!std::isfinite(x))finite=false;
+          if(k<cycle)peak[0]=juce::jmax(peak[0],x);
+          else if(k>=outer-half&&k<outer+half)peak[1]=juce::jmax(peak[1],x);
+          else if(k>=3*cycle)peak[2]=juce::jmax(peak[2],x);
+         }
+         const double flank=juce::jmin(peak[0],peak[2]);evidence=finite&&flank>.01&&peak[1]<flank*.30;
+        }
+       }
+      }
+      if(!evidence)continue;
       if(groups.empty()||pos-groups.back().second>3*step)groups.emplace_back(pos,pos);
       else groups.back().second=pos;
      }
