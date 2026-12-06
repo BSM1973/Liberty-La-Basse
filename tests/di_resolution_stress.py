@@ -487,8 +487,8 @@ def main():
         by_pitch[str(pitch)]={str(tol):{k:sum(m[k] for m in [measure(r["reference"],r["notes"],tol) for r in pitch_rows]) for k in ("reference","true_positive","false_positive","octave_errors")} for tol in (20,35,50)}
     report["quad_by_pitch_tolerance"]=by_pitch
     print("DI_QUAD_BY_PITCH_TOLERANCE",json.dumps(by_pitch,sort_keys=True))
-    require(by_pitch["40"]["50"]["true_positive"]>=26 and by_pitch["52"]["50"]["true_positive"]==40 and by_pitch["57"]["50"]["true_positive"]==40,"quad register regression")
-    require(quad_totals["reference"]==120 and quad_totals["true_positive"]>=106 and quad_totals["false_positive"]<=4 and quad_totals["octave_errors"]==0,"quad block 134 regression")
+    require(by_pitch["40"]["50"]["true_positive"]>=28 and by_pitch["52"]["50"]["true_positive"]==40 and by_pitch["57"]["50"]["true_positive"]==40,"quad register regression")
+    require(quad_totals["reference"]==120 and quad_totals["true_positive"]>=108 and quad_totals["false_positive"]<=4 and quad_totals["octave_errors"]==0,"quad block 134 regression")
     report["articulation_diagnostics"]=articulation
     print("DI_ARTICULATION_CORPUS",json.dumps(articulation,sort_keys=True,allow_nan=False))
     for variant, expected, floor in (("vibrato",24,24),("reattack",36,36)):
