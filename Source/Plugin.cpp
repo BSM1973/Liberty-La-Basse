@@ -279,7 +279,7 @@ public:
    for(const auto& row:notes){
     std::vector<std::pair<juce::int64,juce::int64>> groups;
     if(!row.clipped&&row.pitch>=40&&row.end-row.start>=sr*.150&&row.end-row.start<=sr*.480&&notes.size()+split.size()<1024){
-     for(auto pos=juce::int64(std::ceil(row.start+sr*.045));pos<=juce::int64(std::floor(row.end-sr*.025));pos+=step){
+     for(auto pos=juce::int64(std::ceil(row.start+sr*(row.pitch<48&&row.end-row.start>=sr*.160?.030:.045)));pos<=juce::int64(std::floor(row.end-sr*.025));pos+=step){
       if(!shortReattack(pos,row.pitch,row.pitch<48?.12:.12))continue;
       if(groups.empty()||pos-groups.back().second>3*step)groups.emplace_back(pos,pos);
       else groups.back().second=pos;
