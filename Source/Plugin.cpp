@@ -386,7 +386,7 @@ public:
    const int pitch=juce::roundToInt(first.cents/100.0);
    const double hz=440.0*std::pow(2.0,(first.cents/100.0-69)/12.0);
    if((b-a)*hz/sr<2.3||(first.cents<4000&&(b-a)*hz/sr<3.0))return;
-   if((pitch==leftPitch&&a-gapStart<sr*.012)||(pitch==rightPitch&&gapEnd-b<sr*.012))return;
+   if((pitch==leftPitch&&a-gapStart<sr*.012)||(pitch==rightPitch&&gapEnd-b<sr*(pitch>=40&&pitch<48?.006:.012)))return;
    const int vel=juce::jlimit(1,127,juce::roundToInt(127*std::sqrt(first.level/1000.0)));
    if(std::any_of(extra.begin(),extra.end(),[&](const auto& n){return a<n.end&&b>n.start;}))return; // reject every overlap
    if(result.notes.size()+extra.size()>=1024)return;
