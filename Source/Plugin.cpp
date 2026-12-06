@@ -470,6 +470,41 @@ public:
    const auto frozenRecovered=extra;
    if(!scanGaps(anchors,&frozenRecovered))return false;
   }
+  // Additional offline gap experiment: identify stable pitch in remaining
+  // uncovered intervals, never move or overwrite original or recovered rows.
+  if(result.blocks==1){
+   auto anchors=result.notes;anchors.insert(anchors.end(),extra.begin(),extra.end());
+   std::sort(anchors.begin(),anchors.end(),[](const auto& a,const auto& b){return a.start<b.start;});
+   for(size_t i=1;i<anchors.size()&&result.notes.size()+extra.size()<1024;++i){
+    const auto& left=anchors[i-1];const auto& right=anchors[i];
+    if(left.clipped||right.clipped||left.pitch<40||left.pitch>=48||right.pitch!=left.pitch)continue;
+    const auto lo=juce::int64(std::ceil(left.end)),hi=juce::int64(std::floor(right.start));
+    if(hi-lo<sr*.045||hi-lo>sr*.095)continue;
+    const int count=int((hi-lo)/dec);if(count<100)continue;
+    juce::AudioBuffer<float> data(int(reader.numChannels),count*dec);data.clear();
+    if(!reader.read(&data,0,count*dec,lo,true,reader.numChannels>1))continue;
+    const int ch=reader.numChannels==2&&data.getRMSLevel(1,0,count*dec)>data.getRMSLevel(0,0,count*dec)?1:0;
+    std::vector<float> mono(size_t(count),0.f);bool finite=true;
+    for(int k=0;k<count;++k){double p=0;for(int j=0;j<dec;++j){const float x=data.getSample(ch,k*dec+j);if(!std::isfinite(x))finite=false;p+=x;}mono[size_t(k)]=float(p/dec);}
+    if(!finite)continue;
+    const int width=juce::roundToInt(rate*.036),stride=juce::jmax(1,juce::roundToInt(rate*.004));
+    if(width<100||width>count)continue;
+    int first=-1,last=-1,level=0,cents=0,hits=0;
+    for(int k=0;k+width<=count;k+=stride){
+     const std::vector<float> window(mono.begin()+k,mono.begin()+k+width);
+     const auto e=atEstimatePitch(window,rate,2,true);
+     const bool valid=std::abs(e.cents-left.pitch*100)<=30&&e.confidence>=97&&e.level>=100;
+     if(!valid){if(hits>=3)break;first=last=-1;hits=level=0;continue;}
+     if(first<0){first=k;cents=e.cents;}
+     last=k;++hits;level=juce::jmax(level,e.level);
+    }
+    if(hits<3)continue;
+    const auto a=lo+juce::int64(first)*dec,b=lo+juce::int64(last+width)*dec;
+    if(b-a<sr*.044||b>hi||a<lo)continue;
+    const int vel=juce::jlimit(1,127,juce::roundToInt(127*std::sqrt(level/1000.0)));
+    extra.push_back({double(a),double(b),double(a),double(b),left.pitch,vel,0,0,cents,false,-1,0});
+   }
+  }
   if(result.notes.size()+extra.size()>1024)return false;
   if(extra.empty()){result.shortRecovered=0;return true;}
   auto combined=result.notes;combined.reserve(result.notes.size()+extra.size());combined.insert(combined.end(),extra.begin(),extra.end());
