@@ -483,8 +483,8 @@ def main():
     print("DI_QUAD_SUMMARY",json.dumps(quad_totals,sort_keys=True))
     by_pitch={}
     for pitch in sorted({r["reference"][0]["pitch"] for r in repeated_quads}):
-        rows=[r for r in repeated_quads if r["reference"][0]["pitch"]==pitch]
-        by_pitch[str(pitch)]={str(tol):{k:sum(m[k] for m in [measure(r["reference"],r["notes"],tol) for r in rows]) for k in ("reference","true_positive","false_positive","octave_errors")} for tol in (20,35,50)}
+        pitch_rows=[r for r in repeated_quads if r["reference"][0]["pitch"]==pitch]
+        by_pitch[str(pitch)]={str(tol):{k:sum(m[k] for m in [measure(r["reference"],r["notes"],tol) for r in pitch_rows]) for k in ("reference","true_positive","false_positive","octave_errors")} for tol in (20,35,50)}
     report["quad_by_pitch_tolerance"]=by_pitch
     print("DI_QUAD_BY_PITCH_TOLERANCE",json.dumps(by_pitch,sort_keys=True))
     require(quad_totals["reference"]==120 and quad_totals["true_positive"]>=102 and quad_totals["false_positive"]<=4 and quad_totals["octave_errors"]==0,"quad block 134 regression")
