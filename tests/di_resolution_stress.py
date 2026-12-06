@@ -485,6 +485,18 @@ def main():
     for pitch in sorted({r["reference"][0]["pitch"] for r in repeated_quads}):
         pitch_rows=[r for r in repeated_quads if r["reference"][0]["pitch"]==pitch]
         by_pitch[str(pitch)]={str(tol):{k:sum(m[k] for m in [measure(r["reference"],r["notes"],tol) for r in pitch_rows]) for k in ("reference","true_positive","false_positive","octave_errors")} for tol in (20,35,50)}
+    # Report unmatched reference events explicitly, without changing pass criteria.
+    misses=[]
+    for row in repeated_quads:
+        remaining=list(row["notes"])
+        for expected in row["reference"]:
+            eligible=[n for n in remaining if n["pitch"]==expected["pitch"] and abs(n["start_ms"]-expected["start_ms"])<=50]
+            if eligible:
+                remaining.remove(min(eligible,key=lambda n:abs(n["start_ms"]-expected["start_ms"])))
+            else:
+                misses.append(dict(case=row["case"],reference=expected,baseline=row["baseline"],candidate=row["notes"]))
+    report["quad_unmatched_reference_diagnostics"]=misses
+    print("DI_QUAD_UNMATCHED_REFERENCE",json.dumps(misses,sort_keys=True,allow_nan=False))
     report["quad_by_pitch_tolerance"]=by_pitch
     print("DI_QUAD_BY_PITCH_TOLERANCE",json.dumps(by_pitch,sort_keys=True))
     require(by_pitch["40"]["50"]["true_positive"]>=28 and by_pitch["52"]["50"]["true_positive"]==40 and by_pitch["57"]["50"]["true_positive"]==40,"quad register regression")
