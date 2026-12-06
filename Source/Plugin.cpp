@@ -341,6 +341,13 @@ public:
      if(groups.empty()||pos-groups.back().second>3*step)groups.emplace_back(pos,pos);
      else groups.back().second=pos;
     }
+    if(groups.size()==1&&b.end-a.start>=sr*.220){
+     for(auto pos=juce::int64(std::floor(b.end-sr*.045))+step;pos<=juce::int64(std::floor(b.end-sr*.032));pos+=step){
+      if(!shortReattack(pos,a.pitch,.12))continue;
+      if(pos-groups.back().second>3*step)groups.emplace_back(pos,pos);
+      else groups.back().second=pos;
+     }
+    }
     if(groups.size()!=2||groups[0].second-groups[0].first>6*step||groups[1].second-groups[1].first>6*step)continue;
     const double x=double(groups[0].first+(groups[0].second-groups[0].first)/2);
     const double y=double(groups[1].first+(groups[1].second-groups[1].first)/2);
