@@ -476,11 +476,17 @@ def main():
     report["true_triple_diagnostics"]=repeated_triples
     print("DI_TRUE_TRIPLE",json.dumps(repeated_triples,sort_keys=True,allow_nan=False))
     tt={k:sum(r["metrics"][k] for r in repeated_triples) for k in ("reference","true_positive","false_positive","octave_errors")}
-    require(tt["reference"]==96 and tt["true_positive"]>=92 and tt["false_positive"]==0 and tt["octave_errors"]==0,"true triple regression")
+    require(tt["reference"]==96 and tt["true_positive"]==96 and tt["false_positive"]==0 and tt["octave_errors"]==0,"true triple regression")
     report["true_quad_diagnostics"]=repeated_quads
     print("DI_TRUE_QUAD",json.dumps(repeated_quads,sort_keys=True,allow_nan=False))
     quad_totals={k:sum(r["metrics"][k] for r in repeated_quads) for k in ("reference","true_positive","false_positive","octave_errors")}
     print("DI_QUAD_SUMMARY",json.dumps(quad_totals,sort_keys=True))
+    by_pitch={}
+    for pitch in sorted({r["reference"][0]["pitch"] for r in repeated_quads}):
+        rows=[r for r in repeated_quads if r["reference"][0]["pitch"]==pitch]
+        by_pitch[str(pitch)]={str(tol):{k:sum(m[k] for m in [measure(r["reference"],r["notes"],tol) for r in rows]) for k in ("reference","true_positive","false_positive","octave_errors")} for tol in (20,35,50)}
+    report["quad_by_pitch_tolerance"]=by_pitch
+    print("DI_QUAD_BY_PITCH_TOLERANCE",json.dumps(by_pitch,sort_keys=True))
     require(quad_totals["reference"]==120 and quad_totals["true_positive"]>=102 and quad_totals["false_positive"]<=4 and quad_totals["octave_errors"]==0,"quad block 134 regression")
     report["articulation_diagnostics"]=articulation
     print("DI_ARTICULATION_CORPUS",json.dumps(articulation,sort_keys=True,allow_nan=False))
