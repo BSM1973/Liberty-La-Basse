@@ -341,7 +341,15 @@ public:
      if(groups.empty()||pos-groups.back().second>3*step)groups.emplace_back(pos,pos);
      else groups.back().second=pos;
     }
-    if(groups.size()!=2||groups[0].second-groups[0].first>6*step||groups[1].second-groups[1].first>6*step)continue;
+    if(groups.size()<2||groups.size()>3||std::any_of(groups.begin(),groups.end(),[&](const auto& g){return g.second-g.first>6*step;}))continue;
+    if(groups.size()==3){
+     const double x=double(groups[0].first+(groups[0].second-groups[0].first)/2),y=double(groups[1].first+(groups[1].second-groups[1].first)/2),z=double(groups[2].first+(groups[2].second-groups[2].first)/2);
+     if(y-x<sr*.045||z-y<sr*.045||notes.size()>1022)continue;
+     auto first=a,second=a,third=b,last=b;
+     first.end=x;first.contextEnd=x;second.start=x;second.contextStart=x;second.end=y;second.contextEnd=y;third.start=y;third.contextStart=y;third.end=z;third.contextEnd=z;last.start=z;last.contextStart=z;
+     for(auto* row:{&first,&second,&third,&last}){row->hint=0;row->score=0;row->contextHint=-1;row->contextScore=0;}
+     notes[i]=first;notes[i+1]=second;notes.insert(notes.begin()+i+2,third);notes.insert(notes.begin()+i+3,last);i+=3;continue;
+    }
     const double x=double(groups[0].first+(groups[0].second-groups[0].first)/2);
     const double y=double(groups[1].first+(groups[1].second-groups[1].first)/2);
     if(y-x<sr*.045)continue;
