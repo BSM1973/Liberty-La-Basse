@@ -327,6 +327,42 @@ public:
     notes[i]=left;notes[i+1]=right;notes.erase(notes.begin()+i+2);
    }
   }
+  // Experimental same-pitch segmentation from cycle-aware local evidence.
+  // Only accept an additional boundary when all resulting notes have enough
+  // duration and the detected dip has voiced energy on both sides.
+  if(guarded&&fast&&blocks==1&&notes.size()<1024){
+   std::vector<ATDenseRow> output;output.reserve(notes.size());
+   for(const auto& row:notes){
+    double best=1.0;juce::int64 boundary=-1;
+    if(!row.clipped&&row.pitch>=40&&row.pitch<48&&row.end-row.start>=sr*.105&&row.end-row.start<=sr*.240&&output.size()+notes.size()<1024){
+     const double hz=440.0*std::pow(2.0,(row.pitch-69)/12.0);
+     const int cycle=juce::jmax(1,juce::roundToInt(sr/hz));
+     const int step=juce::jmax(1,juce::roundToInt(sr*.001));
+     const auto first=juce::int64(std::ceil(row.start)),last=juce::int64(std::floor(row.end));
+     const int count=int(last-first);
+     juce::AudioBuffer<float> data(int(reader->numChannels),count);data.clear();
+     if(reader->read(&data,0,count,first,true,reader->numChannels>1)){
+      std::vector<double> energy(size_t(count)+1,0.0);
+      bool finite=true;
+      for(int k=0;k<count;++k){double p=0;for(int ch=0;ch<data.getNumChannels();++ch){const double x=data.getSample(ch,k);if(!std::isfinite(x))finite=false;p+=x*x;}energy[size_t(k)+1]=energy[size_t(k)]+p/data.getNumChannels();}
+      const auto power=[&](int lo,int hi){return (energy[size_t(hi)]-energy[size_t(lo)])/(hi-lo);};
+      const int half=juce::jmax(1,cycle/2);
+      const int guard=juce::jmax(3*cycle,juce::roundToInt(sr*.040));
+      if(finite)for(int k=guard;k+guard<count;k+=step){
+       const double left=power(k-3*half,k-half),right=power(k+half,k+3*half),center=power(k-half,k+half);
+       const double flank=juce::jmin(left,right);
+       if(flank<1e-6)continue;
+       const double ratio=center/flank;
+       if(ratio<best&&ratio<.26){best=ratio;boundary=first+k;}
+      }
+     }
+    }
+    if(boundary>=0){auto left=row,right=row;left.end=left.contextEnd=double(boundary);right.start=right.contextStart=double(boundary);for(auto* n:{&left,&right}){n->hint=n->score=0;n->contextHint=-1;n->contextScore=0;}output.push_back(left);output.push_back(right);}
+    else output.push_back(row);
+   }
+   if(output.size()>1024)return false;
+   notes=std::move(output);
+  }
   // Experimental dense route: recover a third event from a fragmented pair
   // only with two distinct, localized acoustic valleys and adequate spacing.
   if(guarded&&fast&&blocks==1&&notes.size()>=2){
