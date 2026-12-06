@@ -1,7 +1,7 @@
 name: LA BASSE - Native UI
 on:
   push:
-    branches: [main, 'audio-tracker/*-135']
+    branches: [main, 'audio-tracker/*-136']
   workflow_dispatch:
 permissions:
   contents: read
