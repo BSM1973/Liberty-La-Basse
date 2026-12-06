@@ -479,6 +479,9 @@ def main():
     require(tt["reference"]==96 and tt["true_positive"]>=92 and tt["false_positive"]==0 and tt["octave_errors"]==0,"true triple regression")
     report["true_quad_diagnostics"]=repeated_quads
     print("DI_TRUE_QUAD",json.dumps(repeated_quads,sort_keys=True,allow_nan=False))
+    quad_totals={k:sum(r["metrics"][k] for r in repeated_quads) for k in ("reference","true_positive","false_positive","octave_errors")}
+    print("DI_QUAD_SUMMARY",json.dumps(quad_totals,sort_keys=True))
+    require(quad_totals["reference"]==120 and quad_totals["true_positive"]>=102 and quad_totals["false_positive"]<=4 and quad_totals["octave_errors"]==0,"quad block 134 regression")
     report["articulation_diagnostics"]=articulation
     print("DI_ARTICULATION_CORPUS",json.dumps(articulation,sort_keys=True,allow_nan=False))
     for variant, expected, floor in (("vibrato",24,24),("reattack",36,36)):
