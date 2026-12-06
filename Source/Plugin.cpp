@@ -337,7 +337,7 @@ public:
        b.start<a.end||b.start-a.end>sr*.110||b.end-a.start>sr*.440||b.end-a.start<sr*.150||notes.size()>=1024)continue;
     std::vector<std::pair<juce::int64,juce::int64>> groups;
     for(auto pos=juce::int64(std::ceil(a.start+sr*.045));pos<=juce::int64(std::floor(b.end-sr*.045));pos+=step){
-     if(!shortReattack(pos,a.pitch,(b.end-a.start>=sr*.230&&b.start-a.end>=sr*.020)?.16:.12))continue;
+     if(!shortReattack(pos,a.pitch,.12))continue;
      if(groups.empty()||pos-groups.back().second>3*step)groups.emplace_back(pos,pos);
      else groups.back().second=pos;
     }
