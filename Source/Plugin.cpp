@@ -333,7 +333,7 @@ public:
    const auto step=juce::jmax(1,juce::roundToInt(sr*.002));
    for(size_t i=0;i+1<notes.size();++i){
     const auto a=notes[i],b=notes[i+1];
-    if(a.pitch<40||a.pitch>=48||a.pitch!=b.pitch||a.clipped||b.clipped||
+    if(a.pitch<40||a.pitch>64||a.pitch!=b.pitch||a.clipped||b.clipped||
        b.start<a.end||b.start-a.end>sr*.080||b.end-a.start>sr*.400||b.end-a.start<sr*.150||notes.size()>=1024)continue;
     std::vector<std::pair<juce::int64,juce::int64>> groups;
     for(auto pos=juce::int64(std::ceil(a.start+sr*.045));pos<=juce::int64(std::floor(b.end-sr*.045));pos+=step){
