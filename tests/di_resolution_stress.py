@@ -484,7 +484,7 @@ def main():
     by_pitch={}
     for pitch in sorted({r["reference"][0]["pitch"] for r in repeated_quads}):
         pitch_rows=[r for r in repeated_quads if r["reference"][0]["pitch"]==pitch]
-        by_pitch[str(pitch)]={str(tol):{k:sum(m[k] for m in [measure(r["reference"],r["notes"],tol) for r in pitch_rows]) for k in ("reference","true_positive","false_positive","octave_errors")} for tol in (20,35,50)}
+        by_pitch[str(pitch)]={str(tol):{k:sum(m[k] for m in [measure(r["reference"],r["notes"],tol) for r in pitch_rows]) for k in ("reference","true_positive","false_positive","octave_errors")} for tol in (10,20,35,50)}
     # Report unmatched reference events explicitly, without changing pass criteria.
     misses=[]
     for row in repeated_quads:
@@ -498,6 +498,10 @@ def main():
     report["quad_unmatched_reference_diagnostics"]=misses
     print("DI_QUAD_UNMATCHED_REFERENCE",json.dumps(misses,sort_keys=True,allow_nan=False))
     report["quad_by_pitch_tolerance"]=by_pitch
+    timing_totals={str(t):{k:sum(measure(r["reference"],r["notes"],t)[k] for r in repeated_quads) for k in ("reference","true_positive","false_positive","false_negative","octave_errors")} for t in (10,20,35,50)}
+    report["quad_timing_totals"]=timing_totals
+    print("DI_QUAD_TIMING_TOTALS",json.dumps(timing_totals,sort_keys=True))
+    require(timing_totals["20"]["true_positive"]>=76,"QUAD 20 ms timing regression")
     print("DI_QUAD_BY_PITCH_TOLERANCE",json.dumps(by_pitch,sort_keys=True))
     require(by_pitch["40"]["50"]["true_positive"]>=36 and by_pitch["52"]["50"]["true_positive"]==40 and by_pitch["57"]["50"]["true_positive"]==40,"quad register regression")
     require(quad_totals["reference"]==120 and quad_totals["true_positive"]==120 and quad_totals["false_positive"]==0 and quad_totals["octave_errors"]==0,"ZERO FALSE POSITIVE: QUAD 120/120 required")
