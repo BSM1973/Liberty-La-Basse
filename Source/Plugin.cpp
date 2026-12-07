@@ -657,7 +657,7 @@ public:
     const int blocks=timing.blocks;
   // Timing-only experiment: local silence-to-voice evidence at an existing edge.
   // Never create a note or change its pitch. Preserve separation and minimum length.
-  if(blocks==1){
+  if(blocks>=1){
    const auto hop=juce::int64(juce::jmax(1,juce::roundToInt(sr*.002)));
    const auto radius=juce::int64(juce::roundToInt(sr*.045));
    for(size_t i=0;i<notes.size();++i){
