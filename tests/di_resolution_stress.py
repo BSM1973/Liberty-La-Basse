@@ -573,9 +573,10 @@ def main():
     for rate,results in by_rate.items():
         for t,m in results.items():
             require(m["reference"]==30 and m["true_positive"]==30 and m["false_positive"]==0 and m["octave_errors"]==0,"SUB-10 sample-rate regression: "+rate+" / "+t)
-    for t,floor in (("10",640),("20",647),("35",708),("50",747)):
+    for t,floor in (("10",660),("20",667),("35",708),("50",747)):
         require(timing_groups["all"]["candidate"][t]["true_positive"]>=floor,"COMBINED aggregate timing regression "+t)
     require(timing_groups["all"]["candidate"]["50"]["false_positive"]==0 and timing_groups["all"]["candidate"]["50"]["octave_errors"]==0,"COMBINED recognition regression")
+    require(timing_groups["extended_low"]["candidate"]["10"]["true_positive"]>=20 and timing_groups["articulation"]["candidate"]["10"]["true_positive"]>=52,"LOW ENERGY subgroup regression")
     require(timing_groups["triple"]["candidate"]["10"]["true_positive"]==96 and timing_groups["triple"]["candidate"]["10"]["false_positive"]==0,"TRIPLE SUB-10 regression")
     require(all(r["candidate"]["50"]["true_positive"]>=r["baseline"]["50"]["true_positive"] and r["candidate"]["50"]["false_positive"]<=r["baseline"]["50"]["false_positive"] and r["candidate"]["50"]["octave_errors"]<=r["baseline"]["50"]["octave_errors"] for r in timing_trials),"timing candidate per-case recognition regression")
     args.report.parent.mkdir(parents=True,exist_ok=True)
