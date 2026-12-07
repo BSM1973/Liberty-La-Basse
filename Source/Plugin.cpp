@@ -764,34 +764,31 @@ public:
    }
   }
 
-  // Remaining repeated-note gaps: require a localized acoustic dip
-  // with voiced shoulders. Do not infer extra notes or touch close boundaries.
+  // QA-only residual reattack: only adjust existing notes with positive acoustic evidence.
   for(size_t i=1;i<notes.size();++i){
    auto& a=notes[i-1];auto& b=notes[i];
    const double gap=b.start-a.end;
-   if(a.clipped||b.clipped||a.pitch!=b.pitch||a.pitch<28||gap<sr*.018||gap>sr*.085)continue;
-   const auto lo=juce::int64(std::ceil(juce::jmax(a.start,a.end-sr*.032))),hi=juce::int64(std::floor(juce::jmin(b.end,b.start+sr*.032)));
-   const int count=int(hi-lo),step=juce::jmax(1,juce::roundToInt(sr*.001)),half=juce::jmax(1,juce::roundToInt(sr*.003)),inner=juce::roundToInt(sr*.012),outer=juce::roundToInt(sr*.025);
-   if(count<2*outer||lo<0||hi>total)continue;
+   if(a.clipped||b.clipped||a.pitch!=b.pitch||a.pitch<28||gap<sr*.018||gap>sr*.105)continue;
+   const auto lo=juce::int64(std::ceil(juce::jmax(a.start,a.end-sr*.055))),hi=juce::int64(std::floor(juce::jmin(b.end,b.start+sr*.045)));
+   const int count=int(hi-lo),step=juce::jmax(1,juce::roundToInt(sr*.001));
+   if(count<=0||lo<0||hi>total)continue;
    juce::AudioBuffer<float> data(int(reader->numChannels),count);data.clear();
    if(!reader->read(&data,0,count,lo,true,reader->numChannels>1))continue;
+   const int h=juce::jmax(1,juce::roundToInt(sr*.002));
+   if(count<16*h)continue;
    std::vector<double> power(size_t(count)+1,0.0);bool finite=true;
    for(int k=0;k<count;++k){double e=0;for(int ch=0;ch<data.getNumChannels();++ch){const double x=data.getSample(ch,k);if(!std::isfinite(x))finite=false;e+=x*x;}power[size_t(k)+1]=power[size_t(k)]+e;}
    if(!finite)continue;
-   auto rms=[&](int l,int h){return (power[size_t(h)]-power[size_t(l)])/double(h-l);};
-   double best=.10;juce::int64 chosen=-1;int first=-1,last=-1;
-   for(int k=outer;k+outer<=count;k+=step){
-    const auto at=lo+k;if(at<a.end||at>b.start||at-a.start<sr*.035||b.end-at<sr*.035)continue;
-    const double flank=juce::jmin(rms(k-outer,k-inner),rms(k+inner,k+outer));
-    if(flank<.0004)continue;
-    const double score=rms(k-half,k+half)/flank;
-    if(score<.10){if(first<0)first=k;last=k;}
-    if(score<best){best=score;chosen=at;}
+   auto level=[&](int l,int r){return (power[size_t(r)]-power[size_t(l)])/double(r-l);};
+   double best=.18;juce::int64 chosen=-1;
+   for(int k=6*h;k+8*h<=count;k+=step){
+    const auto at=lo+k;if(at<a.end||at>b.start-sr*.012||b.end-at<sr*.035)continue;
+    const double before=level(k-6*h,k),after=level(k+2*h,k+8*h);
+    if(after<.0004||before>after*.035||level(k,k+2*h)<after*.08||level(k,k+8*h)<after*.20)continue;
+    const double score=1.-before/after;if(score>best){best=score;chosen=at;}
    }
-   // Reject long silence: this experiment targets a reattack, not a rest.
-   if(chosen>=0&&first>=0&&last-first<=sr*.012&&b.start-chosen>=sr*.012){
-    a.end=a.contextEnd=double(chosen);b.start=b.contextStart=double(chosen);
-   }
+   // Keep the earlier offset: a low-energy interval can be a genuine rest.
+   if(chosen>=0)b.start=b.contextStart=double(chosen);
   }
 
    }
