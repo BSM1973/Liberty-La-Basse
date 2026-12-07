@@ -499,8 +499,8 @@ def main():
     print("DI_QUAD_UNMATCHED_REFERENCE",json.dumps(misses,sort_keys=True,allow_nan=False))
     report["quad_by_pitch_tolerance"]=by_pitch
     print("DI_QUAD_BY_PITCH_TOLERANCE",json.dumps(by_pitch,sort_keys=True))
-    require(by_pitch["40"]["50"]["true_positive"]>=28 and by_pitch["52"]["50"]["true_positive"]==40 and by_pitch["57"]["50"]["true_positive"]==40,"quad register regression")
-    require(quad_totals["reference"]==120 and quad_totals["true_positive"]>=108 and quad_totals["false_positive"]<=4 and quad_totals["octave_errors"]==0,"quad block 134 regression")
+    require(by_pitch["40"]["50"]["true_positive"]>=32 and by_pitch["52"]["50"]["true_positive"]==40 and by_pitch["57"]["50"]["true_positive"]==40,"quad register regression")
+    require(quad_totals["reference"]==120 and quad_totals["true_positive"]>=112 and quad_totals["false_positive"]<=4 and quad_totals["octave_errors"]==0,"quad block 134 regression")
     report["articulation_diagnostics"]=articulation
     print("DI_ARTICULATION_CORPUS",json.dumps(articulation,sort_keys=True,allow_nan=False))
     for variant, expected, floor in (("vibrato",24,24),("reattack",36,36)):
