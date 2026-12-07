@@ -352,6 +352,36 @@ public:
     notes[i]=first;notes[i+1]=middle;notes.insert(notes.begin()+i+2,last);i+=2;
    }
   }
+  // Experimental periodic residual: detect an abrupt phase/envelope change
+  // against the waveform one fundamental period earlier, not a raw RMS dip.
+  if(guarded&&fast&&blocks==1&&notes.size()>=2){
+   std::vector<ATDenseRow> output;output.reserve(notes.size());
+   for(size_t i=0;i<notes.size();++i){
+    const auto& row=notes[i];double best=0;juce::int64 split=-1;
+    const bool repeated=(i>0&&notes[i-1].pitch==row.pitch&&row.start-notes[i-1].end<sr*.025)||(i+1<notes.size()&&notes[i+1].pitch==row.pitch&&notes[i+1].start-row.end<sr*.025);
+    if(repeated&&!row.clipped&&row.pitch>=40&&row.pitch<48&&row.end-row.start>=sr*.145&&row.end-row.start<=sr*.300&&output.size()+notes.size()<1024){
+     const auto first=juce::int64(std::ceil(row.start)),last=juce::int64(std::floor(row.end));
+     const int count=int(last-first),lag=juce::jmax(1,juce::roundToInt(sr/(440.0*std::pow(2.0,(row.cents/100.0-69)/12.0))));
+     const int step=juce::jmax(1,juce::roundToInt(sr*.002)),guard=juce::jmax(2*lag,juce::roundToInt(sr*.040));
+     juce::AudioBuffer<float> data(int(reader->numChannels),count);data.clear();
+     if(reader->read(&data,0,count,first,true,reader->numChannels>1)){
+      std::vector<double> err(size_t(count)+1,0.0),power(size_t(count)+1,0.0);bool finite=true;
+      for(int k=0;k<count;++k){double e=0,p=0;for(int ch=0;ch<data.getNumChannels();++ch){const double x=data.getSample(ch,k),y=k>=lag?data.getSample(ch,k-lag):x;if(!std::isfinite(x)||!std::isfinite(y))finite=false;e+=(x-y)*(x-y);p+=x*x+y*y;}err[size_t(k)+1]=err[size_t(k)]+e;power[size_t(k)+1]=power[size_t(k)]+p;}
+      auto ratio=[&](int a,int b){const double p=power[size_t(b)]-power[size_t(a)];return p>1e-6?(err[size_t(b)]-err[size_t(a)])/p:0.;};
+      if(finite)for(int k=guard;k+guard<count;k+=step){
+       const int half=juce::jmax(1,lag/2);
+       const double center=ratio(k-half,k+half),left=ratio(k-2*lag,k-lag),right=ratio(k+lag,k+2*lag);
+       const double score=center-juce::jmax(left,right);
+       if(center>.20&&score>.16&&score>best){best=score;split=first+k-lag/2;}
+      }
+     }
+    }
+    if(split>row.start+sr*.035&&split<row.end-sr*.035){auto left=row,right=row;left.end=left.contextEnd=double(split);right.start=right.contextStart=double(split);for(auto* n:{&left,&right}){n->hint=n->score=0;n->contextHint=-1;n->contextScore=0;}output.push_back(left);output.push_back(right);}
+    else output.push_back(row);
+   }
+   if(output.size()>1024)return false;
+   notes=std::move(output);
+  }
   return true;
  }
  // Experimental recovery: inspect only uncovered intervals. The original
