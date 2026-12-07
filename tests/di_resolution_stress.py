@@ -85,6 +85,13 @@ def main():
     parser.add_argument("--report",required=True,type=pathlib.Path)
     args=parser.parse_args()
     rows=[]
+    timing_trials=[]
+    def record_timing(name,ref,duration,native):
+        baseline=native["short_recovery_notes"]
+        candidate=native["timing_experiment_notes"]
+        validate_notes(candidate,duration)
+        require([(n["pitch"],n["velocity"]) for n in candidate]==[(n["pitch"],n["velocity"]) for n in baseline],"timing changed note identity: "+name)
+        timing_trials.append(dict(case=name,baseline={str(t):measure(ref,baseline,t) for t in (10,20,35,50)},candidate={str(t):measure(ref,candidate,t) for t in (10,20,35,50)}))
     # Distinct controlled stress cases: nominal event timing, not annotated performances.
     scenarios=[
         ("mid_50_44100",44100,1,[(None,100,""),(45,50,""),(52,300,""),(None,180,"")],0),
@@ -151,6 +158,7 @@ def main():
                     timeline_midi_bridge_eligible=native.get("timeline_midi_bridge_eligible",False),timeline_midi_bridge_notes=native.get("timeline_midi_bridge_notes",0),timeline_song_editor_verified=native.get("timeline_song_editor_verified",False))
             exp=values["dense_fast"]
             recovered=exp["short_recovery_notes"]
+            record_timing(name,ref,duration,exp)
             validate_notes(recovered,exp["duration_ms"])
             require(len(recovered)==len(exp["notes"])+exp["short_recovered_count"],"short recovery accounting")
             for n in exp["notes"]:
@@ -169,6 +177,7 @@ def main():
                 validate_notes(ref,duration,True)
                 base=dense_analyse(args.exe.resolve(),path,8)
                 trial=base["short_recovery_notes"]
+                record_timing(name,ref,duration,base)
                 validate_notes(base["notes"],duration)
                 validate_notes(trial,duration)
                 require(len(trial)==len(base["notes"])+base["short_recovered_count"],"reattack recovery accounting")
@@ -186,6 +195,7 @@ def main():
                 ref,duration=make_fixture(path,rate,[(None,100,""),(40,150,""),(None,rest,""),(40,150,""),(None,180,"")])
                 base=dense_analyse(args.exe.resolve(),path,8)
                 trial=base["short_recovery_notes"]
+                record_timing(name,ref,duration,base)
                 validate_notes(trial,duration)
                 repeated.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
         require(len(repeated)==12,"repeat diagnostic coverage")
@@ -206,6 +216,7 @@ def main():
                     validate_notes(ref,duration,True)
                     base=dense_analyse(args.exe.resolve(),path,8)
                     trial=base["short_recovery_notes"]
+                    record_timing(name,ref,duration,base)
                     validate_notes(trial,duration)
                     require(len(trial)==len(base["notes"])+base["short_recovered_count"],"heldout accounting: "+name)
                     for n in base["notes"]:
@@ -225,6 +236,7 @@ def main():
                     ref,duration=make_fixture(path,rate,[(None,100,""),(pitch,ms,""),(pitch+12,180,""),(None,30,""),(pitch,150,""),(None,100,"")],0.008,2)
                     base=dense_analyse(args.exe.resolve(),path,8)
                     trial=base["short_recovery_notes"]
+                    record_timing(name,ref,duration,base)
                     validate_notes(trial,duration)
                     require(len(trial)==len(base["notes"])+base["short_recovered_count"],"extended recovery accounting")
                     extended.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
@@ -239,6 +251,7 @@ def main():
                 ref,duration=make_fixture(path,rate,[(None,100,""),(pitch,85,""),(pitch+12,55,""),(pitch+17,180,""),(None,180,"")],0.006,2)
                 base=dense_analyse(args.exe.resolve(),path,8)
                 trial=base["short_recovery_notes"]
+                record_timing(name,ref,duration,base)
                 validate_notes(trial,duration)
                 require(len(trial)==len(base["notes"])+base["short_recovered_count"],"low transition accounting")
                 low_transitions.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
@@ -251,6 +264,7 @@ def main():
                 ref,duration=make_fixture(path,rate,[(None,100,""),(pitch+17,160,""),(pitch+12,65,""),(pitch,100,""),(None,180,"")],0.006,2)
                 base=dense_analyse(args.exe.resolve(),path,8)
                 trial=base["short_recovery_notes"]
+                record_timing(name,ref,duration,base)
                 validate_notes(trial,duration)
                 require(len(trial)==len(base["notes"])+base["short_recovered_count"],"descending recovery accounting")
                 for n in base["notes"]:
@@ -269,6 +283,7 @@ def main():
                     ref,duration=make_fixture(path,rate,[(None,137,"")]+seq+[(None,211,"")],0.011,1)
                     base=dense_analyse(args.exe.resolve(),path,8)
                     trial=base["short_recovery_notes"]
+                    record_timing(name,ref,duration,base)
                     validate_notes(trial,duration)
                     require(len(trial)==len(base["notes"])+base["short_recovered_count"],"varied recovery accounting")
                     for n in base["notes"]:
@@ -283,6 +298,7 @@ def main():
                 ref,duration=make_fixture(path,rate,[(None,140,""),(None,100,"impulse"),(None,420,"")],noise,2)
                 base=dense_analyse(args.exe.resolve(),path,8)
                 trial=base["short_recovery_notes"]
+                record_timing(name,ref,duration,base)
                 validate_notes(trial,duration)
                 require(len(trial)==len(base["notes"])+base["short_recovered_count"],"negative recovery accounting")
                 negative.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
@@ -299,6 +315,7 @@ def main():
                     ref,duration=make_fixture(path,rate,events,0.008,2)
                     base=dense_analyse(args.exe.resolve(),path,8)
                     trial=base["short_recovery_notes"]
+                    record_timing(name,ref,duration,base)
                     validate_notes(trial,duration)
                     require(len(trial)==len(base["notes"])+base["short_recovered_count"],"articulation recovery accounting")
                     for n in base["notes"]:
@@ -314,6 +331,7 @@ def main():
                     ref,duration=make_fixture(path,rate,[(None,123,""),(pitch,first_ms,""),(pitch,second_ms,""),(pitch+5,170,""),(None,180,"")],0.012,1)
                     base=dense_analyse(args.exe.resolve(),path,8)
                     trial=base["short_recovery_notes"]
+                    record_timing(name,ref,duration,base)
                     validate_notes(trial,duration)
                     require(len(trial)==len(base["notes"])+base["short_recovered_count"],"varied reattack accounting")
                     for n in base["notes"]:
@@ -331,6 +349,7 @@ def main():
                     ref,duration=make_fixture(path,rate,events,0.010,2)
                     base=dense_analyse(args.exe.resolve(),path,8)
                     trial=base["short_recovery_notes"]
+                    record_timing(name,ref,duration,base)
                     validate_notes(trial,duration)
                     require(len(trial)==len(base["notes"])+base["short_recovered_count"],"triple recovery accounting")
                     repeated_triples.append(dict(case=name,reference=ref,baseline=base["notes"],notes=trial,metrics=measure(ref,trial,50)))
@@ -346,6 +365,7 @@ def main():
                     ref,duration=make_fixture(path,rate,events,0.010,2)
                     base=dense_analyse(args.exe.resolve(),path,8)
                     trial=base["short_recovery_notes"]
+                    record_timing(name,ref,duration,base)
                     validate_notes(trial,duration)
                     require(len(trial)==len(base["notes"])+base["short_recovered_count"],"quad recovery accounting")
                     repeated_quads.append(dict(case=name,reference=ref,baseline=base["notes"],notes=trial,metrics=measure(ref,trial,50)))
@@ -528,6 +548,18 @@ def main():
     print("DI_SHORT_RECOVERY_SUMMARY",json.dumps(short_totals,sort_keys=True))
     for row in reattacks:
         print("DI_OFF_SEAM_REATTACK",json.dumps(row,sort_keys=True,allow_nan=False))
+    timing_groups={}
+    for group in ("quad","all","negative","articulation","triple","extended_low","low_transition","descending_low"):
+        cases=[r for r in timing_trials if group=="all" or r["case"].startswith(group+"_")]
+        timing_groups[group]={kind:{str(t):{k:sum(r[kind][str(t)][k] for r in cases) for k in ("reference","true_positive","false_positive","false_negative","octave_errors")} for t in (10,20,35,50)} for kind in ("baseline","candidate")}
+    report["timing_experiment"]=timing_groups
+    report["timing_experiment_cases"]=timing_trials
+    print("DI_TIMING_EXPERIMENT",json.dumps(timing_groups,sort_keys=True))
+    for row in timing_trials:
+        print("DI_TIMING_EXPERIMENT_CASE",json.dumps(row,sort_keys=True))
+    require(timing_groups["quad"]["candidate"]["35"]["true_positive"]==120 and timing_groups["quad"]["candidate"]["35"]["false_positive"]==0,"timing candidate QUAD 35 ms regression")
+    require(timing_groups["quad"]["candidate"]["20"]["true_positive"]>=76 and timing_groups["quad"]["candidate"]["10"]["true_positive"]>=76,"timing candidate strict timing regression")
+    require(all(r["candidate"]["50"]["true_positive"]>=r["baseline"]["50"]["true_positive"] and r["candidate"]["50"]["false_positive"]<=r["baseline"]["50"]["false_positive"] and r["candidate"]["50"]["octave_errors"]<=r["baseline"]["50"]["octave_errors"] for r in timing_trials),"timing candidate per-case recognition regression")
     args.report.parent.mkdir(parents=True,exist_ok=True)
     args.report.write_text(json.dumps(report,indent=2,allow_nan=False)+"\n",encoding="utf-8")
     print("DI_STRESS_SUMMARY",json.dumps(totals,sort_keys=True))
