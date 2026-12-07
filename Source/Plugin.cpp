@@ -661,7 +661,7 @@ public:
    const auto hop=juce::int64(juce::jmax(1,juce::roundToInt(sr*.002)));
    const auto radius=juce::int64(juce::roundToInt(sr*.045));
    for(size_t i=0;i<notes.size();++i){
-    auto& n=notes[i];if(n.clipped||n.pitch<40||n.end-n.start<sr*.050)continue;
+    auto& n=notes[i];if(n.clipped||n.pitch<23||n.end-n.start<sr*.050)continue;
     for(bool onset:{true,false}){
      const auto edge=juce::int64(std::llround(onset?n.start:n.end));
      const auto lower=juce::int64(std::ceil(i?notes[i-1].end:0.0));
