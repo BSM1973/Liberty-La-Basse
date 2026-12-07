@@ -411,6 +411,38 @@ public:
     if(boundary>=0){a.end=a.contextEnd=double(boundary);b.start=b.contextStart=double(boundary);for(auto* n:{&a,&b}){n->hint=n->score=0;n->contextHint=-1;n->contextScore=0;}++i;}
    }
   }
+  // Timing-only experiment: distinguish two already detected pitches across
+  // a narrow uncovered transition using one-period prediction errors.
+  if(guarded&&fast&&blocks==1&&notes.size()>1){
+   for(size_t i=1;i<notes.size();++i){
+    auto& a=notes[i-1];auto& b=notes[i];
+    if(a.clipped||b.clipped||a.pitch<40||b.pitch<40||std::abs(a.pitch-b.pitch)<2||
+       std::abs(a.pitch-b.pitch)%12==0||b.start-a.end<sr*.012||b.start-a.end>sr*.080)continue;
+    const auto lo=juce::int64(std::ceil(a.end-sr*.025)),hi=juce::int64(std::floor(b.start+sr*.025));
+    if(lo<a.start||hi>b.end||lo<0||hi>total)continue;
+    const int count=int(hi-lo),step=juce::jmax(1,juce::roundToInt(sr*.002));
+    const auto lagFor=[&](int cents){return juce::jmax(1,juce::roundToInt(sr/(440.0*std::pow(2.0,(cents/100.0-69)/12.0))));};
+    const int la=lagFor(a.cents),lb=lagFor(b.cents),lag=juce::jmax(la,lb);
+    const int width=juce::jmax(lag,juce::roundToInt(sr*.012));
+    juce::AudioBuffer<float> data(int(reader->numChannels),count);data.clear();
+    if(!reader->read(&data,0,count,lo,true,reader->numChannels>1))continue;
+    auto err=[&](int from,int to,int d){
+     double e=0,p=0;for(int ch=0;ch<data.getNumChannels();++ch)for(int j=from;j<to;++j){
+      const double x=data.getSample(ch,j),y=data.getSample(ch,j-d);
+      if(!std::isfinite(x)||!std::isfinite(y))return 2.0;e+=(x-y)*(x-y);p+=x*x+y*y;}
+     return p>1e-4?e/p:2.0;
+    };
+    double best=0;juce::int64 chosen=-1;
+    for(int k=lag+width;k+lag+width<=count;k+=step){
+     const auto at=lo+k;if(at<a.end||at>b.start)continue;
+     const double aa=err(k-width,k,la),ab=err(k-width,k,lb);
+     const double ba=err(k+lag,k+lag+width,la),bb=err(k+lag,k+lag+width,lb);
+     const double score=juce::jmin(ab-aa,ba-bb);
+     if(aa<.16&&bb<.16&&score>.10&&score>best){best=score;chosen=at;}
+    }
+    if(chosen>=0){a.end=a.contextEnd=double(chosen);b.start=b.contextStart=double(chosen);}
+   }
+  }
   return true;
  }
  // Experimental recovery: inspect only uncovered intervals. The original
