@@ -661,8 +661,10 @@ public:
    const auto hop=juce::int64(juce::jmax(1,juce::roundToInt(sr*.002)));
    const auto radius=juce::int64(juce::roundToInt(sr*.045));
    for(size_t i=0;i<notes.size();++i){
-    auto& n=notes[i];if(n.clipped||n.pitch<40||n.end-n.start<sr*.050)continue;
+    auto& n=notes[i];if(n.clipped||n.pitch<23||n.end-n.start<sr*.050)continue;
     for(bool onset:{true,false}){
+     // Multi-block refinement is onset-only; leave offsets and deep bass unchanged.
+     if(blocks>1&&(!onset||n.pitch<40))continue;
      const auto edge=juce::int64(std::llround(onset?n.start:n.end));
      const auto lower=juce::int64(std::ceil(i?notes[i-1].end:0.0));
      const auto upper=juce::int64(std::floor(i+1<notes.size()?notes[i+1].start:double(total)));
@@ -683,6 +685,22 @@ public:
       const auto at=lo+k;if(std::abs(double(at-edge))>sr*.038)continue;
       if(onset?n.end-at<sr*.035:at-n.start<sr*.035)continue;
       if(score>best){best=score;chosen=at;}
+     }
+     if(blocks>1&&chosen>=0){
+      // The flank score saturates on silence; estimate the first local
+      // energy rise instead of using the earliest flank-score maximum.
+      const int centre=int(chosen-lo),h2=juce::jmax(1,h/2);
+      const int a=juce::jmax(h2,centre-5*h),b=juce::jmin(count-3*h2,centre+7*h);
+      const int peakA=juce::jmin(count-h,centre+3*h),peakB=juce::jmin(count,centre+6*h);
+      if(peakB<=peakA){chosen=-1;}else{
+       const double level=rms2(peakA,peakB);
+       juce::int64 crossing=-1;
+       if(level>.0004)for(int k=a;k<=b;k+=h2){
+        if(rms2(k-h2,k)<level*.10&&rms2(k,k+2*h2)>=level*.10&&rms2(k+2*h2,k+3*h2)>=level*.06){crossing=lo+k;break;}
+       }
+       // Only correct a substantial late onset. Do not disturb near-aligned notes.
+       chosen=crossing>=0&&edge-crossing>=sr*.012&&edge-crossing<=sr*.038?crossing:-1;
+      }
      }
      if(chosen>=0){if(onset){n.start=n.contextStart=double(chosen);}else{n.end=n.contextEnd=double(chosen);}}
     }
