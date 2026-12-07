@@ -764,6 +764,29 @@ public:
    }
   }
 
+  // Very low isolated notes: estimate an actual sustained energy onset
+  // in the uncovered region; short phase valleys are not silence.
+  for(size_t i=0;i<notes.size();++i){
+   auto& n=notes[i];if(n.clipped||n.pitch<23||n.pitch>=40||n.end-n.start<sr*.030)continue;
+   const auto edge=juce::int64(std::llround(n.start)),lower=juce::int64(std::ceil(i?notes[i-1].end:0.));
+   const auto lo=juce::jmax(lower,edge-juce::int64(std::llround(sr*.060))),hi=juce::int64(std::floor(juce::jmin(n.end,n.start+sr*.030)));
+   const int count=int(hi-lo),h=juce::jmax(1,juce::roundToInt(sr*.002)),step=juce::jmax(1,h/2);
+   if(count<16*h||lo<0||hi>total)continue;
+   juce::AudioBuffer<float> data(int(reader->numChannels),count);data.clear();
+   if(!reader->read(&data,0,count,lo,true,reader->numChannels>1))continue;
+   std::vector<double> power(size_t(count)+1,0.0);bool finite=true;
+   for(int k=0;k<count;++k){double e=0;for(int ch=0;ch<data.getNumChannels();++ch){const double x=data.getSample(ch,k);if(!std::isfinite(x))finite=false;e+=x*x;}power[size_t(k)+1]=power[size_t(k)]+e;}
+   if(!finite)continue;
+   auto rms=[&](int l,int h){return (power[size_t(h)]-power[size_t(l)])/double(h-l);};
+   const double level=rms(count-8*h,count);if(level<.0004)continue;
+   juce::int64 chosen=-1;
+   for(int k=6*h;k+8*h<=count;k+=step){
+    const auto at=lo+k;if(edge-at<sr*.018||edge-at>sr*.050)continue;
+    if(rms(k-6*h,k)<level*.035&&rms(k,k+2*h)>level*.08&&rms(k,k+8*h)>level*.20){chosen=at;break;}
+   }
+   if(chosen>=0)n.start=n.contextStart=double(chosen);
+  }
+
    }
    at_timeline::Timeline timingTrial;
    if(!timingTrial.reset(total*256,atDenseNativeNotes(timing),juce::roundToInt(sr)))return false;
