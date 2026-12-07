@@ -382,6 +382,35 @@ public:
    if(output.size()>1024)return false;
    notes=std::move(output);
   }
+  // Refine a suspicious boundary between adjacent repeated low notes using
+  // a localized periodic residual. Preserve the outer interval and pitch.
+  if(guarded&&fast&&blocks==1&&notes.size()>=2){
+   for(size_t i=0;i+1<notes.size();++i){
+    auto& a=notes[i];auto& b=notes[i+1];
+    if(a.clipped||b.clipped||a.pitch<40||a.pitch>=48||a.pitch!=b.pitch||
+       a.end-a.start>sr*.085||b.end-b.start<sr*.090||b.end-b.start>sr*.160||
+       b.start-a.end<0||b.start-a.end>sr*.018)continue;
+    const auto first=juce::int64(std::ceil(a.start)),last=juce::int64(std::floor(b.end));
+    const int count=int(last-first),lag=juce::jmax(1,juce::roundToInt(sr/(440.0*std::pow(2.0,(a.cents/100.0-69)/12.0))));
+    const int step=juce::jmax(1,juce::roundToInt(sr*.002)),half=juce::jmax(1,lag/2);
+    juce::AudioBuffer<float> data(int(reader->numChannels),count);data.clear();
+    if(!reader->read(&data,0,count,first,true,reader->numChannels>1))continue;
+    std::vector<double> error(size_t(count)+1,0.0),power(size_t(count)+1,0.0);bool finite=true;
+    for(int k=0;k<count;++k){double e=0,p=0;for(int ch=0;ch<data.getNumChannels();++ch){const double x=data.getSample(ch,k),y=k>=lag?data.getSample(ch,k-lag):x;if(!std::isfinite(x)||!std::isfinite(y))finite=false;e+=(x-y)*(x-y);p+=x*x+y*y;}error[size_t(k)+1]=error[size_t(k)]+e;power[size_t(k)+1]=power[size_t(k)]+p;}
+    if(!finite)continue;
+    const auto ratio=[&](int lo,int hi){const double p=power[size_t(hi)]-power[size_t(lo)];return p>1e-6?(error[size_t(hi)]-error[size_t(lo)])/p:0.;};
+    const int current=int(std::round(b.start-first));double old=0,best=0;juce::int64 boundary=-1;
+    for(int k=juce::jmax(3*lag,current-2*lag);k<=juce::jmin(count-2*lag,current+2*lag);k+=step)old=juce::jmax(old,ratio(k-half,k+half));
+    for(int k=juce::jmax(3*lag,current+juce::roundToInt(sr*.020));k+2*lag<count;k+=step){
+     const double center=ratio(k-half,k+half),left=ratio(k-2*lag,k-lag),right=ratio(k+lag,k+2*lag);
+     const double score=center-juce::jmax(left,right);
+     const auto at=first+k-lag/2;
+     if(at-a.start<sr*.045||b.end-at<sr*.025)continue;
+     if(center>.20&&score>.16&&center>old+.08&&score>best){best=score;boundary=at;}
+    }
+    if(boundary>=0){a.end=a.contextEnd=double(boundary);b.start=b.contextStart=double(boundary);for(auto* n:{&a,&b}){n->hint=n->score=0;n->contextHint=-1;n->contextScore=0;}++i;}
+   }
+  }
   return true;
  }
  // Experimental recovery: inspect only uncovered intervals. The original
