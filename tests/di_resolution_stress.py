@@ -500,7 +500,8 @@ def main():
     report["quad_by_pitch_tolerance"]=by_pitch
     print("DI_QUAD_BY_PITCH_TOLERANCE",json.dumps(by_pitch,sort_keys=True))
     require(by_pitch["40"]["50"]["true_positive"]>=36 and by_pitch["52"]["50"]["true_positive"]==40 and by_pitch["57"]["50"]["true_positive"]==40,"quad register regression")
-    require(quad_totals["reference"]==120 and quad_totals["true_positive"]>=116 and quad_totals["false_positive"]<=4 and quad_totals["octave_errors"]==0,"quad block 134 regression")
+    require(quad_totals["reference"]==120 and quad_totals["true_positive"]==120 and quad_totals["false_positive"]==0 and quad_totals["octave_errors"]==0,"ZERO FALSE POSITIVE: QUAD 120/120 required")
+    require(all(by_pitch[p]["35"]["true_positive"]==40 and by_pitch[p]["35"]["false_positive"]==0 and by_pitch[p]["35"]["octave_errors"]==0 for p in ("40","52","57")),"ZERO FALSE POSITIVE: each QUAD register must pass at 35 ms")
     report["articulation_diagnostics"]=articulation
     print("DI_ARTICULATION_CORPUS",json.dumps(articulation,sort_keys=True,allow_nan=False))
     for variant, expected, floor in (("vibrato",24,24),("reattack",36,36)):
