@@ -573,6 +573,12 @@ def main():
     for rate,results in by_rate.items():
         for t,m in results.items():
             require(m["reference"]==30 and m["true_positive"]==30 and m["false_positive"]==0 and m["octave_errors"]==0,"SUB-10 sample-rate regression: "+rate+" / "+t)
+    require(len(timing_trials)==236 and len({r["case"] for r in timing_trials})==236,"COMBINED corpus coverage regression")
+    for t in ("10","20","35","50"):
+        m=timing_groups["all"]["candidate"][t]
+        require(m["reference"]==747 and m["octave_errors"]==0,"COMBINED reference or octave regression "+t)
+        n=timing_groups["negative"]["candidate"][t]
+        require(n["reference"]==0 and n["false_positive"]==0,"COMBINED negative-control regression "+t)
     for t,floor in (("10",708),("20",715),("35",730),("50",747)):
         require(timing_groups["all"]["candidate"][t]["true_positive"]>=floor,"COMBINED aggregate timing regression "+t)
     require(timing_groups["all"]["candidate"]["50"]["false_positive"]==0 and timing_groups["all"]["candidate"]["50"]["octave_errors"]==0,"COMBINED recognition regression")
