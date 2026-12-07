@@ -203,7 +203,7 @@ public:
   // A short envelope dip near a core boundary may be masked by a 5 ms
   // grid. Only use this additional veto in the upper bass register, where
   // a 4 ms central interval is less vulnerable to low-frequency phase.
-  auto shortReattack=[&](juce::int64 centre,int pitch){
+  auto shortReattack=[&](juce::int64 centre,int pitch,double ratio=.12){
    if(pitch<40)return false;
    const int half=juce::jmax(1,juce::roundToInt(sr*.002));
    const int inner=juce::roundToInt(sr*.010),outer=juce::roundToInt(sr*.030);
@@ -217,7 +217,7 @@ public:
    const double left=power(0,outer-inner),right=power(outer+inner,2*outer);
    const double valley=power(outer-half,outer+half);
    const double flank=juce::jmin(left,right);
-   return flank>1e-6&&valley>=0&&valley<flank*.12;
+   return flank>1e-6&&valley>=0&&valley<flank*ratio;
   };
   // Compare local energy on either side of the core boundary. This is a
   // conservative heuristic, not evidence of a particular playing technique.
@@ -272,6 +272,145 @@ public:
     notes.push_back(row);
    }
   }
+  // Experimental dense-route interior reattack evidence; standard import unchanged.
+  if(guarded&&fast&&blocks==1){
+   std::vector<ATDenseRow> split;split.reserve(notes.size());
+   const auto step=juce::jmax(1,juce::roundToInt(sr*.002));
+   for(const auto& row:notes){
+    std::vector<std::pair<juce::int64,juce::int64>> groups;
+    if(!row.clipped&&row.pitch>=40&&row.end-row.start>=sr*.150&&row.end-row.start<=sr*.480&&notes.size()+split.size()<1024){
+     for(auto pos=juce::int64(std::ceil(row.start+sr*.045));pos<=juce::int64(std::floor(row.end-sr*.025));pos+=step){
+      if(!shortReattack(pos,row.pitch,row.pitch<48?.12:.12))continue;
+      if(groups.empty()||pos-groups.back().second>3*step)groups.emplace_back(pos,pos);
+      else groups.back().second=pos;
+     }
+    }
+    std::vector<double> boundaries;bool valid=!groups.empty()&&groups.size()<=3;
+    for(const auto& g:groups){
+     const double boundary=double(g.first+(g.second-g.first)/2);
+     if(g.second-g.first>6*step||(!boundaries.empty()&&boundary-boundaries.back()<sr*.045))valid=false;
+     boundaries.push_back(boundary);
+    }
+    if(valid){
+     auto part=row;
+     for(double boundary:boundaries){
+      part.end=boundary;part.contextEnd=boundary;part.hint=0;part.score=0;part.contextHint=-1;part.contextScore=0;
+      split.push_back(part);part=row;part.start=boundary;part.contextStart=boundary;
+     }
+     part.hint=0;part.score=0;part.contextHint=-1;part.contextScore=0;split.push_back(part);
+    }else split.push_back(row);
+   }
+   if(split.size()>1024)return false;
+   notes=std::move(split);
+  }
+  // Experimental dense route: replace unsupported triple segmentation only
+  // when a single localized acoustic valley supports a two-note boundary.
+  if(guarded&&fast&&blocks==1&&notes.size()>=3){
+   const auto step=juce::jmax(1,juce::roundToInt(sr*.002));
+   for(size_t i=0;i+2<notes.size();++i){
+    const auto a=notes[i],b=notes[i+1],c=notes[i+2];
+    if(a.pitch<40||a.pitch>=48||a.pitch!=b.pitch||b.pitch!=c.pitch||a.clipped||b.clipped||c.clipped||
+       b.start-a.end>sr*.012||c.start-b.end>sr*.012||c.end-a.start>sr*.300||c.end-a.start<sr*.120)continue;
+    std::vector<std::pair<juce::int64,juce::int64>> groups;
+    for(auto pos=juce::int64(std::ceil(a.start+sr*.045));pos<=juce::int64(std::floor(c.end-sr*.045));pos+=step){
+     if(!shortReattack(pos,a.pitch,.20))continue;
+     if(groups.empty()||pos-groups.back().second>3*step)groups.emplace_back(pos,pos);
+     else groups.back().second=pos;
+    }
+    if(groups.size()!=1||groups[0].second-groups[0].first>6*step)continue;
+    const double boundary=double(groups[0].first+(groups[0].second-groups[0].first)/2);
+    if(boundary<b.start-sr*.012||boundary>b.end+sr*.012)continue;
+    auto left=a,right=c;
+    left.end=boundary;left.contextEnd=boundary;right.start=boundary;right.contextStart=boundary;
+    left.velocity=juce::jmax(a.velocity,b.velocity);right.velocity=juce::jmax(b.velocity,c.velocity);
+    left.hint=right.hint=0;left.score=right.score=0;left.contextHint=right.contextHint=-1;left.contextScore=right.contextScore=0;
+    notes[i]=left;notes[i+1]=right;notes.erase(notes.begin()+i+2);
+   }
+  }
+  // Experimental dense route: recover a third event from a fragmented pair
+  // only with two distinct, localized acoustic valleys and adequate spacing.
+  if(guarded&&fast&&blocks==1&&notes.size()>=2){
+   const auto step=juce::jmax(1,juce::roundToInt(sr*.002));
+   for(size_t i=0;i+1<notes.size();++i){
+    const auto a=notes[i],b=notes[i+1];
+    if(a.pitch<40||a.pitch>=48||a.pitch!=b.pitch||a.clipped||b.clipped||
+       b.start<a.end||b.start-a.end>sr*.110||b.end-a.start>sr*.440||b.end-a.start<sr*.150||notes.size()>=1024)continue;
+    std::vector<std::pair<juce::int64,juce::int64>> groups;
+    for(auto pos=juce::int64(std::ceil(a.start+sr*.045));pos<=juce::int64(std::floor(b.end-sr*.045));pos+=step){
+     if(!shortReattack(pos,a.pitch,.12))continue;
+     if(groups.empty()||pos-groups.back().second>3*step)groups.emplace_back(pos,pos);
+     else groups.back().second=pos;
+    }
+    if(groups.size()!=2||groups[0].second-groups[0].first>6*step||groups[1].second-groups[1].first>6*step)continue;
+    const double x=double(groups[0].first+(groups[0].second-groups[0].first)/2);
+    const double y=double(groups[1].first+(groups[1].second-groups[1].first)/2);
+    if(y-x<sr*.045)continue;
+    auto first=a,middle=a,last=b;
+    first.end=x;first.contextEnd=x;middle.start=x;middle.contextStart=x;middle.end=y;middle.contextEnd=y;last.start=y;last.contextStart=y;
+    middle.velocity=juce::jmax(a.velocity,b.velocity);
+    for(auto* row:{&first,&middle,&last}){row->hint=0;row->score=0;row->contextHint=-1;row->contextScore=0;}
+    notes[i]=first;notes[i+1]=middle;notes.insert(notes.begin()+i+2,last);i+=2;
+   }
+  }
+  // Experimental periodic residual: detect an abrupt phase/envelope change
+  // against the waveform one fundamental period earlier, not a raw RMS dip.
+  if(guarded&&fast&&blocks==1&&notes.size()>=2){
+   std::vector<ATDenseRow> output;output.reserve(notes.size());
+   for(size_t i=0;i<notes.size();++i){
+    const auto& row=notes[i];double best=0;juce::int64 split=-1;
+    const bool repeated=(i>0&&notes[i-1].pitch==row.pitch&&row.start-notes[i-1].end<sr*.025)||(i+1<notes.size()&&notes[i+1].pitch==row.pitch&&notes[i+1].start-row.end<sr*.025);
+    if(repeated&&!row.clipped&&row.pitch>=40&&row.pitch<48&&row.end-row.start>=sr*.145&&row.end-row.start<=sr*.300&&output.size()+notes.size()<1024){
+     const auto first=juce::int64(std::ceil(row.start)),last=juce::int64(std::floor(row.end));
+     const int count=int(last-first),lag=juce::jmax(1,juce::roundToInt(sr/(440.0*std::pow(2.0,(row.cents/100.0-69)/12.0))));
+     const int step=juce::jmax(1,juce::roundToInt(sr*.002)),guard=juce::jmax(2*lag,juce::roundToInt(sr*.040));
+     juce::AudioBuffer<float> data(int(reader->numChannels),count);data.clear();
+     if(reader->read(&data,0,count,first,true,reader->numChannels>1)){
+      std::vector<double> err(size_t(count)+1,0.0),power(size_t(count)+1,0.0);bool finite=true;
+      for(int k=0;k<count;++k){double e=0,p=0;for(int ch=0;ch<data.getNumChannels();++ch){const double x=data.getSample(ch,k),y=k>=lag?data.getSample(ch,k-lag):x;if(!std::isfinite(x)||!std::isfinite(y))finite=false;e+=(x-y)*(x-y);p+=x*x+y*y;}err[size_t(k)+1]=err[size_t(k)]+e;power[size_t(k)+1]=power[size_t(k)]+p;}
+      auto ratio=[&](int a,int b){const double p=power[size_t(b)]-power[size_t(a)];return p>1e-6?(err[size_t(b)]-err[size_t(a)])/p:0.;};
+      if(finite)for(int k=guard;k+guard<count;k+=step){
+       const int half=juce::jmax(1,lag/2);
+       const double center=ratio(k-half,k+half),left=ratio(k-2*lag,k-lag),right=ratio(k+lag,k+2*lag);
+       const double score=center-juce::jmax(left,right);
+       if(center>.20&&score>.16&&score>best){best=score;split=first+k-lag/2;}
+      }
+     }
+    }
+    if(split>row.start+sr*.035&&split<row.end-sr*.035){auto left=row,right=row;left.end=left.contextEnd=double(split);right.start=right.contextStart=double(split);for(auto* n:{&left,&right}){n->hint=n->score=0;n->contextHint=-1;n->contextScore=0;}output.push_back(left);output.push_back(right);}
+    else output.push_back(row);
+   }
+   if(output.size()>1024)return false;
+   notes=std::move(output);
+  }
+  // Refine a suspicious boundary between adjacent repeated low notes using
+  // a localized periodic residual. Preserve the outer interval and pitch.
+  if(guarded&&fast&&blocks==1&&notes.size()>=2){
+   for(size_t i=0;i+1<notes.size();++i){
+    auto& a=notes[i];auto& b=notes[i+1];
+    if(a.clipped||b.clipped||a.pitch<40||a.pitch>=48||a.pitch!=b.pitch||
+       a.end-a.start>sr*.085||b.end-b.start<sr*.090||b.end-b.start>sr*.160||
+       b.start-a.end<0||b.start-a.end>sr*.018)continue;
+    const auto first=juce::int64(std::ceil(a.start)),last=juce::int64(std::floor(b.end));
+    const int count=int(last-first),lag=juce::jmax(1,juce::roundToInt(sr/(440.0*std::pow(2.0,(a.cents/100.0-69)/12.0))));
+    const int step=juce::jmax(1,juce::roundToInt(sr*.002)),half=juce::jmax(1,lag/2);
+    juce::AudioBuffer<float> data(int(reader->numChannels),count);data.clear();
+    if(!reader->read(&data,0,count,first,true,reader->numChannels>1))continue;
+    std::vector<double> error(size_t(count)+1,0.0),power(size_t(count)+1,0.0);bool finite=true;
+    for(int k=0;k<count;++k){double e=0,p=0;for(int ch=0;ch<data.getNumChannels();++ch){const double x=data.getSample(ch,k),y=k>=lag?data.getSample(ch,k-lag):x;if(!std::isfinite(x)||!std::isfinite(y))finite=false;e+=(x-y)*(x-y);p+=x*x+y*y;}error[size_t(k)+1]=error[size_t(k)]+e;power[size_t(k)+1]=power[size_t(k)]+p;}
+    if(!finite)continue;
+    const auto ratio=[&](int lo,int hi){const double p=power[size_t(hi)]-power[size_t(lo)];return p>1e-6?(error[size_t(hi)]-error[size_t(lo)])/p:0.;};
+    const int current=int(std::round(b.start-first));double old=0,best=0;juce::int64 boundary=-1;
+    for(int k=juce::jmax(3*lag,current-2*lag);k<=juce::jmin(count-2*lag,current+2*lag);k+=step)old=juce::jmax(old,ratio(k-half,k+half));
+    for(int k=juce::jmax(3*lag,current+juce::roundToInt(sr*.020));k+2*lag<count;k+=step){
+     const double center=ratio(k-half,k+half),left=ratio(k-2*lag,k-lag),right=ratio(k+lag,k+2*lag);
+     const double score=center-juce::jmax(left,right);
+     const auto at=first+k-lag/2;
+     if(at-a.start<sr*.045||b.end-at<sr*.025)continue;
+     if(center>.20&&score>.16&&center>old+.08&&score>best){best=score;boundary=at;}
+    }
+    if(boundary>=0){a.end=a.contextEnd=double(boundary);b.start=b.contextStart=double(boundary);for(auto* n:{&a,&b}){n->hint=n->score=0;n->contextHint=-1;n->contextScore=0;}++i;}
+   }
+  }
   return true;
  }
  // Experimental recovery: inspect only uncovered intervals. The original
@@ -285,7 +424,7 @@ public:
   std::vector<ATDenseRow> extra;extra.reserve(32);
   juce::AudioBuffer<float> chunk(int(reader.numChannels),hop*128);
   auto inspectWhole=[&](juce::int64 a,juce::int64 b,int leftPitch,int rightPitch,juce::int64 gapStart,juce::int64 gapEnd){
-   if(b-a<sr*.020||b-a>sr*.100)return;
+   if(b-a<sr*.020||b-a>sr*.125)return;
    a=juce::jmax(gapStart,a-hop);b=juce::jmin(gapEnd,b+hop);
    const int count=int((b-a)/dec);if(count<84)return;
    juce::AudioBuffer<float> data(int(reader.numChannels),count*dec);data.clear();
@@ -308,7 +447,7 @@ public:
    if((b-a)*hz/sr<2.3||(first.cents<4000&&(b-a)*hz/sr<3.0))return;
    if((pitch==leftPitch&&a-gapStart<sr*.012)||(pitch==rightPitch&&gapEnd-b<sr*.012))return;
    const int vel=juce::jlimit(1,127,juce::roundToInt(127*std::sqrt(first.level/1000.0)));
-   if(!extra.empty()&&a<extra.back().end)return; // avoid overlapping padded candidates
+   if(std::any_of(extra.begin(),extra.end(),[&](const auto& n){return a<n.end&&b>n.start;}))return; // reject every overlap
    if(result.notes.size()+extra.size()>=1024)return;
    extra.push_back({double(a),double(b),double(a),double(b),pitch,vel,0,0,first.cents,false,-1,0});
   };
@@ -317,7 +456,7 @@ public:
   // the entire gap has one pitch. Existing notes are never modified.
   auto inspect=[&](juce::int64 a,juce::int64 b,int leftPitch,int rightPitch,juce::int64 gapStart,juce::int64 gapEnd){
    const auto before=extra.size();inspectWhole(a,b,leftPitch,rightPitch,gapStart,gapEnd);
-   if(extra.size()!=before||b-a<sr*.024||b-a>sr*.180)return;
+   if(extra.size()!=before||b-a<sr*.024||b-a>sr*.280)return;
    const int count=int((b-a)/dec);if(count<96)return;
    juce::AudioBuffer<float> data(int(reader.numChannels),count*dec);data.clear();
    if(!reader.read(&data,0,count*dec,a,true,reader.numChannels>1))return;
@@ -330,11 +469,12 @@ public:
     int first=-1,last=-1,pitch=-1,hits=0,level=0,cents=0;
     auto finish=[&](){
      const bool deepBass=seconds>=.068&&pitch>=23&&pitch<28;
-     if(hits>=(deepBass?2:3)&&(deepBass||pitch>=28)&&pitch<=64&&pitch!=leftPitch&&pitch!=rightPitch){
+     if(hits>=(deepBass?2:3)&&(deepBass||pitch>=28)&&pitch<=64){
       const auto lo=a+juce::int64(first)*dec,hi=a+juce::int64(last+width)*dec;
       const double hz=440.0*std::pow(2.0,(pitch-69)/12.0);
-      if(hi-lo>=sr*.020&&hi-lo<=sr*.105&&(hi-lo)*hz/sr>=(deepBass?2.08:pitch<40?3.0:2.3)&&lo>=gapStart&&hi<=gapEnd&&
-         (extra.empty()||lo>=extra.back().end)&&result.notes.size()+extra.size()<1024){
+      if(hi-lo>=sr*.020&&hi-lo<=sr*.130&&(hi-lo)*hz/sr>=(deepBass?2.08:pitch<40?3.0:2.3)&&lo>=gapStart&&hi<=gapEnd&&
+         (pitch!=leftPitch||lo-gapStart>=sr*.020)&&(pitch!=rightPitch||gapEnd-hi>=sr*.020)&&
+         std::none_of(extra.begin(),extra.end(),[&](const auto& n){return lo<n.end&&hi>n.start;})&&result.notes.size()+extra.size()<1024){
        const int vel=juce::jlimit(1,127,juce::roundToInt(127*std::sqrt(level/1000.0)));
        extra.push_back({double(lo),double(hi),double(lo),double(hi),pitch,vel,0,0,cents,false,-1,0});
       }
@@ -353,14 +493,17 @@ public:
      if(p!=pitch){finish();first=k;pitch=p;cents=estimate.cents;}
      last=k;++hits;level=juce::jmax(level,estimate.level);
     }
-    finish();if(extra.size()!=before)break;
+    finish();
    }
+   std::sort(extra.begin(),extra.end(),[](const auto& x,const auto& y){return x.start<y.start;});
   };
+  auto scanGaps=[&](const std::vector<ATDenseRow>& anchors,const std::vector<ATDenseRow>* recovered)->bool{
   juce::int64 previous=0;int leftPitch=-1;
-  for(size_t i=0;i<=result.notes.size();++i){
-   const auto end=i<result.notes.size()?juce::int64(std::floor(result.notes[i].start)):total;
-   const int rightPitch=i<result.notes.size()?result.notes[i].pitch:-1;
-   if(end-previous>=sr*.020){
+  for(size_t i=0;i<=anchors.size();++i){
+   const auto end=i<anchors.size()?juce::int64(std::floor(anchors[i].start)):total;
+   const int rightPitch=i<anchors.size()?anchors[i].pitch:-1;
+   const bool changed=!recovered||std::any_of(recovered->begin(),recovered->end(),[&](const auto& n){return (i>0&&n.start==anchors[i-1].start&&n.end==anchors[i-1].end)||(i<anchors.size()&&n.start==anchors[i].start&&n.end==anchors[i].end);});
+   if(changed&&end-previous>=sr*.020){
     juce::int64 run=-1,lastVoiced=-1;
     for(auto offset=previous;offset<end;){
      const int n=int(juce::jmin(juce::int64(hop*128),end-offset));chunk.clear();
@@ -369,15 +512,60 @@ public:
       const int len=juce::jmin(hop,n-k);double energy=0;
       for(int ch=0;ch<chunk.getNumChannels();++ch)for(int j=0;j<len;++j){const float x=chunk.getSample(ch,k+j);if(!std::isfinite(x))return false;energy+=double(x)*x;}
       const bool voiced=std::sqrt(energy/(len*chunk.getNumChannels()))>=threshold;
-      if(voiced){if(run<0)run=offset+k;lastVoiced=offset+k+len;}else if(run>=0&&offset+k+len-lastVoiced>2*hop){inspect(run,lastVoiced,leftPitch,rightPitch,previous,end);run=lastVoiced=-1;}
+      if(voiced){if(run<0)run=offset+k;lastVoiced=offset+k+len;}else if(run>=0&&offset+k+len-lastVoiced>(lastVoiced-run>=sr*.100?hop:2*hop)){inspect(run,lastVoiced,leftPitch,rightPitch,previous,end);run=lastVoiced=-1;}
      }
      offset+=n;
     }
     if(run>=0)inspect(run,lastVoiced,leftPitch,rightPitch,previous,end);
    }
-   if(i<result.notes.size()){previous=juce::int64(std::ceil(result.notes[i].end));leftPitch=result.notes[i].pitch;}
+   if(i<anchors.size()){previous=juce::int64(std::ceil(anchors[i].end));leftPitch=anchors[i].pitch;}
+  }
+   return true;
+  };
+  if(!scanGaps(result.notes,nullptr))return false;
+  if(!extra.empty()){
+   auto anchors=result.notes;anchors.insert(anchors.end(),extra.begin(),extra.end());
+   std::sort(anchors.begin(),anchors.end(),[](const auto& x,const auto& y){return x.start<y.start;});
+   const auto frozenRecovered=extra;
+   if(!scanGaps(anchors,&frozenRecovered))return false;
+  }
+  // Additional offline gap experiment: identify stable pitch in remaining
+  // uncovered intervals, never move or overwrite original or recovered rows.
+  if(result.blocks==1){
+   auto anchors=result.notes;anchors.insert(anchors.end(),extra.begin(),extra.end());
+   std::sort(anchors.begin(),anchors.end(),[](const auto& a,const auto& b){return a.start<b.start;});
+   for(size_t i=1;i<anchors.size()&&result.notes.size()+extra.size()<1024;++i){
+    const auto& left=anchors[i-1];const auto& right=anchors[i];
+    if(left.clipped||right.clipped||left.pitch<40||left.pitch>=48||right.pitch!=left.pitch)continue;
+    const auto lo=juce::int64(std::ceil(left.end)),hi=juce::int64(std::floor(right.start));
+    if(hi-lo<sr*.045||hi-lo>sr*.095)continue;
+    const int count=int((hi-lo)/dec);if(count<100)continue;
+    juce::AudioBuffer<float> data(int(reader.numChannels),count*dec);data.clear();
+    if(!reader.read(&data,0,count*dec,lo,true,reader.numChannels>1))continue;
+    const int ch=reader.numChannels==2&&data.getRMSLevel(1,0,count*dec)>data.getRMSLevel(0,0,count*dec)?1:0;
+    std::vector<float> mono(size_t(count),0.f);bool finite=true;
+    for(int k=0;k<count;++k){double p=0;for(int j=0;j<dec;++j){const float x=data.getSample(ch,k*dec+j);if(!std::isfinite(x))finite=false;p+=x;}mono[size_t(k)]=float(p/dec);}
+    if(!finite)continue;
+    const int width=juce::roundToInt(rate*.036),stride=juce::jmax(1,juce::roundToInt(rate*.004));
+    if(width<100||width>count)continue;
+    int first=-1,last=-1,level=0,cents=0,hits=0;
+    for(int k=0;k+width<=count;k+=stride){
+     const std::vector<float> window(mono.begin()+k,mono.begin()+k+width);
+     const auto e=atEstimatePitch(window,rate,2,true);
+     const bool valid=std::abs(e.cents-left.pitch*100)<=30&&e.confidence>=97&&e.level>=100;
+     if(!valid){if(hits>=3)break;first=last=-1;hits=level=0;continue;}
+     if(first<0){first=k;cents=e.cents;}
+     last=k;++hits;level=juce::jmax(level,e.level);
+    }
+    if(hits<3)continue;
+    const auto a=lo+juce::int64(first)*dec,b=lo+juce::int64(last+width)*dec;
+    if(b-a<sr*.044||b>hi||a<lo)continue;
+    const int vel=juce::jlimit(1,127,juce::roundToInt(127*std::sqrt(level/1000.0)));
+    extra.push_back({double(a),double(b),double(a),double(b),left.pitch,vel,0,0,cents,false,-1,0});
+   }
   }
   if(result.notes.size()+extra.size()>1024)return false;
+  if(extra.empty()){result.shortRecovered=0;return true;}
   auto combined=result.notes;combined.reserve(result.notes.size()+extra.size());combined.insert(combined.end(),extra.begin(),extra.end());
   std::sort(combined.begin(),combined.end(),[](const auto& a,const auto& b){return a.start<b.start;});
   double end=0;for(const auto& n:combined){if(n.start<end||n.end<=n.start||n.end>total)return false;end=n.end;}
@@ -1325,13 +1513,17 @@ public:
    qaHdSetup(false);qaHdSelected=0;bool allArts=true;
    for(int art=0;art<22;++art){std::vector<T::MidiNote> mapped;allArts=qaHdSetArt(art)&&qaHdTimeline.quantize(120,4,1,mapped)&&!mapped.empty()&&mapped[0].art==art&&allArts;}
    record(w,"hd-all-articulations",allArts);
+   qaHdSetup(false);qaHdSelected=0;const auto beforeArmed=qaHdTimeline.save();qaHdSplitArmed=true;
+   record(w,"hd-armed-adjust-veto",!qaHdAdjust(1,0,0,0)&&qaHdTimeline.save()==beforeArmed);
+   qaHdSplitArmed=false;
+   record(w,"hd-disarmed-adjust",qaHdAdjust(1,0,0,0)&&qaHdTimeline.current()[0].pitch==qaHdTimeline.source()[0].pitch+1);
    qaHdSnapshot=false;
   }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
   #ifdef LIBERTY_AT_HYBRID_PREVIEW
-  return checks==1893&&failures==0;
+  return checks==1899&&failures==0;
 #else
-  return checks==1647&&failures==0;
+  return checks==1653&&failures==0;
 #endif
  }
 
@@ -2613,7 +2805,7 @@ private:
  }
  // Apply only explicit user corrections; the acoustic source stays immutable.
  bool qaHdAdjust(int pitchDelta,int velocityDelta,int moveMs,int endMs){
-  if(!qaHdHasSelection()||qaHdDragging)return false;
+  if(!qaHdHasSelection()||qaHdDragging||qaHdSplitArmed)return false;
   auto candidate=qaHdTimeline.current();auto& n=candidate[size_t(qaHdSelected)];
   const int pitch=n.pitch+pitchDelta,velocity=n.velocity+velocityDelta;
   if(pitch<23||pitch>64||velocity<1||velocity>127)return false;
@@ -2731,9 +2923,9 @@ private:
    const auto& n=notes[size_t(qaHdSelected)];const double scale=1000.0/(256.0*qaHdTimeline.rate());
    label(g,noteName(n.pitch)+u(" · Début : ")+juce::String(n.start*scale,2)+u(" ms · Durée : ")+juce::String((n.end-n.start)*scale,2)+u(" ms · Vélocité : ")+juce::String(n.velocity),{148,523,1034,28},15,ice,true);
   }
-  box(g,{1194,242,304,411},panel,border,4);label(g,u("CORRECTIONS HD"),{1210,258,270,30},16,ink,true);
-  if(qaHdHasSelection()){const int art=qaHdTimeline.current()[size_t(qaHdSelected)].manualArt;label(g,art>=0&&art<22?u(arts[size_t(art)]):u("Sans affectation manuelle"),{1210,287,270,20},12,muted);}
-  const bool selected=qaHdHasSelection()&&!qaHdDragging;
+  box(g,{1194,242,304,411},panel,border,4);label(g,u("CORRECTIONS HD"),{1210,258,270,26},16,ink,true);
+  if(qaHdHasSelection()){const int art=qaHdTimeline.current()[size_t(qaHdSelected)].manualArt;label(g,art>=0&&art<22?u(arts[size_t(art)]):u("Sans affectation manuelle"),{1210,288,270,18},12,muted);}
+  const bool selected=qaHdHasSelection()&&!qaHdDragging&&!qaHdSplitArmed;
   auto correction=[&](R bounds,const juce::String& name,int pitch,int velocity,int move,int end){
    button(g,bounds,name,false,selected?std::function<void()>([this,pitch,velocity,move,end]{qaHdAdjust(pitch,velocity,move,end);}):std::function<void()>{});
   };

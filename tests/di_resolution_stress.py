@@ -178,6 +178,18 @@ def main():
                     baseline=measure(ref,base["notes"],50),recovery=measure(ref,trial,50),
                     notes=trial,added=base["short_recovered_count"]))
         require(len(reattacks)==12,"reattack coverage")
+        repeated=[]
+        for rate in (16000,44100,96000):
+            for rest in (0,10,30,60):
+                name=f"repeat_gap_{rate}_{rest}"
+                path=root/(name+".wav")
+                ref,duration=make_fixture(path,rate,[(None,100,""),(40,150,""),(None,rest,""),(40,150,""),(None,180,"")])
+                base=dense_analyse(args.exe.resolve(),path,8)
+                trial=base["short_recovery_notes"]
+                validate_notes(trial,duration)
+                repeated.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
+        require(len(repeated)==12,"repeat diagnostic coverage")
+        print("DI_REPEAT_GAP",json.dumps(repeated,sort_keys=True,allow_nan=False))
         # New held-out diagnostics, distinct from the original tuning corpus.
         # Mixed register, phrase direction, rests, noise and stereo.
         heldout=[]
@@ -203,6 +215,148 @@ def main():
                         added=base["short_recovered_count"],wall_ms=base["short_recovery_wall_ms"],
                         cpu_ms=base["short_recovery_cpu_ms"],peak_process_resident_bytes=base["short_recovery_peak_resident_bytes"]))
         require(len(heldout)==18,"heldout coverage")
+        # Additional independent diagnostics, excluded from the fixed regression corpus.
+        extended=[]
+        for rate in (48000,192000):
+            for pitch in (23,28,33):
+                for ms in (75,100):
+                    name=f"extended_low_{rate}_{pitch}_{ms}"
+                    path=root/(name+".wav")
+                    ref,duration=make_fixture(path,rate,[(None,100,""),(pitch,ms,""),(pitch+12,180,""),(None,30,""),(pitch,150,""),(None,100,"")],0.008,2)
+                    base=dense_analyse(args.exe.resolve(),path,8)
+                    trial=base["short_recovery_notes"]
+                    validate_notes(trial,duration)
+                    require(len(trial)==len(base["notes"])+base["short_recovered_count"],"extended recovery accounting")
+                    extended.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
+        require(len(extended)==12,"extended low-register coverage")
+
+        # Separate new diagnostic corpus, not part of the tuning gate.
+        low_transitions=[]
+        for rate in (44100,48000,96000):
+            for pitch in (23,28,33,35):
+                name=f"low_transition_{rate}_{pitch}"
+                path=root/(name+".wav")
+                ref,duration=make_fixture(path,rate,[(None,100,""),(pitch,85,""),(pitch+12,55,""),(pitch+17,180,""),(None,180,"")],0.006,2)
+                base=dense_analyse(args.exe.resolve(),path,8)
+                trial=base["short_recovery_notes"]
+                validate_notes(trial,duration)
+                require(len(trial)==len(base["notes"])+base["short_recovered_count"],"low transition accounting")
+                low_transitions.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
+        require(len(low_transitions)==12,"low transition coverage")
+        descending=[]
+        for rate in (44100,48000,96000,192000):
+            for pitch in (23,28,33):
+                name=f"descending_low_{rate}_{pitch}"
+                path=root/(name+".wav")
+                ref,duration=make_fixture(path,rate,[(None,100,""),(pitch+17,160,""),(pitch+12,65,""),(pitch,100,""),(None,180,"")],0.006,2)
+                base=dense_analyse(args.exe.resolve(),path,8)
+                trial=base["short_recovery_notes"]
+                validate_notes(trial,duration)
+                require(len(trial)==len(base["notes"])+base["short_recovered_count"],"descending recovery accounting")
+                for n in base["notes"]:
+                    require(any(all(q[k]==n[k] for k in ("start_ms","end_ms","pitch","velocity")) for q in trial),"descending baseline mutation")
+                descending.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
+        require(len(descending)==12,"descending coverage")
+        varied=[]
+        for rate in (44100,48000,96000,192000):
+            for pitch in (24,29,34):
+                for direction in (1,-1):
+                    name=f"varied_{rate}_{pitch}_{direction}"
+                    path=root/(name+".wav")
+                    seq=[(pitch,92,""),(pitch+7,70,""),(pitch+12,145,"")]
+                    if direction<0:
+                        seq=list(reversed(seq))
+                    ref,duration=make_fixture(path,rate,[(None,137,"")]+seq+[(None,211,"")],0.011,1)
+                    base=dense_analyse(args.exe.resolve(),path,8)
+                    trial=base["short_recovery_notes"]
+                    validate_notes(trial,duration)
+                    require(len(trial)==len(base["notes"])+base["short_recovered_count"],"varied recovery accounting")
+                    for n in base["notes"]:
+                        require(any(all(q[k]==n[k] for k in ("start_ms","end_ms","pitch","velocity")) for q in trial),"varied baseline mutation")
+                    varied.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
+        require(len(varied)==24,"varied phrase coverage")
+        negative=[]
+        for rate in (44100,48000,96000,192000):
+            for noise in (0.008,0.025,0.04):
+                name=f"negative_{rate}_{noise}"
+                path=root/(name+".wav")
+                ref,duration=make_fixture(path,rate,[(None,140,""),(None,100,"impulse"),(None,420,"")],noise,2)
+                base=dense_analyse(args.exe.resolve(),path,8)
+                trial=base["short_recovery_notes"]
+                validate_notes(trial,duration)
+                require(len(trial)==len(base["notes"])+base["short_recovered_count"],"negative recovery accounting")
+                negative.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
+        require(len(negative)==12,"negative coverage")
+        articulation=[]
+        for rate in (44100,48000,96000,192000):
+            for pitch in (28,40,52):
+                for variant,events in (
+                    ("vibrato",[(None,110,""),(pitch,450,"vibrato"),(pitch+5,95,""),(None,180,"")]),
+                    ("reattack",[(None,110,""),(pitch,115,""),(pitch,115,""),(pitch+7,155,""),(None,180,"")]),
+                ):
+                    name=f"articulation_{rate}_{pitch}_{variant}"
+                    path=root/(name+".wav")
+                    ref,duration=make_fixture(path,rate,events,0.008,2)
+                    base=dense_analyse(args.exe.resolve(),path,8)
+                    trial=base["short_recovery_notes"]
+                    validate_notes(trial,duration)
+                    require(len(trial)==len(base["notes"])+base["short_recovered_count"],"articulation recovery accounting")
+                    for n in base["notes"]:
+                        require(any(all(q[k]==n[k] for k in ("start_ms","end_ms","pitch","velocity")) for q in trial),"articulation baseline mutation")
+                    articulation.append(dict(case=name,reference=ref,notes=trial,metrics=measure(ref,trial,50)))
+        require(len(articulation)==24,"articulation coverage")
+        reattack_varied=[]
+        for rate in (44100,48000,96000,192000):
+            for pitch in (28,40,52):
+                for first_ms,second_ms in ((85,140),(140,85)):
+                    name=f"reattack_varied_{rate}_{pitch}_{first_ms}"
+                    path=root/(name+".wav")
+                    ref,duration=make_fixture(path,rate,[(None,123,""),(pitch,first_ms,""),(pitch,second_ms,""),(pitch+5,170,""),(None,180,"")],0.012,1)
+                    base=dense_analyse(args.exe.resolve(),path,8)
+                    trial=base["short_recovery_notes"]
+                    validate_notes(trial,duration)
+                    require(len(trial)==len(base["notes"])+base["short_recovered_count"],"varied reattack accounting")
+                    for n in base["notes"]:
+                        require(any(all(q[k]==n[k] for k in ("start_ms","end_ms","pitch","velocity")) for q in trial),"varied reattack baseline mutation")
+                    reattack_varied.append(dict(case=name,reference=ref,baseline=base["notes"],notes=trial,metrics=measure(ref,trial,50)))
+        require(len(reattack_varied)==24,"varied reattack coverage")
+
+        repeated_triples=[]
+        for rate in (44100,48000,96000,192000):
+            for pitch in (40,52,57):
+                for durations in ((75,115,90),(115,75,90)):
+                    name=f"triple_{rate}_{pitch}_{durations[0]}"
+                    path=root/(name+".wav")
+                    events=[(None,137,"")]+[(pitch,ms,"") for ms in durations]+[(pitch+3,160,""),(None,180,"")]
+                    ref,duration=make_fixture(path,rate,events,0.010,2)
+                    base=dense_analyse(args.exe.resolve(),path,8)
+                    trial=base["short_recovery_notes"]
+                    validate_notes(trial,duration)
+                    require(len(trial)==len(base["notes"])+base["short_recovered_count"],"triple recovery accounting")
+                    repeated_triples.append(dict(case=name,reference=ref,baseline=base["notes"],notes=trial,metrics=measure(ref,trial,50)))
+        require(len(repeated_triples)==24 and sum(r["metrics"]["reference"] for r in repeated_triples)==96,"true triple coverage")
+
+        repeated_quads=[]
+        for rate in (44100,48000,96000,192000):
+            for pitch in (40,52,57):
+                for durations in ((65,85,110,75),(110,65,75,85)):
+                    name=f"quad_{rate}_{pitch}_{durations[0]}"
+                    path=root/(name+".wav")
+                    events=[(None,141,"")]+[(pitch,ms,"") for ms in durations]+[(pitch+3,155,""),(None,180,"")]
+                    ref,duration=make_fixture(path,rate,events,0.010,2)
+                    base=dense_analyse(args.exe.resolve(),path,8)
+                    trial=base["short_recovery_notes"]
+                    validate_notes(trial,duration)
+                    require(len(trial)==len(base["notes"])+base["short_recovered_count"],"quad recovery accounting")
+                    repeated_quads.append(dict(case=name,reference=ref,baseline=base["notes"],notes=trial,metrics=measure(ref,trial,50)))
+        require(len(repeated_quads)==24 and sum(r["metrics"]["reference"] for r in repeated_quads)==120,"quad coverage")
+
+
+
+
+
+
+
     require(len(rows)==26,"stress coverage")
     totals={}
     for mode in MODES:
@@ -239,7 +393,130 @@ def main():
     for row in heldout:
         row["onset_tolerance"]={str(t):measure(row["reference"],row["notes"],t) for t in (10,20,30,50)}
     tolerance_totals={str(t):{k:sum(r["onset_tolerance"][str(t)][k] for r in heldout) for k in ("true_positive","false_positive","false_negative","octave_errors")} for t in (10,20,30,50)}
+    # Freeze the measured block 119 improvement on the controlled held-out corpus.
+    require(heldout_totals["reference"]==72 and heldout_totals["true_positive"]==72 and heldout_totals["false_positive"]==0 and heldout_totals["octave_errors"]==0,"block 119 heldout regression")
+    require(tolerance_totals["10"]["true_positive"]>=30,"block 119 strict onset regression")
     report["independent_onset_tolerance"]=tolerance_totals
+    # Match each predicted note at most once, using the existing 50 ms tolerance.
+    signed=[]
+    for row in heldout:
+        available=list(row["notes"])
+        for ref in row["reference"]:
+            candidates=[n for n in available if n["pitch"]==ref["pitch"] and abs(n["start_ms"]-ref["start_ms"])<=50]
+            if not candidates:
+                continue
+            n=min(candidates,key=lambda x:abs(x["start_ms"]-ref["start_ms"]))
+            available.remove(n)
+            signed.append(dict(case=row["case"],pitch=ref["pitch"],onset_ms=n["start_ms"]-ref["start_ms"],offset_ms=n["end_ms"]-ref["end_ms"]))
+    # Keep unmatched notes explicit, with nearest same-pitch evidence for diagnosis.
+    misses=[]
+    for row in heldout:
+        available=list(row["notes"])
+        for ref in row["reference"]:
+            candidates=[n for n in available if n["pitch"]==ref["pitch"] and abs(n["start_ms"]-ref["start_ms"])<=50]
+            if candidates:
+                available.remove(min(candidates,key=lambda n:abs(n["start_ms"]-ref["start_ms"])))
+            else:
+                nearest=min((n for n in row["notes"] if n["pitch"]==ref["pitch"]),key=lambda n:abs(n["start_ms"]-ref["start_ms"]),default=None)
+                misses.append(dict(case=row["case"],reference=ref,nearest_same_pitch=nearest))
+    report["unmatched_reference_notes"]=misses
+    report["repeat_gap_diagnostics"]=repeated
+    require(sum(r["metrics"]["true_positive"] for r in extended)==36 and sum(r["metrics"]["false_positive"] for r in extended)==0 and sum(r["metrics"]["octave_errors"] for r in extended)==0,"extended low-register regression")
+    report["extended_low_register"]=extended
+    # Report results even when a regression rejects the experimental candidate.
+    print("DI_ASCENDING_PRE_GATE",json.dumps(low_transitions,sort_keys=True,allow_nan=False))
+    print("DI_DESCENDING_PRE_GATE",json.dumps(descending,sort_keys=True,allow_nan=False))
+    # Keep unmatched transition notes visible even when the candidate fails its gate.
+    transition_errors=[]
+    for direction, cases in (("ascending",low_transitions),("descending",descending)):
+        for row in cases:
+            available=list(row["notes"])
+            for ref in row["reference"]:
+                candidates=[n for n in available if n["pitch"]==ref["pitch"] and abs(n["start_ms"]-ref["start_ms"])<=50]
+                if not candidates:
+                    transition_errors.append(dict(direction=direction,case=row["case"],reference=ref,matched=False))
+                    continue
+                chosen=min(candidates,key=lambda n:abs(n["start_ms"]-ref["start_ms"]))
+                available.remove(chosen)
+                transition_errors.append(dict(direction=direction,case=row["case"],reference=ref,matched=True,onset_error_ms=chosen["start_ms"]-ref["start_ms"],offset_error_ms=chosen["end_ms"]-ref["end_ms"]))
+    matched=[r for r in transition_errors if r["matched"]]
+    require(len(matched)==72,"transition timing coverage")
+    timing_summary={}
+    for key in ("onset_error_ms","offset_error_ms"):
+        values=sorted(abs(r[key]) for r in matched)
+        timing_summary[key]=dict(mae=sum(values)/len(values),p95=values[math.ceil(.95*len(values))-1],maximum=values[-1],within_5_ms=sum(x<=5 for x in values),within_10_ms=sum(x<=10 for x in values))
+    report["transition_timing_summary"]=timing_summary
+    print("DI_TRANSITION_TIMING_SUMMARY",json.dumps(timing_summary,sort_keys=True,allow_nan=False))
+    report["transition_note_errors"]=transition_errors
+    print("DI_TRANSITION_NOTE_ERRORS",json.dumps(transition_errors,sort_keys=True,allow_nan=False))
+    # Retain the independent transition baseline while exploring recovery changes.
+    require(sum(r["metrics"]["reference"] for r in low_transitions)==36 and sum(r["metrics"]["true_positive"] for r in low_transitions)==36 and sum(r["metrics"]["false_positive"] for r in low_transitions)==0 and sum(r["metrics"]["octave_errors"] for r in low_transitions)==0,"low transition regression")
+    require(sum(r["metrics"]["true_positive"] for r in repeated)==24 and sum(r["metrics"]["false_positive"] for r in repeated)==0,"repeat gap regression")
+    # Separate per-phrase processing cost from recognition quality.
+    performance={}
+    for name in ("wall_ms","cpu_ms","peak_process_resident_bytes"):
+        values=[r[name] for r in heldout if r[name] is not None]
+        require(all(math.isfinite(v) and v>=0 for v in values),"invalid recovery performance "+name)
+        performance[name]=dict(count=len(values),median=sorted(values)[len(values)//2] if values else None,maximum=max(values) if values else None)
+        if name!="peak_process_resident_bytes":
+            performance[name]["total"]=sum(values) if values else None
+    report["heldout_recovery_performance"]=performance
+    print("DI_HELDOUT_RECOVERY_PERFORMANCE",json.dumps(performance,sort_keys=True,allow_nan=False))
+    require(sum(r["metrics"]["reference"] for r in descending)==36 and sum(r["metrics"]["true_positive"] for r in descending)==36 and sum(r["metrics"]["false_positive"] for r in descending)==0 and sum(r["metrics"]["octave_errors"] for r in descending)==0,"descending transition regression")
+    report["varied_diagnostics"]=varied
+    print("DI_VARIED_CORPUS",json.dumps(varied,sort_keys=True,allow_nan=False))
+    require(sum(r["metrics"]["reference"] for r in varied)==72 and sum(r["metrics"]["true_positive"] for r in varied)==72 and sum(r["metrics"]["false_positive"] for r in varied)==0 and sum(r["metrics"]["octave_errors"] for r in varied)==0,"varied corpus regression")
+    report["negative_diagnostics"]=negative
+    print("DI_NEGATIVE_CORPUS",json.dumps(negative,sort_keys=True,allow_nan=False))
+    require(all(r["metrics"]["false_positive"]==0 for r in negative),"negative corpus false positive")
+    report["reattack_varied_diagnostics"]=reattack_varied
+    print("DI_REATTACK_VARIED",json.dumps(reattack_varied,sort_keys=True,allow_nan=False))
+    rt={k:sum(r["metrics"][k] for r in reattack_varied) for k in ("reference","true_positive","false_positive","octave_errors")}
+    require(rt["reference"]==72 and rt["true_positive"]==72 and rt["false_positive"]==0 and rt["octave_errors"]==0,"asymmetric reattack regression")
+    report["true_triple_diagnostics"]=repeated_triples
+    print("DI_TRUE_TRIPLE",json.dumps(repeated_triples,sort_keys=True,allow_nan=False))
+    tt={k:sum(r["metrics"][k] for r in repeated_triples) for k in ("reference","true_positive","false_positive","octave_errors")}
+    require(tt["reference"]==96 and tt["true_positive"]==96 and tt["false_positive"]==0 and tt["octave_errors"]==0,"true triple regression")
+    report["true_quad_diagnostics"]=repeated_quads
+    print("DI_TRUE_QUAD",json.dumps(repeated_quads,sort_keys=True,allow_nan=False))
+    quad_totals={k:sum(r["metrics"][k] for r in repeated_quads) for k in ("reference","true_positive","false_positive","octave_errors")}
+    print("DI_QUAD_SUMMARY",json.dumps(quad_totals,sort_keys=True))
+    by_pitch={}
+    for pitch in sorted({r["reference"][0]["pitch"] for r in repeated_quads}):
+        pitch_rows=[r for r in repeated_quads if r["reference"][0]["pitch"]==pitch]
+        by_pitch[str(pitch)]={str(tol):{k:sum(m[k] for m in [measure(r["reference"],r["notes"],tol) for r in pitch_rows]) for k in ("reference","true_positive","false_positive","octave_errors")} for tol in (20,35,50)}
+    # Report unmatched reference events explicitly, without changing pass criteria.
+    misses=[]
+    for row in repeated_quads:
+        remaining=list(row["notes"])
+        for expected in row["reference"]:
+            eligible=[n for n in remaining if n["pitch"]==expected["pitch"] and abs(n["start_ms"]-expected["start_ms"])<=50]
+            if eligible:
+                remaining.remove(min(eligible,key=lambda n:abs(n["start_ms"]-expected["start_ms"])))
+            else:
+                misses.append(dict(case=row["case"],reference=expected,baseline=row["baseline"],candidate=row["notes"]))
+    report["quad_unmatched_reference_diagnostics"]=misses
+    print("DI_QUAD_UNMATCHED_REFERENCE",json.dumps(misses,sort_keys=True,allow_nan=False))
+    report["quad_by_pitch_tolerance"]=by_pitch
+    print("DI_QUAD_BY_PITCH_TOLERANCE",json.dumps(by_pitch,sort_keys=True))
+    require(by_pitch["40"]["50"]["true_positive"]>=36 and by_pitch["52"]["50"]["true_positive"]==40 and by_pitch["57"]["50"]["true_positive"]==40,"quad register regression")
+    require(quad_totals["reference"]==120 and quad_totals["true_positive"]==120 and quad_totals["false_positive"]==0 and quad_totals["octave_errors"]==0,"ZERO FALSE POSITIVE: QUAD 120/120 required")
+    require(all(by_pitch[p]["35"]["true_positive"]==40 and by_pitch[p]["35"]["false_positive"]==0 and by_pitch[p]["35"]["octave_errors"]==0 for p in ("40","52","57")),"ZERO FALSE POSITIVE: each QUAD register must pass at 35 ms")
+    report["articulation_diagnostics"]=articulation
+    print("DI_ARTICULATION_CORPUS",json.dumps(articulation,sort_keys=True,allow_nan=False))
+    for variant, expected, floor in (("vibrato",24,24),("reattack",36,36)):
+        cases=[r for r in articulation if r["case"].endswith("_"+variant)]
+        require(len(cases)==12,"articulation subgroup coverage")
+        totals={k:sum(r["metrics"][k] for r in cases) for k in ("reference","true_positive","false_positive","octave_errors")}
+        require(totals["reference"]==expected and totals["true_positive"]>=floor and totals["false_positive"]==0 and totals["octave_errors"]==0,"articulation recognition regression: "+variant)
+    report["descending_transition_diagnostics"]=descending
+    print("DI_DESCENDING_TRANSITIONS",json.dumps(descending,sort_keys=True,allow_nan=False))
+    report["low_transition_diagnostics"]=low_transitions
+    print("DI_LOW_TRANSITIONS",json.dumps(low_transitions,sort_keys=True,allow_nan=False))
+    print("DI_EXTENDED_LOW_REGISTER",json.dumps(extended,sort_keys=True,allow_nan=False))
+    print("DI_UNMATCHED_REFERENCE",json.dumps(misses,sort_keys=True,allow_nan=False))
+    report["signed_boundary_errors"]=signed
+    print("DI_SIGNED_BOUNDARIES",json.dumps(signed,sort_keys=True,allow_nan=False))
     print("DI_TRANSIENT_TOLERANCE",json.dumps(tolerance_totals,sort_keys=True))
     print("DI_INDEPENDENT_HELDOUT_SUMMARY",json.dumps(heldout_totals,sort_keys=True))
     for row in heldout:
