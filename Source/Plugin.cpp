@@ -764,6 +764,92 @@ public:
    }
   }
 
+  // Remaining repeated-note gaps: require a localized acoustic dip
+  // with voiced shoulders. Do not infer extra notes or touch close boundaries.
+  for(size_t i=1;i<notes.size();++i){
+   auto& a=notes[i-1];auto& b=notes[i];
+   const double gap=b.start-a.end;
+   if(a.clipped||b.clipped||a.pitch!=b.pitch||a.pitch<28||gap<sr*.018||gap>sr*.085)continue;
+   const auto lo=juce::int64(std::ceil(juce::jmax(a.start,a.end-sr*.032))),hi=juce::int64(std::floor(juce::jmin(b.end,b.start+sr*.032)));
+   const int count=int(hi-lo),step=juce::jmax(1,juce::roundToInt(sr*.001)),half=juce::jmax(1,juce::roundToInt(sr*.003)),inner=juce::roundToInt(sr*.012),outer=juce::roundToInt(sr*.025);
+   if(count<2*outer||lo<0||hi>total)continue;
+   juce::AudioBuffer<float> data(int(reader->numChannels),count);data.clear();
+   if(!reader->read(&data,0,count,lo,true,reader->numChannels>1))continue;
+   std::vector<double> power(size_t(count)+1,0.0);bool finite=true;
+   for(int k=0;k<count;++k){double e=0;for(int ch=0;ch<data.getNumChannels();++ch){const double x=data.getSample(ch,k);if(!std::isfinite(x))finite=false;e+=x*x;}power[size_t(k)+1]=power[size_t(k)]+e;}
+   if(!finite)continue;
+   auto rms=[&](int l,int h){return (power[size_t(h)]-power[size_t(l)])/double(h-l);};
+   double best=.10;juce::int64 chosen=-1;int first=-1,last=-1;
+   for(int k=outer;k+outer<=count;k+=step){
+    const auto at=lo+k;if(at<a.end||at>b.start||at-a.start<sr*.035||b.end-at<sr*.035)continue;
+    const double flank=juce::jmin(rms(k-outer,k-inner),rms(k+inner,k+outer));
+    if(flank<.0004)continue;
+    const double score=rms(k-half,k+half)/flank;
+    if(score<.10){if(first<0)first=k;last=k;}
+    if(score<best){best=score;chosen=at;}
+   }
+   // Reject long silence: this experiment targets a reattack, not a rest.
+   if(chosen>=0&&first>=0&&last-first<=sr*.012&&b.start-chosen>=sr*.012){
+    a.end=a.contextEnd=double(chosen);b.start=b.contextStart=double(chosen);
+   }
+  }
+  // Remaining transition gaps: compare periodic evidence on separate sides
+  // of a candidate change point, including octave transitions.
+  for(size_t i=1;i<notes.size();++i){
+   auto& a=notes[i-1];auto& b=notes[i];const double gap=b.start-a.end;
+   if(a.clipped||b.clipped||a.pitch==b.pitch||a.pitch<23||b.pitch<23||gap<sr*.018||gap>sr*.090)continue;
+   const auto period=[&](int pitch){return juce::jmax(1,juce::roundToInt(sr/(440.0*std::pow(2.0,(pitch-69)/12.0))));};
+   const int la=period(a.pitch),lb=period(b.pitch),lag=juce::jmax(la,lb);
+   const int width=juce::jmax(juce::roundToInt(sr*.010),lag),step=juce::jmax(1,juce::roundToInt(sr*.001));
+   const auto lo=juce::int64(std::ceil(juce::jmax(a.start,a.end-double(2*lag+width)))),hi=juce::int64(std::floor(juce::jmin(b.end,b.start+double(2*lag+width))));
+   const int count=int(hi-lo);if(count<2*(lag+width)||lo<0||hi>total)continue;
+   juce::AudioBuffer<float> data(int(reader->numChannels),count);data.clear();
+   if(!reader->read(&data,0,count,lo,true,reader->numChannels>1))continue;
+   auto error=[&](int from,int to,int d){
+    double e=0,p=0;for(int ch=0;ch<data.getNumChannels();++ch)for(int k=from;k<to;++k){const double x=data.getSample(ch,k),y=data.getSample(ch,k-d);if(!std::isfinite(x)||!std::isfinite(y))return 2.;e+=(x-y)*(x-y);p+=x*x+y*y;}
+    return p>1e-4?e/p:2.;
+   };
+   double best=1e9;juce::int64 chosen=-1;
+   for(int k=lag+width;k+lag+width<=count;k+=step){
+    const auto at=lo+k;if(at<a.end||at>b.start-sr*.012||at-a.start<sr*.035||b.end-at<sr*.035)continue;
+    const double aa=error(k-width,k,la),ab=error(k-width,k,lb),ba=error(k+lag,k+lag+width,la),bb=error(k+lag,k+lag+width,lb);
+    if(aa>.18||bb>.18)continue;
+    const bool octave=std::abs(a.pitch-b.pitch)%12==0;
+    if(octave?(a.pitch<b.pitch?ab-aa<.22:ba-bb<.22):(ab-aa<.12||ba-bb<.12))continue;
+    // Favor the point where both same-pitch residuals remain low.
+    const double score=aa+bb+.002*std::abs(double(at-(a.end+b.start)*.5))*1000./sr;
+    if(score<best){best=score;chosen=at;}
+   }
+   if(chosen>=0){
+    // Leave the preceding note's offset intact if acoustic silence separates it.
+    const int k=int(chosen-lo),h=juce::jmax(1,juce::roundToInt(sr*.003));
+    double energy=0;for(int ch=0;ch<data.getNumChannels();++ch)for(int j=k-h;j<k+h;++j){const double x=data.getSample(ch,j);energy+=x*x;}
+    if(energy/(2*h*data.getNumChannels())>.0004){a.end=a.contextEnd=double(chosen);b.start=b.contextStart=double(chosen);}
+   }
+  }
+  // Very low isolated notes: estimate an actual sustained energy onset
+  // in the uncovered region; short phase valleys are not silence.
+  for(size_t i=0;i<notes.size();++i){
+   auto& n=notes[i];if(n.clipped||n.pitch<23||n.pitch>=40||n.end-n.start<sr*.030)continue;
+   const auto edge=juce::int64(std::llround(n.start)),lower=juce::int64(std::ceil(i?notes[i-1].end:0.));
+   const auto lo=juce::jmax(lower,edge-juce::int64(std::llround(sr*.060))),hi=juce::int64(std::floor(juce::jmin(n.end,n.start+sr*.030)));
+   const int count=int(hi-lo),h=juce::jmax(1,juce::roundToInt(sr*.002)),step=juce::jmax(1,h/2);
+   if(count<16*h||lo<0||hi>total)continue;
+   juce::AudioBuffer<float> data(int(reader->numChannels),count);data.clear();
+   if(!reader->read(&data,0,count,lo,true,reader->numChannels>1))continue;
+   std::vector<double> power(size_t(count)+1,0.0);bool finite=true;
+   for(int k=0;k<count;++k){double e=0;for(int ch=0;ch<data.getNumChannels();++ch){const double x=data.getSample(ch,k);if(!std::isfinite(x))finite=false;e+=x*x;}power[size_t(k)+1]=power[size_t(k)]+e;}
+   if(!finite)continue;
+   auto rms=[&](int l,int h){return (power[size_t(h)]-power[size_t(l)])/double(h-l);};
+   const double level=rms(count-8*h,count);if(level<.0004)continue;
+   juce::int64 chosen=-1;
+   for(int k=6*h;k+8*h<=count;k+=step){
+    const auto at=lo+k;if(edge-at<sr*.018||edge-at>sr*.050)continue;
+    if(rms(k-6*h,k)<level*.035&&rms(k,k+2*h)>level*.08&&rms(k,k+8*h)>level*.20){chosen=at;break;}
+   }
+   if(chosen>=0)n.start=n.contextStart=double(chosen);
+  }
+
    }
    at_timeline::Timeline timingTrial;
    if(!timingTrial.reset(total*256,atDenseNativeNotes(timing),juce::roundToInt(sr)))return false;
