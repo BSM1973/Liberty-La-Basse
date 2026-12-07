@@ -411,6 +411,39 @@ public:
     if(boundary>=0){a.end=a.contextEnd=double(boundary);b.start=b.contextStart=double(boundary);for(auto* n:{&a,&b}){n->hint=n->score=0;n->contextHint=-1;n->contextScore=0;}++i;}
    }
   }
+  // Timing-only experiment: local silence-to-voice evidence at an existing edge.
+  // Never create a note or change its pitch. Preserve separation and minimum length.
+  if(guarded&&fast&&blocks==1){
+   const auto hop=juce::int64(juce::jmax(1,juce::roundToInt(sr*.002)));
+   const auto radius=juce::int64(juce::roundToInt(sr*.045));
+   for(size_t i=0;i<notes.size();++i){
+    auto& n=notes[i];if(n.clipped||n.pitch<40||n.end-n.start<sr*.050)continue;
+    for(bool onset:{true,false}){
+     const auto edge=juce::int64(std::llround(onset?n.start:n.end));
+     const auto lower=juce::int64(std::ceil(i?notes[i-1].end:0.0));
+     const auto upper=juce::int64(std::floor(i+1<notes.size()?notes[i+1].start:double(total)));
+     const auto lo=juce::jmax(lower,edge-radius),hi=juce::jmin(upper,edge+radius);
+     if(hi-lo<12*hop)continue;
+     const int count=int(hi-lo);juce::AudioBuffer<float> data(int(reader->numChannels),count);data.clear();
+     if(!reader->read(&data,0,count,lo,true,reader->numChannels>1))continue;
+     std::vector<double> power(size_t(count)+1,0.0);bool finite=true;
+     for(int k=0;k<count;++k){double v=0;for(int ch=0;ch<data.getNumChannels();++ch){const double x=data.getSample(ch,k);if(!std::isfinite(x))finite=false;v+=x*x;}power[size_t(k)+1]=power[size_t(k)]+v;}
+     if(!finite)continue;
+     auto rms2=[&](int a,int b){return (power[size_t(b)]-power[size_t(a)])/double(b-a);};
+     double best=0;juce::int64 chosen=-1;const int h=int(hop);
+     for(int k=6*h;k+6*h<=count;k+=h){
+      const double l=rms2(k-6*h,k-2*h),rr=rms2(k+2*h,k+6*h);
+      const double voiced=onset?rr:l,silent=onset?l:rr;
+      if(voiced<.0004||silent>voiced*.025)continue;
+      const double score=voiced/(silent+voiced*.02);
+      const auto at=lo+k;if(std::abs(double(at-edge))>sr*.038)continue;
+      if(onset?n.end-at<sr*.035:at-n.start<sr*.035)continue;
+      if(score>best){best=score;chosen=at;}
+     }
+     if(chosen>=0){if(onset){n.start=n.contextStart=double(chosen);}else{n.end=n.contextEnd=double(chosen);}}
+    }
+   }
+  }
   return true;
  }
  // Experimental recovery: inspect only uncovered intervals. The original
