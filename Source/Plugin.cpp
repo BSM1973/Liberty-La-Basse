@@ -650,6 +650,109 @@ public:
    root->setProperty("short_recovery_wall_ms",std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-recoveryBegin).count());
    root->setProperty("short_recovery_cpu_ms",recoveryCpu>=0&&recoveryCpuEnd>=recoveryCpu?juce::var(recoveryCpuEnd-recoveryCpu):juce::var());
    root->setProperty("short_recovery_peak_resident_bytes",qaPeakResidentBytes());
+   // QA-only paired timing refinement; keep the validated base and recovery immutable.
+   auto timing=experiment;
+   {
+    auto& notes=timing.notes;
+    const int blocks=timing.blocks;
+  // Timing-only experiment: local silence-to-voice evidence at an existing edge.
+  // Never create a note or change its pitch. Preserve separation and minimum length.
+  if(blocks==1){
+   const auto hop=juce::int64(juce::jmax(1,juce::roundToInt(sr*.002)));
+   const auto radius=juce::int64(juce::roundToInt(sr*.045));
+   for(size_t i=0;i<notes.size();++i){
+    auto& n=notes[i];if(n.clipped||n.pitch<40||n.end-n.start<sr*.050)continue;
+    for(bool onset:{true,false}){
+     const auto edge=juce::int64(std::llround(onset?n.start:n.end));
+     const auto lower=juce::int64(std::ceil(i?notes[i-1].end:0.0));
+     const auto upper=juce::int64(std::floor(i+1<notes.size()?notes[i+1].start:double(total)));
+     const auto lo=juce::jmax(lower,edge-radius),hi=juce::jmin(upper,edge+radius);
+     if(hi-lo<12*hop)continue;
+     const int count=int(hi-lo);juce::AudioBuffer<float> data(int(reader->numChannels),count);data.clear();
+     if(!reader->read(&data,0,count,lo,true,reader->numChannels>1))continue;
+     std::vector<double> power(size_t(count)+1,0.0);bool finite=true;
+     for(int k=0;k<count;++k){double v=0;for(int ch=0;ch<data.getNumChannels();++ch){const double x=data.getSample(ch,k);if(!std::isfinite(x))finite=false;v+=x*x;}power[size_t(k)+1]=power[size_t(k)]+v;}
+     if(!finite)continue;
+     auto rms2=[&](int a,int b){return (power[size_t(b)]-power[size_t(a)])/double(b-a);};
+     double best=0;juce::int64 chosen=-1;const int h=int(hop);
+     for(int k=6*h;k+6*h<=count;k+=h){
+      const double l=rms2(k-6*h,k-2*h),rr=rms2(k+2*h,k+6*h);
+      const double voiced=onset?rr:l,silent=onset?l:rr;
+      if(voiced<.0004||silent>voiced*.025)continue;
+      const double score=voiced/(silent+voiced*.02);
+      const auto at=lo+k;if(std::abs(double(at-edge))>sr*.038)continue;
+      if(onset?n.end-at<sr*.035:at-n.start<sr*.035)continue;
+      if(score>best){best=score;chosen=at;}
+     }
+     if(chosen>=0){if(onset){n.start=n.contextStart=double(chosen);}else{n.end=n.contextEnd=double(chosen);}}
+    }
+   }
+  }
+  // Timing-only experiment: distinguish two already detected pitches across
+  // a narrow uncovered transition using one-period prediction errors.
+  if(blocks==1&&notes.size()>1){
+   for(size_t i=1;i<notes.size();++i){
+    auto& a=notes[i-1];auto& b=notes[i];
+    if(a.clipped||b.clipped||a.pitch<40||b.pitch<40||std::abs(a.pitch-b.pitch)<2||
+       std::abs(a.pitch-b.pitch)%12==0||b.start-a.end<sr*.012||b.start-a.end>sr*.080)continue;
+    const auto lo=juce::int64(std::ceil(a.end-sr*.025)),hi=juce::int64(std::floor(b.start+sr*.025));
+    if(lo<a.start||hi>b.end||lo<0||hi>total)continue;
+    const int count=int(hi-lo),step=juce::jmax(1,juce::roundToInt(sr*.002));
+    const auto lagFor=[&](int cents){return juce::jmax(1,juce::roundToInt(sr/(440.0*std::pow(2.0,(cents/100.0-69)/12.0))));};
+    const int la=lagFor(a.cents),lb=lagFor(b.cents),lag=juce::jmax(la,lb);
+    const int width=juce::jmax(lag,juce::roundToInt(sr*.012));
+    juce::AudioBuffer<float> data(int(reader->numChannels),count);data.clear();
+    if(!reader->read(&data,0,count,lo,true,reader->numChannels>1))continue;
+    auto err=[&](int from,int to,int d){
+     double e=0,p=0;for(int ch=0;ch<data.getNumChannels();++ch)for(int j=from;j<to;++j){
+      const double x=data.getSample(ch,j),y=data.getSample(ch,j-d);
+      if(!std::isfinite(x)||!std::isfinite(y))return 2.0;e+=(x-y)*(x-y);p+=x*x+y*y;}
+     return p>1e-4?e/p:2.0;
+    };
+    double best=0;juce::int64 chosen=-1;
+    for(int k=lag+width;k+lag+width<=count;k+=step){
+     const auto at=lo+k;if(at<a.end||at>b.start)continue;
+     const double aa=err(k-width,k,la),ab=err(k-width,k,lb);
+     const double ba=err(k+lag,k+lag+width,la),bb=err(k+lag,k+lag+width,lb);
+     const double score=juce::jmin(ab-aa,ba-bb);
+     if(aa<.16&&bb<.16&&score>.10&&score>best){best=score;chosen=at;}
+    }
+    if(chosen>=0){a.end=a.contextEnd=double(chosen);b.start=b.contextStart=double(chosen);}
+   }
+  }
+  // Refine an existing same-pitch boundary using a local phase residual.
+  // Search only within +/-35 ms of the current event; never add a note.
+  if(blocks==1&&notes.size()>1){
+   for(size_t i=1;i<notes.size();++i){
+    auto& a=notes[i-1];auto& b=notes[i];
+    if(a.clipped||b.clipped||a.pitch!=b.pitch||a.pitch<40||b.start-a.end<0||b.start-a.end>sr*.045)continue;
+    const auto mid=juce::int64(std::llround((a.end+b.start)*.5));
+    const auto lo=juce::int64(std::ceil(juce::jmax(a.start, double(mid)-sr*.060))),hi=juce::int64(std::floor(juce::jmin(b.end,double(mid)+sr*.060)));
+    const int count=int(hi-lo),lag=juce::jmax(1,juce::roundToInt(sr/(440.0*std::pow(2.0,(a.cents/100.0-69)/12.0)))),half=juce::jmax(1,lag/2),step=juce::jmax(1,juce::roundToInt(sr*.001));
+    if(count<6*lag)continue;
+    juce::AudioBuffer<float> data(int(reader->numChannels),count);data.clear();
+    if(!reader->read(&data,0,count,lo,true,reader->numChannels>1))continue;
+    std::vector<double> err(size_t(count)+1,0.0),power(size_t(count)+1,0.0);bool finite=true;
+    for(int k=0;k<count;++k){double e=0,p=0;for(int ch=0;ch<data.getNumChannels();++ch){const double x=data.getSample(ch,k),y=k>=lag?data.getSample(ch,k-lag):x;if(!std::isfinite(x)||!std::isfinite(y))finite=false;e+=(x-y)*(x-y);p+=x*x+y*y;}err[size_t(k)+1]=err[size_t(k)]+e;power[size_t(k)+1]=power[size_t(k)]+p;}
+    if(!finite)continue;
+    auto ratio=[&](int l,int h){const double p=power[size_t(h)]-power[size_t(l)];return p>1e-6?(err[size_t(h)]-err[size_t(l)])/p:0.;};
+    double best=0;juce::int64 chosen=-1;
+    for(int k=3*lag;k+2*lag<count;k+=step){
+     const auto at=lo+k-half;if(std::abs(double(at-mid))>sr*.035||at-a.start<sr*.035||b.end-at<sr*.035)continue;
+     const double center=ratio(k-half,k+half),left=ratio(k-2*lag,k-lag),right=ratio(k+lag,k+2*lag),score=center-juce::jmax(left,right);
+     if(center>.20&&score>.16&&score>best){best=score;chosen=at;}
+    }
+    if(chosen>=0){a.end=a.contextEnd=double(chosen);b.start=b.contextStart=double(chosen);}
+   }
+  }
+
+   }
+   at_timeline::Timeline timingTrial;
+   if(!timingTrial.reset(total*256,atDenseNativeNotes(timing),juce::roundToInt(sr)))return false;
+   juce::Array<juce::var> timingRows;
+   for(const auto& n:timing.notes){auto row=std::make_unique<juce::DynamicObject>();row->setProperty("start_ms",1000.0*n.start/sr);row->setProperty("end_ms",1000.0*n.end/sr);row->setProperty("pitch",n.pitch);row->setProperty("velocity",n.velocity);timingRows.add(juce::var(row.release()));}
+   root->setProperty("timing_experiment_notes",timingRows);
+
   }
   report=juce::JSON::toString(juce::var(root.release()),true);atReset();return true;
  }
