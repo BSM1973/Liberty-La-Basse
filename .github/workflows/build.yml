@@ -23,6 +23,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Authorized real DI evaluator self-test (no performed audio)
+        run: python tests/di_performed_local.py --self-test
       - name: Configure
         run: cmake -S . -B build ${{ matrix.flags }} -DLIBERTY_AT_HYBRID_PREVIEW=OFF
       - name: Compile

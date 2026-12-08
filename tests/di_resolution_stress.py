@@ -576,14 +576,14 @@ def main():
     require(len(timing_trials)==236 and len({r["case"] for r in timing_trials})==236,"COMBINED corpus coverage regression")
     for t in ("10","20","35","50"):
         m=timing_groups["all"]["candidate"][t]
-        require(m["reference"]==747 and m["octave_errors"]==0,"COMBINED reference or octave regression "+t)
+        require(m["reference"]==747 and m["true_positive"]==747 and m["false_positive"]==0 and m["false_negative"]==0 and m["octave_errors"]==0,"ABSOLUTE PRECISION regression "+t)
         n=timing_groups["negative"]["candidate"][t]
         require(n["reference"]==0 and n["false_positive"]==0,"COMBINED negative-control regression "+t)
-    for t,floor in (("10",738),("20",745),("35",747),("50",747)):
+    for t,floor in (("10",747),("20",747),("35",747),("50",747)):
         require(timing_groups["all"]["candidate"][t]["true_positive"]>=floor,"COMBINED aggregate timing regression "+t)
     require(timing_groups["all"]["candidate"]["50"]["false_positive"]==0 and timing_groups["all"]["candidate"]["50"]["octave_errors"]==0,"COMBINED recognition regression")
     require(timing_groups["extended_low"]["candidate"]["10"]["true_positive"]>=36 and timing_groups["articulation"]["candidate"]["10"]["true_positive"]==60,"COMBINED subgroup regression")
-    require(timing_groups["descending_low"]["candidate"]["10"]["true_positive"]==36 and timing_groups["low_transition"]["candidate"]["10"]["true_positive"]>=35,"COMBINED transition subgroup regression")
+    require(timing_groups["descending_low"]["candidate"]["10"]["true_positive"]==36 and timing_groups["low_transition"]["candidate"]["10"]["true_positive"]==36,"COMBINED transition subgroup regression")
     require(timing_groups["triple"]["candidate"]["10"]["true_positive"]==96 and timing_groups["triple"]["candidate"]["10"]["false_positive"]==0,"TRIPLE SUB-10 regression")
     require(all(r["candidate"]["50"]["true_positive"]>=r["baseline"]["50"]["true_positive"] and r["candidate"]["50"]["false_positive"]<=r["baseline"]["50"]["false_positive"] and r["candidate"]["50"]["octave_errors"]<=r["baseline"]["50"]["octave_errors"] for r in timing_trials),"timing candidate per-case recognition regression")
     args.report.parent.mkdir(parents=True,exist_ok=True)
