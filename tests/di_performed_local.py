@@ -132,7 +132,7 @@ def self_test():
         with wave.open(str(audio),"wb") as w:
             w.setparams((1,2,48000,0,"NONE","not compressed"))
             w.writeframes(b"\x00"*4800*2)
-        sample=dict(clip,sha256=hashlib.sha256(audio.read_bytes()).hexdigest(),
+        sample=dict(clip,audio=audio.name,sha256=hashlib.sha256(audio.read_bytes()).hexdigest(),
                     notes=[],unpitched_intervals=[dict(start_ms=0,end_ms=100,kind="silence")])
         manifest=folder/"manifest.json"
         manifest.write_text(json.dumps(dict(schema=2,clips=[sample])),encoding="utf-8")
@@ -143,8 +143,8 @@ def self_test():
         manifest.write_text(json.dumps(dict(schema=2,clips=[sample])),encoding="utf-8")
         try:
             preflight_corpus(manifest)
-        except ValueError:
-            pass
+        except ValueError as exc:
+            require(str(exc)=="audio hash mismatch","unexpected failure in hash rejection test")
         else:
             raise AssertionError("incorrect audio hash accepted")
     print("REAL DI EVALUATOR SELF TEST PASS; NO PERFORMED AUDIO MEASURED")
