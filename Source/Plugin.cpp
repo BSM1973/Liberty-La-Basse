@@ -848,6 +848,28 @@ public:
    if(chosen>=0)n.start=n.contextStart=double(chosen);
   }
 
+  // QA: recover a delayed ascending onset from forward periodic evidence.
+  // Leave the previous offset unchanged: only search the already uncovered interval.
+  for(size_t i=1;i<notes.size();++i){
+   auto& a=notes[i-1];auto& b=notes[i];const double gap=b.start-a.end;
+   if(a.clipped||b.clipped||a.pitch<28||b.pitch<a.pitch+2||std::abs(a.pitch-b.pitch)%12==0||gap<sr*.020||gap>sr*.060)continue;
+   const auto period=[&](int cents){return juce::jmax(1,juce::roundToInt(sr/(440.0*std::pow(2.0,(cents/100.0-69)/12.0))));};
+   const int la=period(a.cents),lb=period(b.cents),lag=juce::jmax(la,lb);
+   const int width=juce::jmax(lb,juce::roundToInt(sr*.008)),step=juce::jmax(1,juce::roundToInt(sr*.0005));
+   const auto lo=juce::int64(std::ceil(a.end)),hi=juce::int64(std::floor(juce::jmin(b.end,b.start+sr*.045)));
+   const int count=int(hi-lo);if(count<lag+2*width||lo<0||hi>total)continue;
+   juce::AudioBuffer<float> data(int(reader->numChannels),count);data.clear();
+   if(!reader->read(&data,0,count,lo,true,reader->numChannels>1))continue;
+   auto residual=[&](int from,int to,int d){
+    double e=0,p=0;for(int ch=0;ch<data.getNumChannels();++ch)for(int k=from;k<to;++k){const double u=data.getSample(ch,k),v=data.getSample(ch,k+d);if(!std::isfinite(u)||!std::isfinite(v))return 2.;e+=(u-v)*(u-v);p+=u*u+v*v;}return p>1e-4?e/p:2.;
+   };
+   for(int k=0;k+lag+2*width<=count;k+=step){
+    const auto at=lo+k;if(b.start-at<sr*.018||b.end-at<sr*.035)continue;
+    const double b1=residual(k,k+width,lb),b2=residual(k+width,k+2*width,lb),a1=residual(k,k+width,la);
+    if(b1<.14&&b2<.14&&a1-b1>.16){b.start=b.contextStart=double(at);break;}
+   }
+  }
+
    }
    at_timeline::Timeline timingTrial;
    if(!timingTrial.reset(total*256,atDenseNativeNotes(timing),juce::roundToInt(sr)))return false;
