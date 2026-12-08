@@ -8,3 +8,22 @@ Use local, authorized unprocessed bass DI takes, without quantization. Obtain in
 Run from the repo root after building StyleUIQA: python tests/di_performed_local.py --exe /path/to/StyleUIQA --manifest /path/to/local-manifest.json --report /path/to/performed-report.json
 
 Compare recovery and absolute candidate at 10/20/35/50 ms; review false positives, false negatives, octave errors, durations, unpitched onsets and uncertainty. Record sample-rate/instrument/technique metadata in the independent qualification log. Self-test in CI is NOT measurement of performed audio. No integration into default AUDIO TRACKER or main until real corpus is evaluated and reviewed.
+
+## F2–F4: performed DI intake and error reporting (schema 2)
+Use `tests/di-performed-manifest.template.json` as a local template, not as evidence.
+The evaluator requires explicit operator-declared commercial evaluation permission, pseudonymous
+performer/session/instrument identifiers, independent annotation, exact audio SHA-256, unique takes,
+and disjoint performers and sessions across development and held-out splits. Keep original
+authorization records outside Git. Only authorized, independently annotated, genuine unprocessed DI
+takes count; metadata declarations do not authenticate permissions or performance provenance.
+
+Capture original-rate mono PCM WAV takes (44.1/48/96/192 kHz), no effects, no quantization;
+record short phrases within supported tracker limits. Mark pitch, onset, offset, and unpitched
+intervals. Use an independent human annotator; document uncertainty and resolve disagreements.
+Do not tune against held-out players. Freeze the candidate SHA before each held-out evaluation.
+Report development and held-out separately; do not aggregate overlapping technique tags as unique
+clips. Technique tags describe entire clips, not per-note articulation accuracy.
+Report signed onset and offset errors for exact-pitch matches within 50 ms, missed notes and extras
+separately, and conservative 10-ms uncertainty bounds. A missing group is NOT_TESTED, not a pass.
+Report JSON is local, not printed wholesale or uploaded in CI. The CI self-test exercises evaluator
+logic only. No performed recordings are included and F3–F6 remain open until actual measurements.

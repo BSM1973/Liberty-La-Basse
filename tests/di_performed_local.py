@@ -1,20 +1,67 @@
 """Local QA for authorized, independently annotated, performed bass DI phrases.
 
-No audio is downloaded or embedded. Manifest: {"clips":[{"id":"...", "audio":"take.wav",
-"sha256":"...", "rights":"...", "performer":"...", "annotation_method":"...",
-"annotation_uncertainty_ms":5, "notes":[{"start_ms":100,"end_ms":200,"pitch":40}],
-"unpitched_intervals":[{"start_ms":300,"end_ms":340,"kind":"ghost"}]}]}.
+No audio is downloaded or embedded. See docs/qa-sub10-absolute-precision.md
+for schema 2 and the local-only manifest template.
 All timestamps are milliseconds relative to the original audio.
 """
 import argparse
 import hashlib
 import json
 import math
+import re
+import statistics
 from pathlib import Path
-from di_benchmark import measure, require, validate_notes
+from di_benchmark import match, measure, require, validate_notes
 from di_resolution_stress import dense_analyse
 
-def evaluate(ref, pred, unpitched, duration):
+RATES=(44100,48000,96000,192000)
+TECHNIQUES=("fingerstyle","pick","slap","pop","reattack","slide","legato","vibrato","ghost","dead_note","silence","mixed")
+MODES=("recovery","timing_experiment")
+
+def validate_manifest(data):
+    require(data.get("schema")==2,"performed DI manifest schema 2 required")
+    clips=data.get("clips")
+    require(isinstance(clips,list) and clips,"no authorized performed clips")
+    ids=set(); hashes=set(); splits={}
+    for c in clips:
+        for field in ("id","audio","performer","session","instrument","annotation_method","rights"):
+            require(isinstance(c.get(field),str) and bool(c[field].strip()),"missing "+field)
+        for field in ("id","performer","session","instrument"):
+            require(re.fullmatch(r"[A-Za-z0-9_-]{1,80}",c[field]) is not None,"use pseudonymous identifiers: "+field)
+        require(c["id"] not in ids,"duplicate clip ID"); ids.add(c["id"])
+        digest=c.get("sha256","")
+        require(isinstance(digest,str) and re.fullmatch(r"[0-9a-fA-F]{64}",digest) is not None,"invalid audio SHA256")
+        digest=digest.lower()
+        require(digest not in hashes,"duplicate audio hash"); hashes.add(digest)
+        require(c.get("source_type")=="performed_di" and c.get("permission")=="commercial_evaluation_authorized","explicit performed DI authorization required")
+        require(c.get("split") in ("development","heldout"),"invalid split")
+        for key in (("performer",c["performer"]),("session",c["session"])):
+            require(splits.setdefault(key,c["split"])==c["split"],"performer/session leakage across splits")
+        require(type(c.get("strings")) is int and c["strings"] in (4,5,6),"invalid string count")
+        require(type(c.get("sample_rate")) is int and c["sample_rate"] in RATES,"unsupported declared sample rate")
+        tags=c.get("techniques")
+        require(isinstance(tags,list) and tags and all(t in TECHNIQUES for t in tags) and len(set(tags))==len(tags),"invalid technique tags")
+        u=c.get("annotation_uncertainty_ms")
+        require(type(u) in (int,float) and math.isfinite(u) and u>=0,"annotation uncertainty")
+        require(c.get("annotation_independent") is True,"independent annotation declaration required")
+    return clips
+
+def timing_details(ref,pred,uncertainty):
+    pairs=match(ref,pred,lambda r,p:r["pitch"]==p["pitch"] and abs(r["start_ms"]-p["start_ms"])<=50)
+    errors=[dict(reference_index=i,prediction_index=j,pitch=ref[i]["pitch"],
+                 onset_error_ms=pred[j]["start_ms"]-ref[i]["start_ms"],
+                 offset_error_ms=pred[j]["end_ms"]-ref[i]["end_ms"]) for i,j in pairs]
+    absolute=[abs(e["onset_error_ms"]) for e in errors]
+    # Bounds are conservative relative to the operator-declared reference uncertainty;
+    # errors outside the 50-ms matching window remain unmatched, not silently counted.
+    return dict(matched_within_50_ms=len(pairs),signed_errors=errors,
+                onset_bias_ms=statistics.mean(e["onset_error_ms"] for e in errors) if errors else None,
+                onset_max_abs_ms=max(absolute) if absolute else None,
+                robust_within_10_ms=sum(e+uncertainty<=10 for e in absolute),
+                possibly_within_10_ms=sum(max(0,e-uncertainty)<=10 for e in absolute),
+                unmatched_reference=len(ref)-len(pairs),unmatched_prediction=len(pred)-len(pairs))
+
+def evaluate(ref, pred, unpitched, duration, uncertainty=0):
     validate_notes(ref,duration,True)
     validate_notes(pred,duration)
     for i in unpitched:
@@ -23,6 +70,7 @@ def evaluate(ref, pred, unpitched, duration):
         require(math.isfinite(a) and math.isfinite(b) and 0<=a<b<=duration,"invalid unpitched interval")
         require(not any(n["start_ms"]<b and n["end_ms"]>a for n in ref),"unpitched reference overlaps pitched note")
     return dict(timing={str(t):measure(ref,pred,t) for t in (10,20,35,50)},
+                timing_details=timing_details(ref,pred,uncertainty),
                 pitched_onsets_in_unpitched_intervals=sum(any(i["start_ms"]<=n["start_ms"]<i["end_ms"] for i in unpitched) for n in pred))
 
 def self_test():
@@ -31,6 +79,22 @@ def self_test():
     result=evaluate(ref,pred,[dict(start_ms=210,end_ms=250,kind="ghost")],300)
     require(result["timing"]["10"]["true_positive"]==0 and result["timing"]["20"]["true_positive"]==1,"timing evaluator self test")
     require(result["pitched_onsets_in_unpitched_intervals"]==1,"unpitched evaluator self test")
+    require(timing_details(ref,pred,5)["possibly_within_10_ms"]==1,"uncertainty boundary")
+    require(timing_details(ref,pred,5)["robust_within_10_ms"]==0,"uncertainty false certification")
+    clip=dict(id="take1",audio="take1.wav",performer="p1",session="s1",instrument="b1",
+              rights="authorization-ref",sha256="a"*64,source_type="performed_di",
+              permission="commercial_evaluation_authorized",split="development",strings=4,
+              sample_rate=48000,techniques=["fingerstyle"],annotation_method="manual",
+              annotation_uncertainty_ms=5,annotation_independent=True)
+    require(len(validate_manifest(dict(schema=2,clips=[clip])))==1,"manifest valid")
+    for bad in (dict(clip,id="take2",split="heldout",sha256="b"*64),
+                dict(clip,id="take2"),dict(clip,id="take2",sha256="b"*64,permission="unknown")):
+        try:
+            validate_manifest(dict(schema=2,clips=[clip,bad]))
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("invalid manifest accepted")
     print("REAL DI EVALUATOR SELF TEST PASS; NO PERFORMED AUDIO MEASURED")
 
 def main():
@@ -45,8 +109,8 @@ def main():
         return
     require(all((args.exe,args.manifest,args.report)),"exe, manifest and report required")
     root=args.manifest.resolve().parent
-    clips=json.loads(args.manifest.read_text(encoding="utf-8"))["clips"]
-    require(isinstance(clips,list) and len(clips)>0,"no authorized performed clips")
+    clips=validate_manifest(json.loads(args.manifest.read_text(encoding="utf-8")))
+    require(args.report.resolve()!=args.manifest.resolve(),"report must not overwrite manifest")
     rows=[]; seen=set()
     for clip in clips:
         for field in ("id","rights","performer","annotation_method","audio"):
@@ -58,6 +122,8 @@ def main():
         require(path.is_relative_to(root) and path.is_file(),"local authorized audio required")
         require(hashlib.sha256(path.read_bytes()).hexdigest()==clip["sha256"].lower(),"audio hash mismatch")
         native=dense_analyse(args.exe.resolve(),path,8)
+        require(native["sample_rate"]==clip["sample_rate"],"native sample rate differs from manifest")
+        require(args.report.resolve()!=path,"report must not overwrite audio")
         duration=native["duration_ms"]
         ref=clip["notes"];unpitched=clip.get("unpitched_intervals",[])
         require(bool(ref or unpitched),"empty annotations")
@@ -65,16 +131,27 @@ def main():
         require("timing_experiment_notes" in native,"absolute timing candidate missing")
         modes["timing_experiment"]=native["timing_experiment_notes"]
         require([(n["pitch"],n["velocity"]) for n in modes["recovery"]]==[(n["pitch"],n["velocity"]) for n in modes["timing_experiment"]],"candidate changed note identity")
-        rows.append(dict(id=clip["id"],performer=clip["performer"],rights=clip["rights"],
+        rows.append(dict(id=clip["id"],performer=clip["performer"],session=clip["session"],instrument=clip["instrument"],
+                         split=clip["split"],strings=clip["strings"],sample_rate=clip["sample_rate"],techniques=clip["techniques"],
                          annotation_method=clip["annotation_method"],annotation_uncertainty_ms=uncertainty,
                          sha256=clip["sha256"],duration_ms=duration,
-                         modes={k:evaluate(ref,v,unpitched,duration) for k,v in modes.items()}))
+                         modes={k:evaluate(ref,v,unpitched,duration,uncertainty) for k,v in modes.items()}))
     totals={mode:{str(t):{key:sum(row["modes"][mode]["timing"][str(t)][key] for row in rows) for key in ("reference","predicted","true_positive","false_positive","false_negative","octave_errors")} for t in (10,20,35,50)} for mode in ("recovery","timing_experiment")}
+    def group(group_rows):
+        if not group_rows:
+            return dict(clips=0,status="NOT_TESTED")
+        return dict(clips=len(group_rows),status="MEASURED_NOT_CERTIFIED",
+                    modes={m:{str(t):{k:sum(r["modes"][m]["timing"][str(t)][k] for r in group_rows)
+                    for k in ("reference","predicted","true_positive","false_positive","false_negative","octave_errors")}
+                    for t in (10,20,35,50)} for m in MODES})
     report=dict(status="PERFORMED_DI_MEASURED_NOT_CERTIFIED",clips=rows,totals=totals,
+                by_split={s:group([r for r in rows if r["split"]==s]) for s in ("development","heldout")},
+                heldout_by_rate={str(rate):group([r for r in rows if r["split"]=="heldout" and r["sample_rate"]==rate]) for rate in RATES},
+                heldout_by_technique={t:group([r for r in rows if r["split"]=="heldout" and t in r["techniques"]]) for t in TECHNIQUES},
                 note="Manifest metadata is supplied by the operator. Rights and annotation accuracy need independent review; no universal certification is implied.")
     args.report.parent.mkdir(parents=True,exist_ok=True)
     args.report.write_text(json.dumps(report,indent=2,allow_nan=False)+"\n",encoding="utf-8")
-    print("DI_PERFORMED_LOCAL_REPORT",json.dumps(report,allow_nan=False))
+    print("DI_PERFORMED_LOCAL_REPORT_WRITTEN; clips:",len(rows),"; NOT CERTIFIED")
 
 if __name__=="__main__":
     main()
