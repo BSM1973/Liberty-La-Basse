@@ -27,3 +27,6 @@ Report signed onset and offset errors for exact-pitch matches within 50 ms, miss
 separately, and conservative 10-ms uncertainty bounds. A missing group is NOT_TESTED, not a pass.
 Report JSON is local, not printed wholesale or uploaded in CI. The CI self-test exercises evaluator
 logic only. No performed recordings are included and F3–F6 remain open until actual measurements.
+
+## F4/F6 consolidation
+Combines independent uncertainty-aware matching with mono integer PCM 16/24/32-bit verification, exact source duration and source integrity checks. Controlled gates are unchanged. Real performed DI remains pending.

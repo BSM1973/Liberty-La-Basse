@@ -10,6 +10,8 @@ import json
 import math
 import re
 import statistics
+import io
+import wave
 from pathlib import Path
 from di_benchmark import match, measure, require, validate_notes
 from di_resolution_stress import dense_analyse
@@ -45,6 +47,21 @@ def validate_manifest(data):
         require(type(u) in (int,float) and math.isfinite(u) and u>=0,"annotation uncertainty")
         require(c.get("annotation_independent") is True,"independent annotation declaration required")
     return clips
+
+def inspect_pcm(source, declared_rate):
+    """Read the actual WAV header and payload; no conversion or resampling."""
+    with wave.open(source, "rb") as wav:
+        require(wav.getnchannels()==1,"performed DI must be mono")
+        require(wav.getcomptype()=="NONE" and wav.getsampwidth() in (2,3,4),"16/24/32-bit integer PCM required")
+        require(wav.getframerate()==declared_rate,"WAV sample rate differs from manifest")
+        frames=wav.getnframes()
+        require(frames>0,"empty WAV")
+        remaining=frames
+        while remaining:
+            count=min(remaining,65536)
+            require(len(wav.readframes(count))==count*wav.getsampwidth(),"truncated WAV payload")
+            remaining-=count
+        return dict(frames=frames, sample_width_bytes=wav.getsampwidth(), duration_ms=1000*frames/declared_rate)
 
 def timing_details(ref,pred,uncertainty):
     pairs=match(ref,pred,lambda r,p:r["pitch"]==p["pitch"] and abs(r["start_ms"]-p["start_ms"])<=50)
@@ -90,6 +107,19 @@ def self_test():
     far=[dict(start_ms=155,end_ms=165,pitch=40)]
     require(timing_details(ref,far,45)["possibly_within_10_ms"]==1,"possible match beyond diagnostic window")
     require(timing_details(ref,pred,11)["robust_within_10_ms"]==0,"uncertainty exceeds tolerance")
+    # Header/payload fixtures only; not performed recordings.
+    for channels,rate,accepted in ((1,48000,True),(2,48000,False),(1,44100,False)):
+        fixture=io.BytesIO()
+        with wave.open(fixture,"wb") as w:
+            w.setparams((channels,2,rate,0,"NONE","not compressed"))
+            w.writeframes(b"\x00"*(channels*2*48))
+        fixture.seek(0)
+        try:
+            metadata=inspect_pcm(fixture,48000)
+        except ValueError:
+            require(not accepted,"valid WAV rejected")
+        else:
+            require(accepted and metadata["frames"]==48,"invalid WAV accepted")
     clip=dict(id="take1",audio="take1.wav",performer="p1",session="s1",instrument="b1",
               rights="authorization-ref",sha256="a"*64,source_type="performed_di",
               permission="commercial_evaluation_authorized",split="development",strings=4,
@@ -120,6 +150,7 @@ def main():
     root=args.manifest.resolve().parent
     clips=validate_manifest(json.loads(args.manifest.read_text(encoding="utf-8")))
     require(args.report.resolve()!=args.manifest.resolve(),"report must not overwrite manifest")
+    require(args.report.resolve()!=args.exe.resolve(),"report must not overwrite executable")
     rows=[]; seen=set()
     for clip in clips:
         for field in ("id","rights","performer","annotation_method","audio"):
@@ -130,9 +161,11 @@ def main():
         path=(root/clip["audio"]).resolve()
         require(path.is_relative_to(root) and path.is_file(),"local authorized audio required")
         require(hashlib.sha256(path.read_bytes()).hexdigest()==clip["sha256"].lower(),"audio hash mismatch")
+        require(args.report.resolve()!=path,"report must not overwrite audio")
+        pcm=inspect_pcm(str(path),clip["sample_rate"])
         native=dense_analyse(args.exe.resolve(),path,8)
         require(native["sample_rate"]==clip["sample_rate"],"native sample rate differs from manifest")
-        require(args.report.resolve()!=path,"report must not overwrite audio")
+        require(abs(native["duration_ms"]-pcm["duration_ms"])<=1,"native analysis duration differs from original WAV")
         duration=native["duration_ms"]
         ref=clip["notes"];unpitched=clip.get("unpitched_intervals",[])
         require(bool(ref or unpitched),"empty annotations")
@@ -143,7 +176,7 @@ def main():
         rows.append(dict(id=clip["id"],performer=clip["performer"],session=clip["session"],instrument=clip["instrument"],
                          split=clip["split"],strings=clip["strings"],sample_rate=clip["sample_rate"],techniques=clip["techniques"],
                          annotation_method=clip["annotation_method"],annotation_uncertainty_ms=uncertainty,
-                         sha256=clip["sha256"],duration_ms=duration,
+                         sha256=clip["sha256"],duration_ms=duration,pcm=pcm,
                          modes={k:evaluate(ref,v,unpitched,duration,uncertainty) for k,v in modes.items()}))
     totals={mode:{str(t):{key:sum(row["modes"][mode]["timing"][str(t)][key] for row in rows) for key in ("reference","predicted","true_positive","false_positive","false_negative","octave_errors")} for t in (10,20,35,50)} for mode in ("recovery","timing_experiment")}
     def group(group_rows):
