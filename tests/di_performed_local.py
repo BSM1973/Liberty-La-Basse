@@ -52,13 +52,15 @@ def timing_details(ref,pred,uncertainty):
                  onset_error_ms=pred[j]["start_ms"]-ref[i]["start_ms"],
                  offset_error_ms=pred[j]["end_ms"]-ref[i]["end_ms"]) for i,j in pairs]
     absolute=[abs(e["onset_error_ms"]) for e in errors]
-    # Bounds are conservative relative to the operator-declared reference uncertainty;
-    # errors outside the 50-ms matching window remain unmatched, not silently counted.
+    # Independent one-to-one matching at each uncertainty-adjusted tolerance.
+    # The 50-ms diagnostic assignment must not determine these counts.
+    robust=match(ref,pred,lambda r,p:r["pitch"]==p["pitch"] and abs(r["start_ms"]-p["start_ms"])+uncertainty<=10)
+    possible=match(ref,pred,lambda r,p:r["pitch"]==p["pitch"] and abs(r["start_ms"]-p["start_ms"])<=10+uncertainty)
     return dict(matched_within_50_ms=len(pairs),signed_errors=errors,
                 onset_bias_ms=statistics.mean(e["onset_error_ms"] for e in errors) if errors else None,
                 onset_max_abs_ms=max(absolute) if absolute else None,
-                robust_within_10_ms=sum(e+uncertainty<=10 for e in absolute),
-                possibly_within_10_ms=sum(max(0,e-uncertainty)<=10 for e in absolute),
+                robust_within_10_ms=len(robust),
+                possibly_within_10_ms=len(possible),
                 unmatched_reference=len(ref)-len(pairs),unmatched_prediction=len(pred)-len(pairs))
 
 def evaluate(ref, pred, unpitched, duration, uncertainty=0):
@@ -81,6 +83,13 @@ def self_test():
     require(result["pitched_onsets_in_unpitched_intervals"]==1,"unpitched evaluator self test")
     require(timing_details(ref,pred,5)["possibly_within_10_ms"]==1,"uncertainty boundary")
     require(timing_details(ref,pred,5)["robust_within_10_ms"]==0,"uncertainty false certification")
+    # Repeated pitch: a broad-window assignment can displace an otherwise exact match.
+    repeated_ref=[dict(start_ms=100,end_ms=110,pitch=40),dict(start_ms=125,end_ms=135,pitch=40)]
+    repeated_pred=[dict(start_ms=100,end_ms=110,pitch=40),dict(start_ms=125,end_ms=135,pitch=40)]
+    require(timing_details(repeated_ref,repeated_pred,0)["robust_within_10_ms"]==2,"independent tight matching")
+    far=[dict(start_ms=155,end_ms=165,pitch=40)]
+    require(timing_details(ref,far,45)["possibly_within_10_ms"]==1,"possible match beyond diagnostic window")
+    require(timing_details(ref,pred,11)["robust_within_10_ms"]==0,"uncertainty exceeds tolerance")
     clip=dict(id="take1",audio="take1.wav",performer="p1",session="s1",instrument="b1",
               rights="authorization-ref",sha256="a"*64,source_type="performed_di",
               permission="commercial_evaluation_authorized",split="development",strings=4,
@@ -141,6 +150,9 @@ def main():
         if not group_rows:
             return dict(clips=0,status="NOT_TESTED")
         return dict(clips=len(group_rows),status="MEASURED_NOT_CERTIFIED",
+                    uncertainty_bounds={m:{k:sum(r["modes"][m]["timing_details"][k] for r in group_rows)
+                    for k in ("robust_within_10_ms","possibly_within_10_ms","unmatched_reference","unmatched_prediction")} for m in MODES},
+                    unpitched_onsets={m:sum(r["modes"][m]["pitched_onsets_in_unpitched_intervals"] for r in group_rows) for m in MODES},
                     modes={m:{str(t):{k:sum(r["modes"][m]["timing"][str(t)][k] for r in group_rows)
                     for k in ("reference","predicted","true_positive","false_positive","false_negative","octave_errors")}
                     for t in (10,20,35,50)} for m in MODES})
