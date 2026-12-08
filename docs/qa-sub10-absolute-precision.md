@@ -27,3 +27,6 @@ Report signed onset and offset errors for exact-pitch matches within 50 ms, miss
 separately, and conservative 10-ms uncertainty bounds. A missing group is NOT_TESTED, not a pass.
 Report JSON is local, not printed wholesale or uploaded in CI. The CI self-test exercises evaluator
 logic only. No performed recordings are included and F3–F6 remain open until actual measurements.
+
+## Local corpus intake before native build
+Run `python tests/di_performed_local.py --validate-only --manifest /path/to/local-manifest.json` to check audio integrity, annotations and coverage by split without a native executable. Output is intake coverage only, not a recognition score or rights verification. Missing rates or techniques remain untested.
