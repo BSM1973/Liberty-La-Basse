@@ -5,7 +5,7 @@ Controlled reference: commit 62c3585a2aa9328e6cb8e1749a0891e3d434d9c3, run 47975
 ## Real performed DI (pending)
 Use local, authorized unprocessed bass DI takes, without quantization. Obtain independent manual onset/end/pitch annotations and annotation uncertainty; do not generate truth from the candidate. Include different players, instruments (4/5 strings), fingerstyle, pick, slap, repeated notes, slides, legato, vibrato, ghost/dead notes and silence. Include 44.1/48/96/192 kHz recordings when available. Keep a held-out set separate from tuning and report all takes including failures. Prefer uncertainty <=5 ms for the 10 ms comparison; separately report any ambiguous onset. Do not upload audio or names without consent. Manifest fields and usage in tests/di_performed_local.py; SHA-256 binds each local recording.
 
-Run from the repo root after building StyleUIQA: python tests/di_performed_local.py --exe /path/to/StyleUIQA --manifest /path/to/local-manifest.json --report /path/to/performed-report.json
+Run from the repo root after building StyleUIQA: python tests/di_performed_local.py --exe /path/to/StyleUIQA --candidate-sha FULL_40_CHAR_GIT_SHA --manifest /path/to/local-manifest.json --report /path/to/performed-report.json
 
 Compare recovery and absolute candidate at 10/20/35/50 ms; review false positives, false negatives, octave errors, durations, unpitched onsets and uncertainty. Record sample-rate/instrument/technique metadata in the independent qualification log. Self-test in CI is NOT measurement of performed audio. No integration into default AUDIO TRACKER or main until real corpus is evaluated and reviewed.
 
@@ -36,3 +36,9 @@ Run `python tests/di_performed_local.py --validate-only --manifest /path/to/loca
 
 ## F7 final tools consolidation
 Retains the green intake fixture correction and all independent uncertainty bounds. This branch is QA only. No performed DI audio or certification is implied.
+
+## F7 cross-platform evidence identity
+For a real evaluation, add `--candidate-sha FULL_40_CHAR_GIT_SHA` to the documented command. Reports record the operator-declared commit, exact manifest and executable hashes, platform and architecture. The declared SHA does not prove that the binary came from that commit: independently check the build provenance. Manifest bytes must be identical across platforms for direct comparison; executable hashes normally differ. No performed DI recordings are supplied by CI.
+
+## F7.4 consolidated tooling
+All previous intake, timing and evidence self-tests are retained. The validate-only command does not require a binary or candidate SHA; actual evaluation requires both. No performed DI audio is supplied or certified.

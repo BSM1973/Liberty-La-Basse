@@ -10,6 +10,7 @@ import json
 import math
 import re
 import statistics
+import platform
 import io
 import wave
 from pathlib import Path
@@ -156,6 +157,22 @@ def self_test():
             require(str(exc)=="audio hash mismatch","unexpected failure in hash rejection test")
         else:
             raise AssertionError("incorrect audio hash accepted")
+    # Synthetic file identities only; do not certify candidate provenance.
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        folder=Path(tmp); manifest=folder/"manifest.json"; exe=folder/"fixture.bin"
+        manifest.write_bytes(b"{}"); exe.write_bytes(b"fixture")
+        first=evidence_identity(manifest,exe,"a"*40)
+        require(first["candidate_commit_declared"]=="a"*40,"candidate identity")
+        require(first["manifest_sha256"]==hashlib.sha256(b"{}").hexdigest(),"manifest hash")
+        exe.write_bytes(b"changed")
+        require(evidence_identity(manifest,exe,"a"*40)["executable_sha256"]!=first["executable_sha256"],"executable identity changed")
+        try:
+            evidence_identity(manifest,exe,"short")
+        except ValueError as exc:
+            require(str(exc)=="full lowercase candidate commit SHA required","unexpected SHA rejection")
+        else:
+            raise AssertionError("short candidate SHA accepted")
     print("REAL DI EVALUATOR SELF TEST PASS; NO PERFORMED AUDIO MEASURED")
 
 def preflight_corpus(manifest):
@@ -178,6 +195,16 @@ def preflight_corpus(manifest):
                    missing_rates=sorted(set(RATES)-r["rates"]),missing_techniques=sorted(set(TECHNIQUES)-r["techniques"]))
             for s,r in counts.items()}
 
+def evidence_identity(manifest, exe, candidate_sha):
+    require(isinstance(candidate_sha,str) and re.fullmatch(r"[0-9a-f]{40}",candidate_sha) is not None,
+            "full lowercase candidate commit SHA required")
+    require(exe.is_file(),"native executable required")
+    return dict(candidate_commit_declared=candidate_sha,
+                manifest_sha256=hashlib.sha256(manifest.read_bytes()).hexdigest(),
+                executable_sha256=hashlib.sha256(exe.read_bytes()).hexdigest(),
+                platform=platform.system(),machine=platform.machine(),
+                python_version=platform.python_version())
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-test",action="store_true")
@@ -185,6 +212,7 @@ def main():
     parser.add_argument("--exe",type=Path)
     parser.add_argument("--manifest",type=Path)
     parser.add_argument("--report",type=Path)
+    parser.add_argument("--candidate-sha",help="Full Git commit SHA of the candidate built by the operator")
     args=parser.parse_args()
     if args.self_test:
         self_test()
@@ -194,6 +222,7 @@ def main():
         print(json.dumps(dict(status="INTAKE_CHECK_ONLY_NOT_CERTIFIED",coverage=preflight_corpus(args.manifest)),allow_nan=False))
         return
     require(all((args.exe,args.manifest,args.report)),"exe, manifest and report required")
+    identity=evidence_identity(args.manifest,args.exe,args.candidate_sha)
     root=args.manifest.resolve().parent
     clips=validate_manifest(json.loads(args.manifest.read_text(encoding="utf-8")))
     require(args.report.resolve()!=args.manifest.resolve(),"report must not overwrite manifest")
@@ -236,7 +265,8 @@ def main():
                     modes={m:{str(t):{k:sum(r["modes"][m]["timing"][str(t)][k] for r in group_rows)
                     for k in ("reference","predicted","true_positive","false_positive","false_negative","octave_errors")}
                     for t in (10,20,35,50)} for m in MODES})
-    report=dict(status="PERFORMED_DI_MEASURED_NOT_CERTIFIED",clips=rows,totals=totals,
+    require(evidence_identity(args.manifest,args.exe,args.candidate_sha)==identity,"evaluation inputs changed during run")
+    report=dict(status="PERFORMED_DI_MEASURED_NOT_CERTIFIED",identity=identity,clips=rows,totals=totals,
                 by_split={s:group([r for r in rows if r["split"]==s]) for s in ("development","heldout")},
                 heldout_by_rate={str(rate):group([r for r in rows if r["split"]=="heldout" and r["sample_rate"]==rate]) for rate in RATES},
                 heldout_by_technique={t:group([r for r in rows if r["split"]=="heldout" and t in r["techniques"]]) for t in TECHNIQUES},
