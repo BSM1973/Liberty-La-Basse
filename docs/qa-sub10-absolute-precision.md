@@ -30,3 +30,6 @@ logic only. No performed recordings are included and F3–F6 remain open until a
 
 ## F4/F6 consolidation
 Combines independent uncertainty-aware matching with mono integer PCM 16/24/32-bit verification, exact source duration and source integrity checks. Controlled gates are unchanged. Real performed DI remains pending.
+
+## F7 cross-platform evidence identity
+For a real evaluation, add `--candidate-sha FULL_40_CHAR_GIT_SHA` to the documented command. Reports record the operator-declared commit, exact manifest and executable hashes, platform and architecture. The declared SHA does not prove that the binary came from that commit: independently check the build provenance. Manifest bytes must be identical across platforms for direct comparison; executable hashes normally differ. No performed DI recordings are supplied by CI.
