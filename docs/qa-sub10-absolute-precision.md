@@ -53,3 +53,6 @@ Record mono, integer PCM 24-bit at 48 kHz initially, directly from a bass throug
 
 ## F8 native pipeline smoke
 CI runs the actual evaluator CLI against the compiled StyleUIQA executable on four generated mono WAV files at 44.1/48/96/192 kHz. Synthetic input requires an explicit --synthetic-smoke flag, has a separate report status, and is rejected by the performed-report comparator. Temporary fixtures and reports are not published as performed evidence. Existing controlled precision gates are unchanged. Real human DI recordings and independent annotations are still required.
+
+## Local DI qualification kit
+The CI standard-build stage packages StyleUIQA and the local Python tools separately from plugins. The kit includes a manifest template, candidate SHA, workflow run and SHA-256 file inventory. Its tar.gz archive is extracted and the synthetic native smoke test is rerun before upload. This kit is for local QA only and is neither a notarized installer nor proof of performed accuracy. Use authorized, independently annotated original recordings outside the kit and retain them locally.

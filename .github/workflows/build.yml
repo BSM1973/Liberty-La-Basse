@@ -74,6 +74,14 @@ jobs:
           path: build/LaBasse_artefacts/Release/
           if-no-files-found: error
 
+      - name: Package verified native DI qualification kit
+        run: python tests/di_package_qa.py --arch ${{ matrix.arch }} --sha ${{ github.sha }} --out di-qa-package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-DI-QA-LOCAL-${{ matrix.arch }}
+          path: di-qa-package/*.tar.gz
+          if-no-files-found: error
+
       # Standard installers are archived above. Reconfigure only to compile
       # the opt-in preview and exercise its default import and native UI.
       # Never publish the preview binary under the standard artifact name.
