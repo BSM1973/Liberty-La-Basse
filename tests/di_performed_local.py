@@ -21,7 +21,7 @@ RATES=(44100,48000,96000,192000)
 TECHNIQUES=("fingerstyle","pick","slap","pop","reattack","slide","legato","vibrato","ghost","dead_note","silence","mixed")
 MODES=("recovery","timing_experiment")
 
-def validate_manifest(data):
+def validate_manifest(data, synthetic=False):
     require(data.get("schema")==2,"performed DI manifest schema 2 required")
     clips=data.get("clips")
     require(isinstance(clips,list) and clips,"no authorized performed clips")
@@ -36,7 +36,10 @@ def validate_manifest(data):
         require(isinstance(digest,str) and re.fullmatch(r"[0-9a-fA-F]{64}",digest) is not None,"invalid audio SHA256")
         digest=digest.lower()
         require(digest not in hashes,"duplicate audio hash"); hashes.add(digest)
-        require(c.get("source_type")=="performed_di" and c.get("permission")=="commercial_evaluation_authorized","explicit performed DI authorization required")
+        if synthetic:
+            require(c.get("source_type")=="synthetic_smoke" and c.get("permission")=="generated_test_fixture","synthetic fixture required")
+        else:
+            require(c.get("source_type")=="performed_di" and c.get("permission")=="commercial_evaluation_authorized","explicit performed DI authorization required")
         require(c.get("split") in ("development","heldout"),"invalid split")
         for key in (("performer",c["performer"]),("session",c["session"])):
             require(splits.setdefault(key,c["split"])==c["split"],"performer/session leakage across splits")
@@ -175,9 +178,9 @@ def self_test():
             raise AssertionError("short candidate SHA accepted")
     print("REAL DI EVALUATOR SELF TEST PASS; NO PERFORMED AUDIO MEASURED")
 
-def preflight_corpus(manifest):
+def preflight_corpus(manifest, synthetic=False):
     root=manifest.resolve().parent
-    clips=validate_manifest(json.loads(manifest.read_text(encoding="utf-8")))
+    clips=validate_manifest(json.loads(manifest.read_text(encoding="utf-8")),synthetic)
     counts={s:{"clips":0,"notes":0,"performers":set(),"rates":set(),"techniques":set()} for s in ("development","heldout")}
     for clip in clips:
         path=(root/clip["audio"]).resolve()
@@ -208,6 +211,7 @@ def evidence_identity(manifest, exe, candidate_sha):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-test",action="store_true")
+    parser.add_argument("--synthetic-smoke",action="store_true",help="Generated fixture only; never performed evidence")
     parser.add_argument("--validate-only",action="store_true",help="Local corpus preflight; no engine evaluation")
     parser.add_argument("--exe",type=Path)
     parser.add_argument("--manifest",type=Path)
@@ -219,12 +223,12 @@ def main():
         return
     if args.validate_only:
         require(args.manifest is not None,"manifest required")
-        print(json.dumps(dict(status="INTAKE_CHECK_ONLY_NOT_CERTIFIED",coverage=preflight_corpus(args.manifest)),allow_nan=False))
+        print(json.dumps(dict(status="SYNTHETIC_INTAKE_ONLY" if args.synthetic_smoke else "INTAKE_CHECK_ONLY_NOT_CERTIFIED",coverage=preflight_corpus(args.manifest,args.synthetic_smoke)),allow_nan=False))
         return
     require(all((args.exe,args.manifest,args.report)),"exe, manifest and report required")
     identity=evidence_identity(args.manifest,args.exe,args.candidate_sha)
     root=args.manifest.resolve().parent
-    clips=validate_manifest(json.loads(args.manifest.read_text(encoding="utf-8")))
+    clips=validate_manifest(json.loads(args.manifest.read_text(encoding="utf-8")),args.synthetic_smoke)
     require(args.report.resolve()!=args.manifest.resolve(),"report must not overwrite manifest")
     require(args.report.resolve()!=args.exe.resolve(),"report must not overwrite executable")
     rows=[]; seen=set()
@@ -266,7 +270,7 @@ def main():
                     for k in ("reference","predicted","true_positive","false_positive","false_negative","octave_errors")}
                     for t in (10,20,35,50)} for m in MODES})
     require(evidence_identity(args.manifest,args.exe,args.candidate_sha)==identity,"evaluation inputs changed during run")
-    report=dict(status="PERFORMED_DI_MEASURED_NOT_CERTIFIED",identity=identity,clips=rows,totals=totals,
+    report=dict(status="SYNTHETIC_NATIVE_SMOKE_NOT_PERFORMED" if args.synthetic_smoke else "PERFORMED_DI_MEASURED_NOT_CERTIFIED",identity=identity,clips=rows,totals=totals,
                 by_split={s:group([r for r in rows if r["split"]==s]) for s in ("development","heldout")},
                 heldout_by_rate={str(rate):group([r for r in rows if r["split"]=="heldout" and r["sample_rate"]==rate]) for rate in RATES},
                 heldout_by_technique={t:group([r for r in rows if r["split"]=="heldout" and t in r["techniques"]]) for t in TECHNIQUES},

@@ -112,3 +112,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME TrackerResolutionStress COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_resolution_stress.py" --exe "$<TARGET_FILE:StyleUIQA>" --report "${CMAKE_SOURCE_DIR}/style-ui-qa/di-resolution-stress.json")
   set_tests_properties(TrackerResolutionStress PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1500)
 endif()
+
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerPerformedPipelineSmoke COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_performed_native_smoke.py" --exe "$<TARGET_FILE:StyleUIQA>")
+  set_tests_properties(TrackerPerformedPipelineSmoke PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 900)
+endif()
