@@ -42,3 +42,11 @@ For a real evaluation, add `--candidate-sha FULL_40_CHAR_GIT_SHA` to the documen
 
 ## F7.4 consolidated tooling
 All previous intake, timing and evidence self-tests are retained. The validate-only command does not require a binary or candidate SHA; actual evaluation requires both. No performed DI audio is supplied or certified.
+
+## F8 cross-platform local diagnostic
+Use the same byte-identical annotated manifest and original WAVs on both platforms. Build the same commit, independently verify each executable's origin, and run the local evaluator on each machine. Then run:
+`python tests/di_performed_compare.py --macos /path/mac.json --windows /path/win.json --report /path/comparison.json`
+The comparator checks declared candidate and manifest identity, clip metadata, counts and signed onset/offset differences on common pair indices. It keeps development and held-out results separate. Agreement is not a recognition score or proof of real audio provenance. CI uses synthetic report fixtures only.
+
+## Acquisition checklist (proposed first recording session)
+Record mono, integer PCM 24-bit at 48 kHz initially, directly from a bass through an interface instrument input or DI, without amp simulation, gate, compression, time correction, or normalization. Keep original files and permissions locally. Use 4-bar phrases at 80–120 BPM with short rests and no backing track in the DI file. Record separate takes for fingerstyle, pick, slap/pop, slides/legato, repeated pitches, ghost/dead notes and silence. Include a second independent performer for held-out evaluation; do not reuse development performers or sessions. Expand to other original sample rates and instruments later. Obtain independent manual note/onset/offset annotations and uncertainty before evaluating. This proposed initial subset cannot certify full coverage.
