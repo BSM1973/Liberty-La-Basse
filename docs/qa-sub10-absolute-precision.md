@@ -30,3 +30,9 @@ logic only. No performed recordings are included and F3–F6 remain open until a
 
 ## F4/F6 consolidation
 Combines independent uncertainty-aware matching with mono integer PCM 16/24/32-bit verification, exact source duration and source integrity checks. Controlled gates are unchanged. Real performed DI remains pending.
+
+## Local corpus intake before native build
+Run `python tests/di_performed_local.py --validate-only --manifest /path/to/local-manifest.json` to check audio integrity, annotations and coverage by split without a native executable. Output is intake coverage only, not a recognition score or rights verification. Missing rates or techniques remain untested.
+
+## F7 final tools consolidation
+Retains the green intake fixture correction and all independent uncertainty bounds. This branch is QA only. No performed DI audio or certification is implied.

@@ -134,17 +134,64 @@ def self_test():
             pass
         else:
             raise AssertionError("invalid manifest accepted")
+    # Temporary synthetic WAV exercises intake only, not musical recognition.
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        folder=Path(tmp); audio=folder/"take.wav"
+        with wave.open(str(audio),"wb") as w:
+            w.setparams((1,2,48000,0,"NONE","not compressed"))
+            w.writeframes(b"\x00"*4800*2)
+        sample=dict(clip,audio=audio.name,sha256=hashlib.sha256(audio.read_bytes()).hexdigest(),
+                    notes=[],unpitched_intervals=[dict(start_ms=0,end_ms=100,kind="silence")])
+        manifest=folder/"manifest.json"
+        manifest.write_text(json.dumps(dict(schema=2,clips=[sample])),encoding="utf-8")
+        coverage=preflight_corpus(manifest)
+        require(coverage["development"]["clips"]==1 and coverage["heldout"]["clips"]==0,"coverage counts")
+        require(coverage["heldout"]["missing_rates"]==list(RATES),"missing heldout rates")
+        sample["sha256"]="b"*64
+        manifest.write_text(json.dumps(dict(schema=2,clips=[sample])),encoding="utf-8")
+        try:
+            preflight_corpus(manifest)
+        except ValueError as exc:
+            require(str(exc)=="audio hash mismatch","unexpected failure in hash rejection test")
+        else:
+            raise AssertionError("incorrect audio hash accepted")
     print("REAL DI EVALUATOR SELF TEST PASS; NO PERFORMED AUDIO MEASURED")
+
+def preflight_corpus(manifest):
+    root=manifest.resolve().parent
+    clips=validate_manifest(json.loads(manifest.read_text(encoding="utf-8")))
+    counts={s:{"clips":0,"notes":0,"performers":set(),"rates":set(),"techniques":set()} for s in ("development","heldout")}
+    for clip in clips:
+        path=(root/clip["audio"]).resolve()
+        require(path.is_relative_to(root) and path.is_file(),"local authorized audio required")
+        require(hashlib.sha256(path.read_bytes()).hexdigest()==clip["sha256"].lower(),"audio hash mismatch")
+        pcm=inspect_pcm(str(path),clip["sample_rate"])
+        notes=clip["notes"]; unpitched=clip.get("unpitched_intervals",[])
+        require(bool(notes or unpitched),"empty annotations")
+        evaluate(notes,[],unpitched,pcm["duration_ms"],clip["annotation_uncertainty_ms"])
+        row=counts[clip["split"]]
+        row["clips"]+=1; row["notes"]+=len(notes)
+        row["performers"].add(clip["performer"]); row["rates"].add(clip["sample_rate"])
+        row["techniques"].update(clip["techniques"])
+    return {s:dict(clips=r["clips"],notes=r["notes"],performers=len(r["performers"]),
+                   missing_rates=sorted(set(RATES)-r["rates"]),missing_techniques=sorted(set(TECHNIQUES)-r["techniques"]))
+            for s,r in counts.items()}
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-test",action="store_true")
+    parser.add_argument("--validate-only",action="store_true",help="Local corpus preflight; no engine evaluation")
     parser.add_argument("--exe",type=Path)
     parser.add_argument("--manifest",type=Path)
     parser.add_argument("--report",type=Path)
     args=parser.parse_args()
     if args.self_test:
         self_test()
+        return
+    if args.validate_only:
+        require(args.manifest is not None,"manifest required")
+        print(json.dumps(dict(status="INTAKE_CHECK_ONLY_NOT_CERTIFIED",coverage=preflight_corpus(args.manifest)),allow_nan=False))
         return
     require(all((args.exe,args.manifest,args.report)),"exe, manifest and report required")
     root=args.manifest.resolve().parent
