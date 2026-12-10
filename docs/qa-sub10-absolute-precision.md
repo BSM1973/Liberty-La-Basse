@@ -59,3 +59,6 @@ The CI standard-build stage packages StyleUIQA and the local Python tools separa
 
 ## G1 preparatory SUB-10 native timeline bridge (QA only)
 A separate C++ test executable receives actual refined note output from the native engine for four generated WAVs. It tests the shared native timeline model, tick conversion from exported timestamps, edits, undo/redo, state restoration, zoom and grid MIDI eligibility. It does not activate the refined engine in production, test DAW MIDI export, or certify performed audio. Existing gates and main remain unchanged.
+
+## G2 transactional note editor commands
+The shared native timeline model now exposes transactional pitch, velocity and manual-articulation editing, note deletion, and conservative rejoining of split fragments from the same original detection. Invalid edits leave state and history intact. The SUB-10 native bridge checks these commands, provenance, undo/redo, persistence and articulation retention in the quantized model on generated audio at four sample rates. No graphical editor wiring or production activation is implied; performed DI qualification remains open.

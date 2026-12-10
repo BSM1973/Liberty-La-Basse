@@ -132,6 +132,30 @@ public:
   next[std::size_t(index)].end=tick;right.start=tick;next.insert(next.begin()+index+1,right);
   return apply(std::move(next));
  }
+ // Transactional note editor commands. Preserve immutable detection provenance.
+ bool setNoteProperties(int index,int pitch,int velocity,int manualArt){
+  if(index<0||std::size_t(index)>=edited.size())return false;
+  auto next=edited;auto& n=next[std::size_t(index)];
+  n.pitch=pitch;n.velocity=velocity;n.manualArt=manualArt;
+  return apply(std::move(next));
+ }
+ bool eraseNote(int index){
+  if(index<0||std::size_t(index)>=edited.size())return false;
+  auto next=edited;next.erase(next.begin()+index);
+  return apply(std::move(next));
+ }
+ // Join only contiguous fragments from the same original detection.
+ // Do not silently discard a different pitch, velocity or articulation.
+ bool joinSplit(int left){
+  if(left<0||std::size_t(left)+1>=edited.size())return false;
+  auto next=edited;
+  auto& a=next[std::size_t(left)];const auto& b=next[std::size_t(left)+1];
+  if(a.end!=b.start||a.origin!=b.origin||a.pitch!=b.pitch||a.velocity!=b.velocity||
+     a.manualArt!=b.manualArt||a.ambiguous!=b.ambiguous||
+     a.contextHint!=b.contextHint||a.contextScore!=b.contextScore)return false;
+  a.end=b.end;next.erase(next.begin()+left+1);
+  return apply(std::move(next));
+ }
  struct MidiNote{int start=0,length=0,pitch=0,velocity=0,art=0;bool operator==(const MidiNote&)const=default;};
  // Existing editor limits: 4/4, two/four/eight bars, 16th-note base,
  // four-string pitches, collision veto. No automatic articulation mapping.

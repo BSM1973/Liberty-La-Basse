@@ -30,6 +30,41 @@ int main(){
  for(size_t i=0;i<midi.size();++i)
   if(midi[i].pitch!=source[i].pitch||midi[i].velocity!=source[i].velocity||midi[i].length<=0||
      (i>0&&midi[i-1].start+midi[i-1].length>midi[i].start))return 10;
+ // Exercise editor commands using the actual refined note output.
+ auto originalState=restored.save();
+ auto unchanged=restored.current();
+ const auto first=unchanged.front();
+ if(!restored.setNoteProperties(0,first.pitch+1,first.velocity,15))return 11;
+ if(restored.current()[0].pitch!=first.pitch+1||restored.current()[0].manualArt!=15||restored.source()!=source)return 12;
+ auto changed=restored.save();
+ if(restored.setNoteProperties(0,128,first.velocity,15)||restored.setNoteProperties(0,first.pitch,0,15)||
+    restored.setNoteProperties(0,first.pitch,first.velocity,22)||restored.setNoteProperties(-1,40,90,0)||
+    restored.save()!=changed)return 13;
+ if(!restored.step(false)||restored.current()!=unchanged||!restored.step(true))return 14;
+ if(!restored.step(false)||restored.current()!=unchanged)return 15;
+ const Tick middle=first.start+(first.end-first.start)/2;
+ if(!restored.split(0,middle)||restored.current().size()!=source.size()+1||
+    restored.current()[0].end!=middle||restored.current()[1].start!=middle||
+    restored.current()[0].origin!=restored.current()[1].origin)return 16;
+ auto fragments=restored.current();
+ if(!restored.setNoteProperties(1,first.pitch,first.velocity,15))return 17;
+ auto altered=restored.save();
+ if(restored.joinSplit(0)||restored.save()!=altered||!restored.step(false)||restored.current()!=fragments)return 18;
+ if(!restored.joinSplit(0)||restored.current()!=source||restored.source()!=source)return 19;
+ if(!restored.step(false)||restored.current()!=fragments||!restored.step(true)||restored.current()!=source)return 20;
+ auto beforeJoin=restored.save();
+ if(restored.joinSplit(0)||restored.joinSplit(-1)||restored.save()!=beforeJoin)return 21;
+ if(!restored.eraseNote(0)||restored.current().size()+1!=source.size()||restored.source()!=source)return 22;
+ auto deleted=restored.save();Timeline restoredDeletion;
+ if(!restoredDeletion.restore(deleted)||restoredDeletion.save()!=deleted||!restoredDeletion.step(false)||
+    restoredDeletion.current()!=source||!restoredDeletion.step(true)||restoredDeletion.current()!=restored.current())return 23;
+ if(!restoredDeletion.step(false)||!restoredDeletion.setNoteProperties(0,first.pitch,first.velocity,15))return 24;
+ std::vector<Timeline::MidiNote> corrected;
+ auto editedState=restoredDeletion.save();
+ if(!restoredDeletion.quantize(120,4,1,corrected)||corrected.size()!=source.size()||
+    corrected[0].art!=15||restoredDeletion.save()!=editedState||restoredDeletion.step(true))return 25;
+ if(!restored.restore(originalState)||restored.current()!=source)return 26;
+ std::cout<<"SUB10_EDITOR_NATIVE_PASS "<<rate<<" "<<count<<"\n";
  std::cout<<"SUB10_TIMELINE_NATIVE_PASS "<<rate<<" "<<count<<"\n";
  return 0;
 }
