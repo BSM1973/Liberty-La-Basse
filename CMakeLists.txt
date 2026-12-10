@@ -121,6 +121,8 @@ endif()
 # Test-only native timeline bridge fed with the refined candidate output.
 add_executable(Sub10TimelineQA tests/Sub10TimelineQA.cpp)
 target_compile_features(Sub10TimelineQA PRIVATE cxx_std_20)
+target_compile_definitions(Sub10TimelineQA PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(Sub10TimelineQA PRIVATE juce::juce_gui_basics juce::juce_recommended_config_flags)
 if(Python3_Interpreter_FOUND)
   add_test(NAME TrackerSub10TimelineBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_sub10_timeline.py" --exe "$<TARGET_FILE:StyleUIQA>" --timeline "$<TARGET_FILE:Sub10TimelineQA>")
   set_tests_properties(TrackerSub10TimelineBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 900)

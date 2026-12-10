@@ -1,5 +1,6 @@
 // Native QA bridge for refined SUB-10 notes. No production state changes.
 #include "../Source/AudioTrackerTimeline.h"
+#include "../Source/AudioTrackerPianoRoll.h"
 #include <iostream>
 using namespace at_timeline;
 int main(){
@@ -157,6 +158,45 @@ int main(){
  // A zero-strength preview on real native candidate output is exact.
  if(!q.reset(duration,source,rate)||!q.previewQuantize(all,120,16,0,preview)||
     preview!=source||q.restoreOriginalNotes())return 54;
+ // Actual graphical component: same selection and quantization callbacks as controls.
+ juce::ScopedJuceInitialiser_GUI gui;
+ at_piano::PianoRoll roll;
+ roll.setSize(1034,480);
+ if(!roll.load(duration,rate,source))return 55;
+ auto guiState=roll.timeline().save();
+ if(!roll.selectAt(roll.noteCentre(0),false)||roll.selection()!=std::vector<int>{0})return 56;
+ if(source.size()>1&&(!roll.selectAt(roll.noteCentre(1),true)||roll.selection()!=std::vector<int>{0,1}))return 57;
+ roll.showOriginal(true);
+ if(!roll.isOriginal()||roll.applyPreview()||roll.selectAt(roll.noteCentre(0),false)||roll.timeline().save()!=guiState)return 58;
+ roll.showOriginal(false);
+ if(!roll.load(ms(1000),rate,offGrid))return 59;
+ roll.selectAll();roll.setQuantization(120,16,50);
+ const auto graphBefore=roll.timeline().save();
+ if(!roll.canPreview()||roll.previewNotes()!=half||roll.timeline().save()!=graphBefore)return 60;
+ roll.setQuantization(120,16,100);
+ if(!roll.canPreview()||roll.previewNotes()!=full||roll.timeline().save()!=graphBefore)return 61;
+ roll.setQuantization(120,16,50);
+ if(!roll.applyPreview()||roll.timeline().current()!=half||
+    !roll.history(false)||roll.timeline().current()!=offGrid||
+    !roll.history(true)||roll.timeline().current()!=half)return 62;
+ if(!roll.restoreOriginal()||roll.timeline().current()!=offGrid)return 63;
+ roll.selectAll();roll.setQuantization(120,16,50);
+ // Render the actual component and child widgets, not a mockup.
+ if(rate==48000){
+  auto output=juce::File::getCurrentWorkingDirectory().getChildFile("style-ui-qa");
+  if(output.createDirectory().failed())return 64;
+  for(int width:{776,1034,1292}){
+   roll.setSize(width,480);
+   juce::Image image(juce::Image::ARGB,width,480,true);
+   juce::Graphics graphics(image);roll.paintEntireComponent(graphics,true);
+   auto file=output.getChildFile("sub10-piano-roll-"+juce::String(width)+".png");
+   if(file.existsAsFile()&&!file.deleteFile())return 65;
+   juce::FileOutputStream stream(file);
+   juce::PNGImageFormat png;
+   if(!stream.openedOk()||!png.writeImageToStream(image,stream))return 66;
+  }
+ }
+ std::cout<<"SUB10_PIANO_ROLL_GUI_PASS "<<rate<<" "<<count<<"\n";
  std::cout<<"SUB10_QUANTIZATION_NATIVE_PASS "<<rate<<" "<<count<<"\n";
  std::cout<<"SUB10_GROUP_EDITOR_NATIVE_PASS "<<rate<<" "<<count<<"\n";
  std::cout<<"SUB10_EDITOR_NATIVE_PASS "<<rate<<" "<<count<<"\n";
