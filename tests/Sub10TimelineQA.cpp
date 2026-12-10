@@ -105,6 +105,59 @@ int main(){
   const auto prior=groupCopy.save();
   if(groupCopy.editGroup({0},collision,0,0)||groupCopy.save()!=prior)return 38;
  }
+ // Strength and signed displacement tests at each actual input sample rate.
+ // The independent timing fixture has deliberately off-grid notes, so the
+ // expected positions do not depend on recognition or quantization heuristics.
+ Timeline q;
+ const auto ms=[&](Tick value){return Tick(rate)*256*value/1000;};
+ const Notes offGrid{{ms(100),ms(160),45,80,1,false,15},{ms(410),ms(470),52,95,2,true,7}};
+ if(!q.reset(ms(1000),offGrid,rate))return 39;
+ const std::vector<int> selected{0,1};
+ const auto qState=q.save();
+ Notes preview;
+ if(!q.previewQuantize(selected,120,16,0,preview)||preview!=offGrid||
+    q.quantizeSelection(selected,120,16,0)||q.save()!=qState)return 40;
+ if(!q.previewQuantize(selected,120,16,50,preview)||
+    preview[0].start!=(ms(100)+ms(125))/2||preview[1].start!=(ms(410)+ms(375))/2||
+    preview[0].end-preview[0].start!=offGrid[0].end-offGrid[0].start||
+    preview[1].end-preview[1].start!=offGrid[1].end-offGrid[1].start||
+    q.save()!=qState)return 41;
+ const auto half=preview;
+ if(!q.quantizeSelection(selected,120,16,50)||q.current()!=half||q.source()!=offGrid||
+    !q.step(false)||q.current()!=offGrid||q.step(false)||!q.step(true)||q.current()!=half)return 42;
+ if(!q.step(false)||!q.quantizeSelection(selected,120,16,100))return 43;
+ const auto full=q.current();
+ if(full[0].start!=ms(125)||full[1].start!=ms(375)||full[0].end!=ms(185)||full[1].end!=ms(435)||
+    full[0].manualArt!=15||full[1].manualArt!=7||full[1].ambiguous!=true||
+    full[0].velocity!=80||full[1].velocity!=95||q.source()!=offGrid||q.step(true))return 44;
+ const auto qFull=q.save();
+ if(!q.restoreOriginalNotes()||q.current()!=offGrid||!q.step(false)||q.current()!=full||
+    !q.step(true)||q.current()!=offGrid)return 45;
+ Timeline qCopy;
+ if(!qCopy.restore(qFull)||qCopy.current()!=full||qCopy.source()!=offGrid)return 46;
+ // Different straight grids at 120 BPM, single selection and invalid inputs.
+ for(int division:{4,8,16,32}){
+  if(!q.reset(ms(1000),offGrid,rate)||!q.previewQuantize({1},120,division,100,preview))return 47;
+  const Tick expected=division==4||division==8?ms(500):division==16?ms(375):ms(875)/2;
+  if(preview[0]!=offGrid[0]||preview[1].start!=expected)return 48;
+ }
+ const auto unchangedQ=q.save();
+ if(q.previewQuantize({0,0},120,16,50,preview)||!preview.empty()||
+    q.quantizeSelection(selected,19,16,50)||q.quantizeSelection(selected,120,3,50)||
+    q.quantizeSelection(selected,120,16,101)||q.save()!=unchangedQ)return 49;
+ Notes collisionNotes{{ms(100),ms(160),45,80,1},{ms(170),ms(220),52,95,2}};
+ if(!q.reset(ms(1000),collisionNotes,rate))return 50;
+ const auto collisionState=q.save();
+ if(q.previewQuantize({0},120,16,100,preview)||!preview.empty()||
+    q.quantizeSelection({0},120,16,100)||q.save()!=collisionState)return 51;
+ Notes boundaryNotes{{ms(930),ms(990),45,80,1}};
+ if(!q.reset(ms(1000),boundaryNotes,rate))return 52;
+ const auto boundaryState=q.save();
+ if(q.quantizeSelection({0},120,4,100)||q.save()!=boundaryState)return 53;
+ // A zero-strength preview on real native candidate output is exact.
+ if(!q.reset(duration,source,rate)||!q.previewQuantize(all,120,16,0,preview)||
+    preview!=source||q.restoreOriginalNotes())return 54;
+ std::cout<<"SUB10_QUANTIZATION_NATIVE_PASS "<<rate<<" "<<count<<"\n";
  std::cout<<"SUB10_GROUP_EDITOR_NATIVE_PASS "<<rate<<" "<<count<<"\n";
  std::cout<<"SUB10_EDITOR_NATIVE_PASS "<<rate<<" "<<count<<"\n";
  std::cout<<"SUB10_TIMELINE_NATIVE_PASS "<<rate<<" "<<count<<"\n";

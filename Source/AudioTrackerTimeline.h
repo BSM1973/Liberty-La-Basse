@@ -200,6 +200,34 @@ public:
   for(std::size_t i=0;i<edited.size();++i)if(!selected[i])next.push_back(edited[i]);
   return apply(std::move(next));
  }
+ // Non-destructive onset quantization in the high-resolution timeline.
+ // Preview is calculated from the current edit, not from MIDI grid positions.
+ // Divisions are straight quarter/eighth/sixteenth/thirty-second notes.
+ // The complete preview is rejected if it would overlap another note or exceed the file.
+ bool previewQuantize(const std::vector<int>& indices,int bpm,int division,int strength,Notes& result)const{
+  result.clear();
+  if(!validSelection(indices)||sampleRate<=0||bpm<20||bpm>400||
+     (division!=4&&division!=8&&division!=16&&division!=32)||strength<0||strength>100)return false;
+  const Tick numerator=Tick(sampleRate)*256*240;
+  const Tick denominator=Tick(bpm)*division;
+  auto next=edited;
+  for(int index:indices){
+   auto& n=next[std::size_t(index)];
+   const Tick gridIndex=(n.start*denominator+numerator/2)/numerator;
+   const Tick target=(gridIndex*numerator+denominator/2)/denominator;
+   const Tick weighted=(target-n.start)*strength;
+   const Tick delta=weighted>=0?(weighted+50)/100:-((-weighted+50)/100);
+   n.start+=delta;n.end+=delta;
+  }
+  if(!provenance(next))return false;
+  result=std::move(next);return true;
+ }
+ bool quantizeSelection(const std::vector<int>& indices,int bpm,int division,int strength){
+  Notes preview;
+  return previewQuantize(indices,bpm,division,strength,preview)&&apply(std::move(preview));
+ }
+ // Explicitly return to immutable detections, in one undoable transaction.
+ bool restoreOriginalNotes(){return apply(original);}
  struct MidiNote{int start=0,length=0,pitch=0,velocity=0,art=0;bool operator==(const MidiNote&)const=default;};
  // Existing editor limits: 4/4, two/four/eight bars, 16th-note base,
  // four-string pitches, collision veto. No automatic articulation mapping.
