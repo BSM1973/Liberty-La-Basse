@@ -64,6 +64,48 @@ int main(){
  if(!restoredDeletion.quantize(120,4,1,corrected)||corrected.size()!=source.size()||
     corrected[0].art!=15||restoredDeletion.save()!=editedState||restoredDeletion.step(true))return 25;
  if(!restored.restore(originalState)||restored.current()!=source)return 26;
+ // Group edits on actual refined output: preserve timing differences and provenance.
+ Timeline group;
+ if(!group.reset(duration,source,rate))return 27;
+ const auto all=group.selectRange(0,duration);
+ if(all.size()!=source.size()||group.selectRange(0,0).size()!=0||
+    group.selectRange(first.start,first.end,first.pitch,first.pitch)!=std::vector<int>{0})return 28;
+ auto clean=group.save();
+ if(group.editGroup({},0,1,0)||group.editGroup({0,0},0,1,0)||
+    group.editGroup({-1},0,1,0)||group.editGroup(all,0,127,0)||
+    group.editGroup(all,0,0,-126)||group.editGroup(all,duration,0,0)||
+    group.editGroup(all,0,0,0,22)||group.editGroup(all,0,0,0)||
+    group.eraseGroup({count})||group.save()!=clean)return 29;
+ const Tick shift=std::min<Tick>(Tick(rate)*256/100,duration-source.back().end);
+ if(shift<=0||!group.editGroup(all,shift,1,0,15))return 30;
+ const auto moved=group.current();
+ for(std::size_t i=0;i<source.size();++i){
+  if(moved[i].start!=source[i].start+shift||moved[i].end!=source[i].end+shift||
+     moved[i].pitch!=source[i].pitch+1||moved[i].velocity!=source[i].velocity||
+     moved[i].manualArt!=15||moved[i].origin!=source[i].origin)return 31;
+ }
+ if(group.source()!=source||!group.step(false)||group.current()!=source||group.step(false)||
+    !group.step(true)||group.current()!=moved)return 32;
+ const auto savedGroup=group.save();
+ Timeline groupCopy;
+ if(!groupCopy.restore(savedGroup)||groupCopy.save()!=savedGroup||!groupCopy.step(false)||
+    groupCopy.current()!=source||!groupCopy.step(true)||groupCopy.current()!=moved)return 33;
+ std::vector<Timeline::MidiNote> groupMidi;
+ if(!groupCopy.quantize(120,4,1,groupMidi)||groupCopy.save()!=savedGroup||
+    groupMidi.size()!=moved.size())return 34;
+ for(std::size_t i=0;i<moved.size();++i)
+  if(groupMidi[i].pitch!=moved[i].pitch||groupMidi[i].art!=15)return 35;
+ if(!groupCopy.eraseGroup(all)||!groupCopy.current().empty()||groupCopy.source()!=source||
+    !groupCopy.step(false)||groupCopy.current()!=moved||!groupCopy.step(true)||
+    !groupCopy.current().empty())return 36;
+ // A collision against an unselected note rejects the complete operation.
+ if(source.size()>1){
+  const auto collision=source[1].start-source[0].start;
+  if(!groupCopy.reset(duration,source,rate))return 37;
+  const auto prior=groupCopy.save();
+  if(groupCopy.editGroup({0},collision,0,0)||groupCopy.save()!=prior)return 38;
+ }
+ std::cout<<"SUB10_GROUP_EDITOR_NATIVE_PASS "<<rate<<" "<<count<<"\n";
  std::cout<<"SUB10_EDITOR_NATIVE_PASS "<<rate<<" "<<count<<"\n";
  std::cout<<"SUB10_TIMELINE_NATIVE_PASS "<<rate<<" "<<count<<"\n";
  return 0;

@@ -156,6 +156,50 @@ public:
   a.end=b.end;next.erase(next.begin()+left+1);
   return apply(std::move(next));
  }
+ // Multi-selection uses current note indices; a caller must refresh indices
+ // after any structural edit or undo/redo. Each group command is one transaction.
+ std::vector<int> selectRange(Tick from,Tick to,int lowPitch=0,int highPitch=127)const{
+  std::vector<int> result;
+  if(from<0||to>duration||from>=to||lowPitch<0||highPitch>127||lowPitch>highPitch)return result;
+  for(std::size_t i=0;i<edited.size();++i){
+   const auto& n=edited[i];
+   if(n.start>=to)break;
+   if(n.end>from&&n.pitch>=lowPitch&&n.pitch<=highPitch)result.push_back(int(i));
+  }
+  return result;
+ }
+ bool validSelection(const std::vector<int>& indices)const{
+  if(indices.empty()||indices.size()>edited.size())return false;
+  std::vector<bool> seen(edited.size(),false);
+  for(int index:indices){
+   if(index<0||std::size_t(index)>=edited.size()||seen[std::size_t(index)])return false;
+   seen[std::size_t(index)]=true;
+  }
+  return true;
+ }
+ // Relative group edits reject out-of-range values rather than clipping.
+ // No partial update and no new undo entry on failure or a no-op.
+ bool editGroup(const std::vector<int>& indices,Tick delta,int pitchDelta,int velocityDelta,int manualArt=-2){
+  if(!validSelection(indices)||delta< -duration||delta>duration||
+     pitchDelta< -127||pitchDelta>127||velocityDelta< -126||velocityDelta>126||
+     manualArt< -2||manualArt>21)return false;
+  auto next=edited;
+  for(int index:indices){
+   auto& n=next[std::size_t(index)];
+   n.start+=delta;n.end+=delta;n.pitch+=pitchDelta;n.velocity+=velocityDelta;
+   if(manualArt!=-2)n.manualArt=manualArt;
+  }
+  // Sorting is deliberately avoided: existing order and source identity must be preserved.
+  return apply(std::move(next));
+ }
+ bool eraseGroup(const std::vector<int>& indices){
+  if(!validSelection(indices))return false;
+  std::vector<bool> selected(edited.size(),false);
+  for(int index:indices)selected[std::size_t(index)]=true;
+  Notes next;next.reserve(edited.size()-indices.size());
+  for(std::size_t i=0;i<edited.size();++i)if(!selected[i])next.push_back(edited[i]);
+  return apply(std::move(next));
+ }
  struct MidiNote{int start=0,length=0,pitch=0,velocity=0,art=0;bool operator==(const MidiNote&)const=default;};
  // Existing editor limits: 4/4, two/four/eight bars, 16th-note base,
  // four-string pitches, collision veto. No automatic articulation mapping.

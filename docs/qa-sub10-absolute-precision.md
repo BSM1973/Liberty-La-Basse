@@ -62,3 +62,6 @@ A separate C++ test executable receives actual refined note output from the nati
 
 ## G2 transactional note editor commands
 The shared native timeline model now exposes transactional pitch, velocity and manual-articulation editing, note deletion, and conservative rejoining of split fragments from the same original detection. Invalid edits leave state and history intact. The SUB-10 native bridge checks these commands, provenance, undo/redo, persistence and articulation retention in the quantized model on generated audio at four sample rates. No graphical editor wiring or production activation is implied; performed DI qualification remains open.
+
+## G2.2–G2.3 multi-selection and transactional group editing
+The shared native timeline supports time/pitch-range selection, group movement at integer ticks, relative transposition and velocity edits, manual articulation assignment and deletion. Every successful group command is a single undo transaction. Empty, duplicate or invalid selections, collisions, out-of-range values and no-op edits are rejected without mutating state or history. Current indices must be refreshed after structural edits. Native bridge regression checks operate on refined generated-audio notes at all four sample rates; graphical wiring and performed-DI approval remain open.
