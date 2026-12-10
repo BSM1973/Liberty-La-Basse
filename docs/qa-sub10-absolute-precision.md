@@ -56,3 +56,6 @@ CI runs the actual evaluator CLI against the compiled StyleUIQA executable on fo
 
 ## Local DI qualification kit
 The CI standard-build stage packages StyleUIQA and the local Python tools separately from plugins. The kit includes a manifest template, candidate SHA, workflow run and SHA-256 file inventory. Its tar.gz archive is extracted and the synthetic native smoke test is rerun before upload. This kit is for local QA only and is neither a notarized installer nor proof of performed accuracy. Use authorized, independently annotated original recordings outside the kit and retain them locally.
+
+## G1 preparatory SUB-10 native timeline bridge (QA only)
+A separate C++ test executable receives actual refined note output from the native engine for four generated WAVs. It tests the shared native timeline model, tick conversion from exported timestamps, edits, undo/redo, state restoration, zoom and grid MIDI eligibility. It does not activate the refined engine in production, test DAW MIDI export, or certify performed audio. Existing gates and main remain unchanged.

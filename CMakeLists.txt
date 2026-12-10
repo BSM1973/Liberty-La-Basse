@@ -117,3 +117,11 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME TrackerPerformedPipelineSmoke COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_performed_native_smoke.py" --exe "$<TARGET_FILE:StyleUIQA>")
   set_tests_properties(TrackerPerformedPipelineSmoke PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 900)
 endif()
+
+# Test-only native timeline bridge fed with the refined candidate output.
+add_executable(Sub10TimelineQA tests/Sub10TimelineQA.cpp)
+target_compile_features(Sub10TimelineQA PRIVATE cxx_std_20)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerSub10TimelineBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_sub10_timeline.py" --exe "$<TARGET_FILE:StyleUIQA>" --timeline "$<TARGET_FILE:Sub10TimelineQA>")
+  set_tests_properties(TrackerSub10TimelineBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 900)
+endif()

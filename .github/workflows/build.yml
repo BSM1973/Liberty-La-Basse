@@ -33,6 +33,8 @@ jobs:
         run: cmake --build build --config Release --parallel 3
       - name: Native DI evaluator pipeline smoke (generated audio only)
         run: ctest --test-dir build -C Release -R TrackerPerformedPipelineSmoke --verbose --no-tests=error
+      - name: SUB-10 native timeline bridge QA (generated audio only)
+        run: ctest --test-dir build -C Release -R TrackerSub10TimelineBridge --verbose --no-tests=error
       - name: Native Style UI snapshots
         run: ctest --test-dir build -C Release -R StyleNativeSnapshots --output-on-failure
       - name: Tracker acoustic metrics (synthetic only)
