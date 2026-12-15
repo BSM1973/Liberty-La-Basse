@@ -133,3 +133,13 @@ add_executable(ArticulationEvidenceQA tests/ArticulationEvidenceQA.cpp)
 target_compile_features(ArticulationEvidenceQA PRIVATE cxx_std_20)
 add_test(NAME TrackerArticulationEvidence COMMAND ArticulationEvidenceQA)
 set_tests_properties(TrackerArticulationEvidence PROPERTIES TIMEOUT 120)
+
+# G3.2: native evidence association and explicit refined-engine QA export.
+add_executable(ArticulationOriginQA tests/ArticulationOriginQA.cpp)
+target_compile_features(ArticulationOriginQA PRIVATE cxx_std_20)
+add_test(NAME TrackerArticulationOriginUnit COMMAND ArticulationOriginQA)
+set_tests_properties(TrackerArticulationOriginUnit PROPERTIES TIMEOUT 120)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerArticulationOriginBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_origin.py" --exe "$<TARGET_FILE:StyleUIQA>")
+  set_tests_properties(TrackerArticulationOriginBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1000)
+endif()

@@ -35,6 +35,8 @@ jobs:
         run: ctest --test-dir build -C Release -R TrackerPerformedPipelineSmoke --verbose --no-tests=error
       - name: G3.1 offline articulation evidence (generated mono PCM only)
         run: ctest --test-dir build -C Release -R TrackerArticulationEvidence --verbose --no-tests=error
+      - name: G3.2 original note articulation evidence (generated mono PCM only)
+        run: ctest --test-dir build -C Release -R TrackerArticulationOrigin --verbose --no-tests=error
       - name: SUB-10 native timeline bridge QA (generated audio only)
         run: ctest --test-dir build -C Release -R TrackerSub10TimelineBridge --verbose --no-tests=error
       - name: Native Style UI snapshots

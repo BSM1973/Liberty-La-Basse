@@ -8,6 +8,7 @@
 #include "AudioTrackerTimeline.h"
 #endif
 #ifdef STYLE_UI_QA
+#include "AudioTrackerOriginEvidence.h"
 #include <chrono>
 #include <ctime>
 #if JUCE_WINDOWS
@@ -581,7 +582,7 @@ public:
  // QA-only adaptive resolution. Overlapping source regions are analysed through
  // the existing native pruned hybrid; disjoint cores own the exported times.
  // No persistent/UI state migration or production editing changes.
- bool qaExportDenseAcoustic(const juce::File& file,juce::String& report,bool guarded=false,bool fast=false){
+ bool qaExportDenseAcoustic(const juce::File& file,juce::String& report,bool guarded=false,bool fast=false,bool articulationEvidence=false){
   if(!file.hasFileExtension("wav;aif;aiff;flac")||file.getSize()<=0||file.getSize()>64*1024*1024)return false;
   juce::AudioFormatManager fm;fm.registerBasicFormats();
   std::unique_ptr<juce::AudioFormatReader> reader(fm.createReaderFor(file));
@@ -923,12 +924,48 @@ public:
    juce::Array<juce::var> timingRows;
    for(const auto& n:timing.notes){auto row=std::make_unique<juce::DynamicObject>();row->setProperty("start_ms",1000.0*n.start/sr);row->setProperty("end_ms",1000.0*n.end/sr);row->setProperty("pitch",n.pitch);row->setProperty("velocity",n.velocity);timingRows.add(juce::var(row.release()));}
    root->setProperty("timing_experiment_notes",timingRows);
+   // G3.2 explicit test-only route. Read the original mono PCM only after
+   // timing refinement, never modify the notes or trigger a manual articulation.
+   if(articulationEvidence){
+    juce::Array<juce::var> evidenceRows;
+    juce::String evidenceStatus;
+    if(reader->numChannels!=1)evidenceStatus="unsupported_channels";
+    else if(sr<44100||sr!=double(timingTrial.rate()))evidenceStatus="unsupported_rate";
+    else{
+     const auto stable=timingTrial.save();
+     juce::AudioBuffer<float> pcm(1,int(total));pcm.clear();
+     if(!reader->read(&pcm,0,int(total),0,true,false))return false;
+     // This table lives only for this individual QA export; it is never cached
+     // or persisted between imports. Thus its local session ID cannot collide.
+     constexpr std::uint64_t analysisSession=1;
+     const auto evidence=at_evidence::OriginEvidence::analyse(timingTrial,analysisSession,pcm.getReadPointer(0),std::size_t(total),timingTrial.rate());
+     if(!evidence||evidence->size()!=timingTrial.source().size()||timingTrial.save()!=stable)return false;
+     for(const auto& n:timingTrial.source()){
+      const auto* entry=evidence->original(timingTrial,analysisSession,n.origin);
+      if(!entry||entry->source!=n)return false;
+      const auto& v=entry->vibrato;
+      using at_evidence::Reason;using at_evidence::Kind;
+      const char* reason=entry->reason==Reason::analysed?"analysed":entry->reason==Reason::ambiguousBoundary?"ambiguous_boundary":entry->reason==Reason::unsupportedPitch?"unsupported_pitch":"short_region";
+      const char* kind=v.kind==Kind::vibrato?"vibrato":v.kind==Kind::noVibratoEvidence?"no_vibrato_evidence":"unavailable";
+      auto row=std::make_unique<juce::DynamicObject>();
+      row->setProperty("origin",n.origin);row->setProperty("start_tick",juce::int64(n.start));row->setProperty("end_tick",juce::int64(n.end));
+      row->setProperty("pitch",n.pitch);row->setProperty("velocity",n.velocity);row->setProperty("ambiguous",n.ambiguous);row->setProperty("manual_art",n.manualArt);
+      row->setProperty("reason",juce::String(reason));row->setProperty("kind",juce::String(kind));row->setProperty("rate_hz",v.rateHz);
+      row->setProperty("excursion_cents",v.excursionCents);row->setProperty("coverage",v.coverage);row->setProperty("frames",v.frames);
+      evidenceRows.add(juce::var(row.release()));
+     }
+     if(timingTrial.save()!=stable)return false;
+     evidenceStatus="mono_offline";
+    }
+    root->setProperty("articulation_evidence_status",evidenceStatus);
+    root->setProperty("articulation_evidence",evidenceRows);
+   }
 
   }
   report=juce::JSON::toString(juce::var(root.release()),true);atReset();return true;
  }
  bool qaExportAcoustic(const juce::File& file,juce::String& report,int windowMs){
-  if(windowMs==6||windowMs==7||windowMs==8)return qaExportDenseAcoustic(file,report,windowMs>=7,windowMs==8);
+  if(windowMs==6||windowMs==7||windowMs==8||windowMs==9)return qaExportDenseAcoustic(file,report,windowMs>=7,windowMs>=8,windowMs==9);
   const bool defaultImport=windowMs==-1;if(defaultImport)windowMs=atDefaultImportMode;
   if(windowMs!=120&&windowMs!=100&&windowMs!=0&&windowMs!=1&&windowMs!=2&&windowMs!=3&&windowMs!=4&&windowMs!=5)return false;
   atQAShortFrames=atQAShortEvaluated=atQARescuedFrames=atQARecoveryTried=atQARecoveryAccepted=0;atQARecovered.fill(false);atReset();const auto timeStart=std::chrono::steady_clock::now();const double cpuStart=qaProcessCpuMs();if(!(defaultImport?atImport(file):atImport(file,windowMs)))return false;
