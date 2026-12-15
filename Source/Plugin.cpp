@@ -9,6 +9,7 @@
 #endif
 #ifdef STYLE_UI_QA
 #include "AudioTrackerOriginEvidence.h"
+#include "AudioTrackerSlideEvidence.h"
 #include <chrono>
 #include <ctime>
 #if JUCE_WINDOWS
@@ -927,7 +928,8 @@ public:
    // G3.2 explicit test-only route. Read the original mono PCM only after
    // timing refinement, never modify the notes or trigger a manual articulation.
    if(articulationEvidence){
-    juce::Array<juce::var> evidenceRows;
+    juce::Array<juce::var> evidenceRows,slideRows;
+    bool slideTruncated=false;
     juce::String evidenceStatus;
     if(reader->numChannels!=1)evidenceStatus="unsupported_channels";
     else if(sr<44100||sr!=double(timingTrial.rate()))evidenceStatus="unsupported_rate";
@@ -954,11 +956,29 @@ public:
       row->setProperty("excursion_cents",v.excursionCents);row->setProperty("coverage",v.coverage);row->setProperty("frames",v.frames);
       evidenceRows.add(juce::var(row.release()));
      }
+     // G3.3: scan immutable source note groups without rewriting any note.
+     const auto slides=at_evidence::scanSourceSlides(timingTrial,pcm.getReadPointer(0),std::size_t(total),timingTrial.rate());
+     if(!slides||timingTrial.save()!=stable)return false;
+     slideTruncated=slides->truncated;
+     for(const auto& item:slides->candidates){
+      const auto& v=item.evidence;using at_evidence::SlideKind;
+      const char* kind=v.kind==SlideKind::ascending?"ascending":v.kind==SlideKind::descending?"descending":v.kind==SlideKind::noSlideEvidence?"no_slide_evidence":"unavailable";
+      auto row=std::make_unique<juce::DynamicObject>();
+      row->setProperty("first_origin",item.firstOrigin);row->setProperty("last_origin",item.lastOrigin);
+      row->setProperty("from_pitch",item.fromPitch);row->setProperty("to_pitch",item.toPitch);
+      row->setProperty("start_tick",juce::int64(item.startTick));row->setProperty("end_tick",juce::int64(item.endTick));
+      row->setProperty("kind",juce::String(kind));row->setProperty("excursion_cents",v.excursionCents);
+      row->setProperty("transition_ms",v.transitionMs);row->setProperty("coverage",v.coverage);row->setProperty("frames",v.frames);
+      slideRows.add(juce::var(row.release()));
+     }
      if(timingTrial.save()!=stable)return false;
      evidenceStatus="mono_offline";
     }
     root->setProperty("articulation_evidence_status",evidenceStatus);
     root->setProperty("articulation_evidence",evidenceRows);
+    root->setProperty("slide_evidence_status",evidenceStatus);
+    root->setProperty("slide_evidence_truncated",slideTruncated);
+    root->setProperty("slide_evidence",slideRows);
    }
 
   }

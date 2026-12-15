@@ -143,3 +143,13 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME TrackerArticulationOriginBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_origin.py" --exe "$<TARGET_FILE:StyleUIQA>")
   set_tests_properties(TrackerArticulationOriginBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1000)
 endif()
+
+# G3.3: conservative slide evidence on generated PCM and refined source origins.
+add_executable(ArticulationSlideQA tests/ArticulationSlideQA.cpp)
+target_compile_features(ArticulationSlideQA PRIVATE cxx_std_20)
+add_test(NAME TrackerArticulationSlideUnit COMMAND ArticulationSlideQA)
+set_tests_properties(TrackerArticulationSlideUnit PROPERTIES TIMEOUT 180)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerArticulationSlideBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_slide_origin.py" --exe "$<TARGET_FILE:StyleUIQA>")
+  set_tests_properties(TrackerArticulationSlideBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1500)
+endif()
