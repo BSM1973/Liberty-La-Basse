@@ -1,0 +1,9 @@
+# G3.1 — offline vibrato evidence prototype
+
+The independent C++20 module `Source/AudioTrackerArticulationEvidence.h` examines mono PCM inside one already detected note at its known MIDI pitch. It uses local normalized pitch-period correlation, rejects low-quality and non-finite frames, and measures repeated pitch oscillations around the median. It reports unavailable, no vibrato evidence, or vibrato (with estimated rate and robust cents excursion). These are acoustic descriptors, not calibrated probabilities, MIDI articulations, or claims about fingering.
+
+Initial scope: native rates 44.1–192 kHz, MIDI 28–71, regions 0.45–30 seconds. A conservative consecutive voiced run, minimum coverage, five hysteretic crossings, amplitude limits and regular 3–10 Hz modulation are required. No interpolation across unvoiced gaps; shorter/uncertain regions can abstain.
+
+Native `TrackerArticulationEvidence` exercises 144 generated PCM cases across four rates and MIDI 28/40/52: 36 4/6/8 Hz vibrato examples and 108 negative examples (stable, detuned, monotonic drift, single bend, silence, noise, interruptions and out-of-band slow/fast modulation). Additional invalid input checks are separate. No human DI or real-articulation ground truth is included. This is a new isolated test target; existing SUB-10 tests and tracker code are unchanged. The module is not invoked by the commercial plugin or by the production audio thread.
+
+Next gate G3.2: bind this evidence to immutable refined note origins, evaluate duration limits, varied depth/envelopes and actual annotated DI, then expand descriptors to slide, reattack and unpitched transient candidates. Keep automatic keyswitch mapping disabled and remain on the existing qualification branch until performed DI review allows promotion. Do not equate pitch/onset accuracy with articulation accuracy.

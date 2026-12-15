@@ -127,3 +127,9 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME TrackerSub10TimelineBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_sub10_timeline.py" --exe "$<TARGET_FILE:StyleUIQA>" --timeline "$<TARGET_FILE:Sub10TimelineQA>")
   set_tests_properties(TrackerSub10TimelineBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 900)
 endif()
+
+# G3.1: standalone offline vibrato evidence (no production linkage).
+add_executable(ArticulationEvidenceQA tests/ArticulationEvidenceQA.cpp)
+target_compile_features(ArticulationEvidenceQA PRIVATE cxx_std_20)
+add_test(NAME TrackerArticulationEvidence COMMAND ArticulationEvidenceQA)
+set_tests_properties(TrackerArticulationEvidence PROPERTIES TIMEOUT 120)
