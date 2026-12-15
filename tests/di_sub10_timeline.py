@@ -27,6 +27,13 @@ def main():
                 capture_output=True,text=True,encoding="utf-8",timeout=30)
             require(result.returncode==0 and f"SUB10_TIMELINE_NATIVE_PASS {rate} 2" in result.stdout,
                     "candidate timeline integration QA failed: "+str(result.returncode)+" "+result.stderr)
+            for check in ("GESTURES","GUI"):
+                require(f"SUB10_PIANO_ROLL_{check}_PASS {rate} 2" in result.stdout.splitlines(),
+                        f"missing piano roll {check} result at {rate} Hz")
+            if rate==48000:
+                for width in (776,1034,1292):
+                    require(f"SUB10_PIANO_ROLL_PNG_PASS {width} 480" in result.stdout.splitlines(),
+                            f"missing verified piano roll PNG at {width} px")
             print(result.stdout.strip())
     print("SUB10 TIMELINE BRIDGE QA PASS; GENERATED AUDIO ONLY; NO PRODUCTION ENABLEMENT")
 

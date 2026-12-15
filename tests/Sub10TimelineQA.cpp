@@ -1,8 +1,35 @@
 // Native QA bridge for refined SUB-10 notes. No production state changes.
 #include "../Source/AudioTrackerTimeline.h"
 #include "../Source/AudioTrackerPianoRoll.h"
+#include "PianoRollGestures.h"
 #include <iostream>
 using namespace at_timeline;
+
+// Inspect the saved PNG, including the actual notes, rather than accepting
+// a successful encoder call on an empty native rendering surface.
+static bool verifyRollImage(const juce::File& file,const at_piano::PianoRoll& roll){
+ const auto image=juce::ImageFileFormat::loadFrom(file);
+ if(!image.isValid()||image.getBounds()!=roll.getLocalBounds())return false;
+ const auto background=image.getPixelAt(0,0);
+ if(!background.isOpaque())return false;
+ int textPixels=0,gridChanges=0;
+ for(int y=0;y<35;++y)for(int x=12;x<270;++x)
+  if(image.getPixelAt(x,y).getBrightness()>0.7f)++textPixels;
+ const int column=image.getWidth()-28;
+ for(int y=155;y<image.getHeight()-42;++y){
+  const auto pixel=image.getPixelAt(column,y);
+  if(!pixel.isOpaque())return false;
+  if(pixel!=image.getPixelAt(column,y-1))++gridChanges;
+ }
+ if(textPixels<60||gridChanges<10)return false;
+ for(int index:roll.selection()){
+  const auto centre=roll.noteCentre(index).roundToInt();
+  const auto fill=image.getPixelAt(centre.x,centre.y);
+  if(!fill.isOpaque()||fill.getRed()<190||fill.getBlue()>160)return false;
+ }
+ return !roll.selection().empty();
+}
+
 int main(){
  int rate=0, count=0; Tick duration=0;
  if(!(std::cin>>rate>>duration>>count)||count<1||count>int(Timeline::capacity))return 1;
@@ -160,6 +187,7 @@ int main(){
     preview!=source||q.restoreOriginalNotes())return 54;
  // Actual graphical component: same selection and quantization callbacks as controls.
  juce::ScopedJuceInitialiser_GUI gui;
+ if(!checkPianoRollGestures(rate))return 67;
  at_piano::PianoRoll roll;
  roll.setSize(1034,480);
  if(!roll.load(duration,rate,source))return 55;
@@ -187,15 +215,27 @@ int main(){
   if(output.createDirectory().failed())return 64;
   for(int width:{776,1034,1292}){
    roll.setSize(width,480);
-   juce::Image image(juce::Image::ARGB,width,480,true);
-   juce::Graphics graphics(image);roll.paintEntireComponent(graphics,true);
+   // Use a software surface and finish painting before reading the pixels.
+   // Windows can defer native drawing until the Graphics context is released.
+   juce::Image image(juce::Image::ARGB,width,480,true,juce::SoftwareImageType{});
+   {juce::Graphics graphics(image);roll.paintEntireComponent(graphics,true);}
    auto file=output.getChildFile("sub10-piano-roll-"+juce::String(width)+".png");
    if(file.existsAsFile()&&!file.deleteFile())return 65;
-   juce::FileOutputStream stream(file);
-   juce::PNGImageFormat png;
-   if(!stream.openedOk()||!png.writeImageToStream(image,stream))return 66;
+   {
+    juce::FileOutputStream stream(file);
+    juce::PNGImageFormat png;
+    if(!stream.openedOk()||!png.writeImageToStream(image,stream))return 66;
+    stream.flush();
+    if(stream.getStatus().failed())return 66;
+   }
+   if(!verifyRollImage(file,roll)){
+    std::cerr<<"Piano roll PNG verification failed at "<<width<<" px\n";
+    return 68;
+   }
+   std::cout<<"SUB10_PIANO_ROLL_PNG_PASS "<<width<<" 480\n";
   }
  }
+ std::cout<<"SUB10_PIANO_ROLL_GESTURES_PASS "<<rate<<" "<<count<<"\n";
  std::cout<<"SUB10_PIANO_ROLL_GUI_PASS "<<rate<<" "<<count<<"\n";
  std::cout<<"SUB10_QUANTIZATION_NATIVE_PASS "<<rate<<" "<<count<<"\n";
  std::cout<<"SUB10_GROUP_EDITOR_NATIVE_PASS "<<rate<<" "<<count<<"\n";

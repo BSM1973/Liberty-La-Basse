@@ -71,3 +71,11 @@ The native timeline now previews straight 1/4, 1/8, 1/16 and 1/32 onset quantiza
 
 ## G2.8 experimental JUCE piano roll component
 AudioTrackerPianoRoll.h adds a reusable offline graphical component backed by a timeline copy. It provides pitch/time display, straight grid, click/Shift-click selection, all/none, tempo, division and strength, preview outlines, apply, original read-only comparison, restoration and history. Strength changes are calculated from unchanged current notes until applied. Native bridge tests exercise component callbacks and hit testing with real candidate output from generated audio and a known off-grid fixture; 776/1034/1292 px PNG captures are saved in style-ui-qa. This is a separate QA component, not yet mounted in the commercial plugin, and CI does not substitute for manual visual review or performed-DI approval.
+
+## G2.9 — native piano roll editing and visual checks
+
+The offline component now moves a selection in time and pitch, trims either edge of a single note, changes pitch, velocity and manual articulation, deletes selected notes, splits one note at its midpoint and rejoins compatible fragments. Shift-click toggles membership. A drag previews from the unchanged timeline until release. Escape, a resize, loss of focus or a switch to the original view discards the gesture. Collisions and out-of-range values are rejected atomically. Undo and redo reflect available history. The ruler tracks beats and 4/4 bars at all four divisions, and French pitch labels use MIDI 60 = Do3.
+
+The native bridge exercises editing and cancellation at 776, 1034 and 1292 px across 44.1, 48, 96 and 192 kHz. The 48 kHz fixture also renders the actual controls into software images. A closed PNG is decoded and checked for dimensions, opacity, title, grid and selected note fills. This detects the blank Windows PNGs observed in run 317. The live UI still requires review on physical machines.
+
+This remains an experimental component in the native test target. The commercial editor, default file import, audio processing and controlled precision thresholds are unchanged. The controlled onset score does not measure live latency. Qualification with independently annotated performed DI phrases remains open.

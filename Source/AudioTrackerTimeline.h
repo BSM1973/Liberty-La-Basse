@@ -56,6 +56,8 @@ public:
  }
  const Notes& source()const{return original;}
  const Notes& current()const{return edited;}
+ bool canUndo()const{return !undo.empty();}
+ bool canRedo()const{return !redo.empty();}
  bool apply(Notes candidate){
   if(!valid(candidate,duration)||candidate==edited)return false;
   if(!provenance(candidate))return false;
@@ -146,13 +148,17 @@ public:
  }
  // Join only contiguous fragments from the same original detection.
  // Do not silently discard a different pitch, velocity or articulation.
- bool joinSplit(int left){
+ bool canJoinSplit(int left)const{
   if(left<0||std::size_t(left)+1>=edited.size())return false;
+  const auto& a=edited[std::size_t(left)];const auto& b=edited[std::size_t(left)+1];
+  return a.end==b.start&&a.origin==b.origin&&a.pitch==b.pitch&&a.velocity==b.velocity&&
+         a.manualArt==b.manualArt&&a.ambiguous==b.ambiguous&&
+         a.contextHint==b.contextHint&&a.contextScore==b.contextScore;
+ }
+ bool joinSplit(int left){
+  if(!canJoinSplit(left))return false;
   auto next=edited;
   auto& a=next[std::size_t(left)];const auto& b=next[std::size_t(left)+1];
-  if(a.end!=b.start||a.origin!=b.origin||a.pitch!=b.pitch||a.velocity!=b.velocity||
-     a.manualArt!=b.manualArt||a.ambiguous!=b.ambiguous||
-     a.contextHint!=b.contextHint||a.contextScore!=b.contextScore)return false;
   a.end=b.end;next.erase(next.begin()+left+1);
   return apply(std::move(next));
  }
