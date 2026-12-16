@@ -173,3 +173,13 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME TrackerArticulationReattackBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_reattack_origin.py" --exe "$<TARGET_FILE:StyleUIQA>")
   set_tests_properties(TrackerArticulationReattackBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1500)
 endif()
+
+# G3.6: non-tonal transient evidence only in immutable source gaps.
+add_executable(ArticulationUnpitchedQA tests/ArticulationUnpitchedQA.cpp)
+target_compile_features(ArticulationUnpitchedQA PRIVATE cxx_std_20)
+add_test(NAME TrackerArticulationUnpitchedUnit COMMAND ArticulationUnpitchedQA)
+set_tests_properties(TrackerArticulationUnpitchedUnit PROPERTIES TIMEOUT 180)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerArticulationUnpitchedBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_unpitched_origin.py" --exe "$<TARGET_FILE:StyleUIQA>")
+  set_tests_properties(TrackerArticulationUnpitchedBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1500)
+endif()

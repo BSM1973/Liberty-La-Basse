@@ -43,6 +43,8 @@ jobs:
         run: ctest --test-dir build -C Release -R TrackerArticulationLegato --verbose --no-tests=error
       - name: G3.5 offline same-pitch renewed attack evidence (generated mono PCM only)
         run: ctest --test-dir build -C Release -R TrackerArticulationReattack --verbose --no-tests=error
+      - name: G3.6 offline unpitched transient evidence (generated mono PCM only)
+        run: ctest --test-dir build -C Release -R TrackerArticulationUnpitched --verbose --no-tests=error
       - name: SUB-10 native timeline bridge QA (generated audio only)
         run: ctest --test-dir build -C Release -R TrackerSub10TimelineBridge --verbose --no-tests=error
       - name: Native Style UI snapshots

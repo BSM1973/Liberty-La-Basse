@@ -12,6 +12,7 @@
 #include "AudioTrackerSlideEvidence.h"
 #include "AudioTrackerLegatoEvidence.h"
 #include "AudioTrackerReattackEvidence.h"
+#include "AudioTrackerUnpitchedEvidence.h"
 #include <chrono>
 #include <ctime>
 #if JUCE_WINDOWS
@@ -930,9 +931,9 @@ public:
    // G3.2 explicit test-only route. Read the original mono PCM only after
    // timing refinement, never modify the notes or trigger a manual articulation.
    if(articulationEvidence){
-    juce::Array<juce::var> evidenceRows,slideRows,legatoRows,reattackRows;
-    bool slideTruncated=false,legatoTruncated=false,reattackTruncated=false;
-    int reattackRegions=0,reattackUnavailable=0;
+    juce::Array<juce::var> evidenceRows,slideRows,legatoRows,reattackRows,unpitchedRows;
+    bool slideTruncated=false,legatoTruncated=false,reattackTruncated=false,unpitchedTruncated=false;
+    int reattackRegions=0,reattackUnavailable=0,unpitchedGaps=0,unpitchedUnavailable=0;
     juce::String evidenceStatus;
     if(reader->numChannels!=1)evidenceStatus="unsupported_channels";
     else if(sr<44100||sr!=double(timingTrial.rate()))evidenceStatus="unsupported_rate";
@@ -1022,6 +1023,25 @@ public:
       reattackRows.add(juce::var(row.release()));
      }
      if(timingTrial.save()!=stable)return false;
+     // G3.6: isolated non-tonal transients in source gaps. Never assign
+     // pitch, alter note segmentation or write a MIDI articulation.
+     const auto unpitched=at_evidence::scanSourceUnpitched(timingTrial,pcm.getReadPointer(0),std::size_t(total),timingTrial.rate());
+     if(!unpitched||timingTrial.save()!=stable)return false;
+     unpitchedTruncated=unpitched->truncated;unpitchedGaps=unpitched->scannedGaps;
+     unpitchedUnavailable=unpitched->unavailableGaps;
+     for(const auto& item:unpitched->candidates){
+      using at_evidence::UnpitchedKind;
+      const char* kind=item.kind==UnpitchedKind::ghostLike?"ghost_like":item.kind==UnpitchedKind::deadLike?"dead_like":"percussive_candidate";
+      auto row=std::make_unique<juce::DynamicObject>();
+      row->setProperty("previous_origin",item.previousOrigin);row->setProperty("next_origin",item.nextOrigin);
+      row->setProperty("start_tick",juce::int64(item.startTick));row->setProperty("peak_tick",juce::int64(item.peakTick));
+      row->setProperty("end_tick",juce::int64(item.endTick));row->setProperty("kind",juce::String(kind));
+      row->setProperty("peak_rms",item.peakRms);row->setProperty("noise_rms",item.noiseRms);
+      row->setProperty("roughness",item.roughness);row->setProperty("periodicity",item.periodicity);
+      row->setProperty("decay_ratio",item.decayRatio);row->setProperty("reference_rms",item.referenceRms);
+      unpitchedRows.add(juce::var(row.release()));
+     }
+     if(timingTrial.save()!=stable)return false;
      evidenceStatus="mono_offline";
     }
     root->setProperty("articulation_evidence_status",evidenceStatus);
@@ -1037,6 +1057,11 @@ public:
     root->setProperty("reattack_evidence_scanned_regions",reattackRegions);
     root->setProperty("reattack_evidence_unavailable_regions",reattackUnavailable);
     root->setProperty("reattack_evidence",reattackRows);
+    root->setProperty("unpitched_evidence_status",evidenceStatus);
+    root->setProperty("unpitched_evidence_truncated",unpitchedTruncated);
+    root->setProperty("unpitched_evidence_scanned_gaps",unpitchedGaps);
+    root->setProperty("unpitched_evidence_unavailable_gaps",unpitchedUnavailable);
+    root->setProperty("unpitched_evidence",unpitchedRows);
    }
 
   }
