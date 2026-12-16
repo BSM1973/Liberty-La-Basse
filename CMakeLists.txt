@@ -193,3 +193,11 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME TrackerArticulationFusionBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_fusion_origin.py" --exe "$<TARGET_FILE:StyleUIQA>")
   set_tests_properties(TrackerArticulationFusionBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
 endif()
+
+# G3.8: independent reference scoring and strict generated false-positive gate.
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerArticulationQualificationSelfTest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_qualification.py" --self-test)
+  add_test(NAME TrackerArticulationQualificationBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_qualification_bridge.py" --exe "$<TARGET_FILE:StyleUIQA>" --report "${CMAKE_SOURCE_DIR}/style-ui-qa/di-articulation-qualification-generated.json")
+  set_tests_properties(TrackerArticulationQualificationSelfTest PROPERTIES TIMEOUT 60)
+  set_tests_properties(TrackerArticulationQualificationBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
+endif()

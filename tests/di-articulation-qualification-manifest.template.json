@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "corpus_kind": "performed_di",
+  "clips": [
+    {
+      "id": "replace-with-unique-clip-id",
+      "file": "replace-with-authorized-mono-recording.wav",
+      "sha256": "REPLACE_WITH_RECORDING_SHA256",
+      "authorized": false,
+      "complete_annotations": false,
+      "annotation_provenance": "REPLACE_WITH_INDEPENDENT_ANNOTATOR_AND_METHOD",
+      "annotations": []
+    }
+  ]
+}

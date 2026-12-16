@@ -73,6 +73,22 @@ int main(){
   UnpitchedScan clash;clash.candidates={{1,2,tick(1.002),tick(1.010),tick(1.017),UnpitchedKind::percussiveCandidate,.15,.001,1.5,.1,.2,0.}};
   const auto linkedGap=fuseSourceArticulations(t,123,*origins,none,links,{},clash);
   if(!require(linkedGap&&linkedGap->items.size()==3&&linkedGap->items[2].reason==FusionReason::linkConflict,"transition gap conflict"))return 18;
+  // G3.8 regression: a complete positive slide must beat higher-coverage
+  // partial windows on either side of an intermediate original note.
+  Timeline glide;if(!glide.reset(tick(3),{{tick(.1),tick(.5),40,80,1,false},
+   {tick(.5),tick(.8),42,80,2,false},{tick(.8),tick(1.2),44,80,3,false}},rate))return 19;
+  auto go=OriginEvidence::analyse(glide,127,pcm.data(),pcm.size(),rate);
+  if(!go)return 20;
+  SlideScan parts;parts.candidates={{1,2,40,42,tick(.3),tick(.7),{SlideKind::ascending,200,140,.99,40}},
+   {2,3,42,44,tick(.6),tick(1.1),{SlideKind::ascending,200,140,.98,40}},
+   {1,3,40,44,tick(.3),tick(1.1),{SlideKind::ascending,400,300,.87,40}}};
+  const auto whole=fuseSourceArticulations(glide,127,*go,parts,{},{},{});
+  if(!require(whole&&whole->items.size()==3&&whole->items[0].reason==FusionReason::duplicate&&
+     whole->items[1].reason==FusionReason::duplicate&&whole->items[2].reason==FusionReason::retained,"complete slide wins subgroups"))return 21;
+  parts.candidates.pop_back();
+  const auto distinct=fuseSourceArticulations(glide,127,*go,parts,{},{},{});
+  if(!require(distinct&&distinct->items.size()==2&&distinct->items[0].reason==FusionReason::retained&&
+     distinct->items[1].reason==FusionReason::retained,"distinct adjacent slides remain independent"))return 22;
   // A real PCM path through every current detector, then the fusion,
   // with independent vibrato and non-tonal excitation in the same import.
   auto mixed=pcm;std::mt19937 rng(636);std::uniform_real_distribution<double> random(-1,1);

@@ -103,14 +103,20 @@ inline std::optional<FusionScan> fuseSourceArticulations(const at_timeline::Time
   rows.push_back({kind,FusionDetector::unpitched,i,a,b,c.startTick,c.endTick,c.peakTick,
      fusion_detail::strength(.5*(1.-c.periodicity)+.5*(1.-c.decayRatio))});
  }
- // Strongest same-family candidate wins an overlap, with stable source-index
+ // Complete slide groups, then strongest same-family candidate win overlap, with stable source-index
  // tie breaking. Cross-family choices use explicit rules, never score races.
  if(out.incomplete){for(auto& r:rows)r.reason=FusionReason::incompleteInput;return out;}
  std::vector<std::size_t> order(rows.size());
  for(std::size_t i=0;i<rows.size();++i)order[i]=i;
  auto priority=[](FusionDetector d){switch(d){case FusionDetector::slide:return 0;case FusionDetector::reattack:return 1;case FusionDetector::legato:return 2;case FusionDetector::vibrato:return 3;case FusionDetector::unpitched:return 4;}return 5;};
  std::sort(order.begin(),order.end(),[&](std::size_t a,std::size_t b){
-  const auto& x=rows[a];const auto& y=rows[b];return std::tuple(priority(x.detector),-x.strength,x.sourceIndex)<std::tuple(priority(y.detector),-y.strength,y.sourceIndex);
+  const auto& x=rows[a];const auto& y=rows[b];
+  // G3.8: a positive complete slide group takes precedence over its
+  // positive subgroups, even when a shorter subgroup has higher coverage.
+  // Non-overlapping source transitions remain independent.
+  const auto extent=[](const FusionItem& r){return r.detector==FusionDetector::slide?r.lastOrigin-r.firstOrigin:0;};
+  return std::tuple(priority(x.detector),-extent(x),-x.strength,x.sourceIndex)<
+         std::tuple(priority(y.detector),-extent(y),-y.strength,y.sourceIndex);
  });
  const Tick near=Tick(timeline.rate())*256*35/1000;
  std::vector<std::size_t> retained;

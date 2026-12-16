@@ -47,6 +47,8 @@ jobs:
         run: ctest --test-dir build -C Release -R TrackerArticulationUnpitched --verbose --no-tests=error
       - name: G3.7 offline articulation fusion evidence (generated mono PCM only)
         run: ctest --test-dir build -C Release -R TrackerArticulationFusion --verbose --no-tests=error
+      - name: G3.8 strict independent articulation qualification (generated audio only)
+        run: ctest --test-dir build -C Release -R TrackerArticulationQualification --verbose --no-tests=error
       - name: SUB-10 native timeline bridge QA (generated audio only)
         run: ctest --test-dir build -C Release -R TrackerSub10TimelineBridge --verbose --no-tests=error
       - name: Native Style UI snapshots
