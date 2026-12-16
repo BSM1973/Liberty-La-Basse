@@ -232,7 +232,8 @@ def evaluate(manifest_path, exe):
         preds, suppressed = extract_predictions(report, rate, frames)
         metrics = score(labels, preds, rate)
         results.append({"id": ident, "sha256": digest, "sample_rate": rate, "frames": frames,
-                        "annotations": len(labels), "retained": len(preds), "suppressed": suppressed, **metrics})
+                        "annotations": len(labels), "reference": labels, "fusion_audit": report["fusion_evidence"],
+                        "retained": len(preds), "suppressed": suppressed, **metrics})
     return {"schema": 1, "corpus_kind": manifest["corpus_kind"], "manifest_sha256": sha256(manifest_path),
             "executable_sha256": sha256(exe), "point_tolerance_ms": POINT_TOLERANCE_MS,
             "interval_reference_min_coverage": .5, "interval_prediction_min_coverage": .25,

@@ -112,10 +112,32 @@ int main(){
   if(!require(fused&&fused->items.size()==2&&fused->items[0].kind==FusionKind::vibrato&&
      fused->items[1].kind==FusionKind::percussive&&fused->items[0].reason==FusionReason::retained&&
      fused->items[1].reason==FusionReason::retained&&real.save()==realState,"actual mixed PCM fusion"))return 17;
+  // G3.9: same immutable source and mixed gestures under polarity inversion
+  // and modest global gain changes. No detector thresholds are adjusted.
+  for(float gain:{-1.f,.8f,-1.2f}){
+   auto transformed=mixed;
+   for(auto& x:transformed)x*=gain;
+   auto O=OriginEvidence::analyse(real,126,transformed.data(),transformed.size(),rate);
+   auto S=scanSourceSlides(real,transformed.data(),transformed.size(),rate);
+   if(!O||!S)return 23;
+   auto L=scanSourceLegato(real,transformed.data(),transformed.size(),rate,&*S);
+   auto R=scanSourceReattacks(real,transformed.data(),transformed.size(),rate);
+   auto U=scanSourceUnpitched(real,transformed.data(),transformed.size(),rate);
+   if(!L||!R||!U)return 24;
+   auto F=fuseSourceArticulations(real,126,*O,*S,*L,*R,*U);
+   if(!require(F&&!F->incomplete&&F->items.size()==fused->items.size()&&real.save()==realState,
+                "G3.9 polarity/gain accounting"))return 25;
+   for(std::size_t i=0;i<F->items.size();++i){
+    const auto& a=F->items[i];const auto& b=fused->items[i];
+    if(!require(a.kind==b.kind&&a.reason==b.reason&&a.firstOrigin==b.firstOrigin&&
+                a.lastOrigin==b.lastOrigin&&std::abs(a.eventTick-b.eventTick)<=tick(.002),
+                "G3.9 polarity/gain gesture identity"))return 26;
+   }
+  }
   Timeline empty;if(!empty.reset(tick(3),{},rate))return 13;
   auto noOrigins=OriginEvidence::analyse(empty,125,pcm.data(),pcm.size(),rate);
   auto noEvents=fuseSourceArticulations(empty,125,*noOrigins,{},{},{},{});
   if(!require(noEvents&&noEvents->items.empty()&&!fuseSourceArticulations(empty,126,*noOrigins,{},{},{},{}),"empty source session"))return 14;
  }
- std::cout<<"G3.7 fusion: "<<checks<<" deterministic checks at four rates; no note mutations or calibrated probabilities\n";
+ std::cout<<"G3.9 fusion: "<<checks<<" deterministic checks at four rates; no note mutations or calibrated probabilities\n";
 }

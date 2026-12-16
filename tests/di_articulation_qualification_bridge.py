@@ -47,7 +47,7 @@ def build_manifest(folder):
                           "annotations": labels})
     manifest = folder / "manifest.json"
     manifest.write_text(json.dumps({"schema": 1, "corpus_kind": "generated", "clips": clips}, indent=2),
-                        encoding="utf-8")
+                        encoding="utf-8", newline="\n")
     return manifest
 
 
@@ -70,6 +70,9 @@ def main():
     require(len(result["clips"]) == 44 and all(m["by_kind"][kind]["tp"] == len(RATES) for kind in KINDS)
             and m["tp"] == 36 and m["fp"] == m["fn"] == 0,
             "G3.8 strict one-to-one generated gate failed; inspect report")
+    require(m["localized_matches"] == m["localized_within_10ms"] == 24,
+            "G3.9 regression: all 24 generated point references must remain within 10 ms")
+    print("G3.9 GENERATED POINT TIMING PASS (24/24 within 10 ms; not SUB-10 certification)")
     print("G3.8 GENERATED QUALIFICATION PASS; NO HUMAN PERFORMANCE CERTIFICATION")
 
 

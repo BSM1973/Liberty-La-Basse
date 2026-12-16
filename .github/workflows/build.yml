@@ -49,6 +49,12 @@ jobs:
         run: ctest --test-dir build -C Release -R TrackerArticulationFusion --verbose --no-tests=error
       - name: G3.8 strict independent articulation qualification (generated audio only)
         run: ctest --test-dir build -C Release -R TrackerArticulationQualification --verbose --no-tests=error
+      - name: Archive G3.9 generated articulation audit for cross-platform comparison
+        uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Audit-${{ matrix.arch }}
+          path: style-ui-qa/di-articulation-qualification-generated.json
+          if-no-files-found: error
       - name: SUB-10 native timeline bridge QA (generated audio only)
         run: ctest --test-dir build -C Release -R TrackerSub10TimelineBridge --verbose --no-tests=error
       - name: Native Style UI snapshots
@@ -125,4 +131,34 @@ jobs:
         with:
           name: La-Basse-Hybrid-Preview-EXPERIMENTAL-${{ matrix.arch }}
           path: build/LaBasse_artefacts/Release/
+          if-no-files-found: error
+
+  articulation-cross-platform:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: G3.9 comparator self-test
+        run: python tests/di_articulation_compare.py --self-test
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Audit-macOS-ARM64
+          path: articulation-audit/mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Audit-Windows-x64
+          path: articulation-audit/windows
+      - name: G3.9 strict cross-platform generated articulation concordance
+        run: >-
+          python tests/di_articulation_compare.py
+          --mac articulation-audit/mac/di-articulation-qualification-generated.json
+          --windows articulation-audit/windows/di-articulation-qualification-generated.json
+          --report articulation-audit/di-articulation-cross-platform.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Cross-Platform-G39
+          path: articulation-audit/di-articulation-cross-platform.json
           if-no-files-found: error
