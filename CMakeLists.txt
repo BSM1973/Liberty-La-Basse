@@ -183,3 +183,13 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME TrackerArticulationUnpitchedBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_unpitched_origin.py" --exe "$<TARGET_FILE:StyleUIQA>")
   set_tests_properties(TrackerArticulationUnpitchedBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1500)
 endif()
+
+# G3.7: combined source-only articulation evidence arbitration.
+add_executable(ArticulationFusionQA tests/ArticulationFusionQA.cpp)
+target_compile_features(ArticulationFusionQA PRIVATE cxx_std_20)
+add_test(NAME TrackerArticulationFusionUnit COMMAND ArticulationFusionQA)
+set_tests_properties(TrackerArticulationFusionUnit PROPERTIES TIMEOUT 180)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerArticulationFusionBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_fusion_origin.py" --exe "$<TARGET_FILE:StyleUIQA>")
+  set_tests_properties(TrackerArticulationFusionBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
+endif()

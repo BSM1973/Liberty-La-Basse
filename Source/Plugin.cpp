@@ -13,6 +13,7 @@
 #include "AudioTrackerLegatoEvidence.h"
 #include "AudioTrackerReattackEvidence.h"
 #include "AudioTrackerUnpitchedEvidence.h"
+#include "AudioTrackerFusionEvidence.h"
 #include <chrono>
 #include <ctime>
 #if JUCE_WINDOWS
@@ -931,7 +932,8 @@ public:
    // G3.2 explicit test-only route. Read the original mono PCM only after
    // timing refinement, never modify the notes or trigger a manual articulation.
    if(articulationEvidence){
-    juce::Array<juce::var> evidenceRows,slideRows,legatoRows,reattackRows,unpitchedRows;
+    juce::Array<juce::var> evidenceRows,slideRows,legatoRows,reattackRows,unpitchedRows,fusionRows;
+    bool fusionIncomplete=false;
     bool slideTruncated=false,legatoTruncated=false,reattackTruncated=false,unpitchedTruncated=false;
     int reattackRegions=0,reattackUnavailable=0,unpitchedGaps=0,unpitchedUnavailable=0;
     juce::String evidenceStatus;
@@ -1042,6 +1044,38 @@ public:
       unpitchedRows.add(juce::var(row.release()));
      }
      if(timingTrial.save()!=stable)return false;
+     // G3.7: arbitrate positive evidence without re-running detectors or
+     // touching source notes, manual marks, timings or the MIDI bridge.
+     const auto fusion=at_evidence::fuseSourceArticulations(timingTrial,analysisSession,*evidence,*slides,*legato,*reattacks,*unpitched);
+     if(!fusion||timingTrial.save()!=stable)return false;
+     fusionIncomplete=fusion->incomplete;
+     for(const auto& item:fusion->items){
+      using at_evidence::FusionKind;using at_evidence::FusionDetector;using at_evidence::FusionReason;
+      const char* kind="vibrato";switch(item.kind){
+       case FusionKind::vibrato:break;
+       case FusionKind::slideUp:kind="slide_up";break;case FusionKind::slideDown:kind="slide_down";break;
+       case FusionKind::linkUp:kind="link_up";break;case FusionKind::linkDown:kind="link_down";break;
+       case FusionKind::reattack:kind="reattack";break;case FusionKind::ghostLike:kind="ghost_like";break;
+       case FusionKind::deadLike:kind="dead_like";break;case FusionKind::percussive:kind="percussive_candidate";break;
+      }
+      const char* detector="vibrato";switch(item.detector){
+       case FusionDetector::vibrato:break;case FusionDetector::slide:detector="slide";break;
+       case FusionDetector::legato:detector="legato";break;case FusionDetector::reattack:detector="reattack";break;
+       case FusionDetector::unpitched:detector="unpitched";break;
+      }
+      const char* reason="retained";switch(item.reason){
+       case FusionReason::retained:break;case FusionReason::incompleteInput:reason="incomplete_input";break;
+       case FusionReason::slideConflict:reason="slide_conflict";break;case FusionReason::reattackConflict:reason="reattack_conflict";break;
+       case FusionReason::linkConflict:reason="link_conflict";break;case FusionReason::duplicate:reason="duplicate";break;
+      }
+      auto row=std::make_unique<juce::DynamicObject>();
+      row->setProperty("kind",juce::String(kind));row->setProperty("detector",juce::String(detector));
+      row->setProperty("source_index",int(item.sourceIndex));row->setProperty("first_origin",item.firstOrigin);row->setProperty("last_origin",item.lastOrigin);
+      row->setProperty("start_tick",juce::int64(item.startTick));row->setProperty("end_tick",juce::int64(item.endTick));row->setProperty("event_tick",juce::int64(item.eventTick));
+      row->setProperty("strength",item.strength);row->setProperty("reason",juce::String(reason));row->setProperty("retained",item.reason==FusionReason::retained);
+      fusionRows.add(juce::var(row.release()));
+     }
+     if(timingTrial.save()!=stable)return false;
      evidenceStatus="mono_offline";
     }
     root->setProperty("articulation_evidence_status",evidenceStatus);
@@ -1062,6 +1096,10 @@ public:
     root->setProperty("unpitched_evidence_scanned_gaps",unpitchedGaps);
     root->setProperty("unpitched_evidence_unavailable_gaps",unpitchedUnavailable);
     root->setProperty("unpitched_evidence",unpitchedRows);
+    root->setProperty("fusion_evidence_status",evidenceStatus);
+    root->setProperty("fusion_evidence_incomplete",fusionIncomplete);
+    root->setProperty("fusion_evidence_strength_calibrated",false);
+    root->setProperty("fusion_evidence",fusionRows);
    }
 
   }

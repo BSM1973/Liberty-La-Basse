@@ -63,6 +63,7 @@ public:
   const auto& a=entry->source;
   return {entry,n.start==a.start&&n.end==a.end&&n.pitch==a.pitch,n.manualArt>=0};
  }
+ bool matchesSource(const at_timeline::Timeline& t,std::uint64_t id)const{return matches(t,id);}
  std::size_t size()const{return rows.size();}
 };
 }
