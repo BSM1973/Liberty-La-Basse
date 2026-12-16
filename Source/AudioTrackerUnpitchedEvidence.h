@@ -22,7 +22,7 @@ struct UnpitchedScan {
  bool truncated=false;
 };
 namespace unpitched_detail {
-struct Frame{int start=0,end=0;double rms=0;};
+struct EnvelopeFrame{int start=0,end=0;double rms=0;};
 inline double sum(const std::vector<double>& p,int a,int b){return p[std::size_t(b)]-p[std::size_t(a)];}
 inline double quantile(std::vector<double> v,double q){
  if(v.empty())return 0.;
@@ -52,7 +52,6 @@ inline double periodicity(const std::vector<double>& x,int a,int b,double sr){
 
 inline std::optional<UnpitchedScan> scanSourceUnpitched(const at_timeline::Timeline& timeline,
                                      const float* pcm,std::size_t count,int rate){
- using namespace unpitched_detail;
  using at_timeline::Tick;
  if(!pcm||rate<44100||rate>192000||timeline.rate()!=rate||
     count==0||count>std::size_t(rate)*30||timeline.length()!=Tick(count)*256||
@@ -78,7 +77,7 @@ inline std::optional<UnpitchedScan> scanSourceUnpitched(const at_timeline::Timel
  auto toStart=[&](Tick t){return int((t+Tick(dec)*256-1)/(Tick(dec)*256));};
  auto toEnd=[&](Tick t){return int(t/(Tick(dec)*256));};
  auto toTick=[&](int i){return Tick(i)*dec*256;};
- auto rms=[&](int a,int b){return std::sqrt(std::max(0.,sum(power,a,b)/double(b-a)));};
+ auto rms=[&](int a,int b){return std::sqrt(std::max(0.,unpitched_detail::sum(power,a,b)/double(b-a)));};
  auto reference=[&](const at_timeline::Note* note,Tick edge){
   if(!note||note->ambiguous||note->pitch<23||note->pitch>76)return 0.;
   const Tick distance=std::min(std::abs(edge-note->start),std::abs(edge-note->end));
@@ -97,13 +96,13 @@ inline std::optional<UnpitchedScan> scanSourceUnpitched(const at_timeline::Timel
   if(hi<=lo)continue;
   ++out.scannedGaps;
   if(hi-lo<2*quiet+width+int(sr*.012)){++out.unavailableGaps;continue;}
-  std::vector<Frame> frames;
+  std::vector<unpitched_detail::EnvelopeFrame> frames;
   std::vector<double> levels;
   for(int k=lo;k+width<=hi;k+=hop){
    const double value=rms(k,k+width);
    frames.push_back({k,k+width,value});levels.push_back(value);
   }
-  const double floor=quantile(levels,.20);
+  const double floor=unpitched_detail::quantile(levels,.20);
   const double low=std::max(.0025,3.*floor),high=std::max(.005,5.*floor);
   // Hysteresis with at most 4 ms of internal dropout. Long active spans
   // are not divided artificially into individual musical events.
@@ -127,13 +126,13 @@ inline std::optional<UnpitchedScan> scanSourceUnpitched(const at_timeline::Timel
    const double early=rms(a,a+quarter),late=rms(b-quarter,b);
    const double decay=late/std::max(early,1e-9);
    if(decay>.65)continue;
-   const double rough=sum(diff,a,b)/std::max(sum(power,a,b),1e-12);
+   const double rough=unpitched_detail::sum(diff,a,b)/std::max(unpitched_detail::sum(power,a,b),1e-12);
    if(rough<.12||rough>3.9)continue;
-   const double periodic=periodicity(x,a,b,sr);
+   const double periodic=unpitched_detail::periodicity(x,a,b,sr);
    if(periodic>.76)continue;
    // A narrowband/ringing component can sometimes hide beneath an attack.
    // Check both the full event and its post-attack interval when long enough.
-   if(b-k>int(sr*.025)&&periodicity(x,k,b,sr)>.80)continue;
+   if(b-k>int(sr*.025)&&unpitched_detail::periodicity(x,k,b,sr)>.80)continue;
    const auto start=toTick(a),end=toTick(b),peakTick=toTick(k);
    const double ref=std::max(reference(previous,start),reference(next,end));
    auto kind=UnpitchedKind::percussiveCandidate;

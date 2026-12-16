@@ -1,3 +1,8 @@
+// Mirror Plugin.cpp QA include order: catch collisions between detector headers.
+#include "../Source/AudioTrackerOriginEvidence.h"
+#include "../Source/AudioTrackerSlideEvidence.h"
+#include "../Source/AudioTrackerLegatoEvidence.h"
+#include "../Source/AudioTrackerReattackEvidence.h"
 #include "../Source/AudioTrackerUnpitchedEvidence.h"
 #include <iostream>
 #include <limits>
