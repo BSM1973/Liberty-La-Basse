@@ -1,0 +1,120 @@
+#include "../Source/AudioTrackerReattackEvidence.h"
+#include <iostream>
+#include <limits>
+#include <random>
+using namespace at_evidence;
+using namespace at_timeline;
+enum Fixture { repeat, phaseRepeat, softRepeat, steady, fade, tremolo, vibrato, click, differentPitch, silence, noise, detached };
+static std::vector<float> make(int rate,int pitch,Fixture mode,double at=.22,double level=.20){
+ constexpr double pi=3.14159265358979323846;
+ std::vector<float> pcm(std::size_t(rate)*44/100);
+ double phase=0;
+ std::mt19937 rng(535);std::uniform_real_distribution<double> random(-1,1);
+ for(std::size_t i=0;i<pcm.size();++i){
+  const double t=double(i)/rate,d=t-at;
+  const bool active=d>=0;
+  double note=pitch+(mode==vibrato?.35*std::sin(2*pi*5*t):0.)+(mode==differentPitch&&active?3:0);
+  phase+=2*pi*440*std::pow(2.,(note-69)/12.)/rate;
+  double gain=level*(1.-.15*t/.44),offset=0.;
+  if(active&&(mode==repeat||mode==phaseRepeat||mode==softRepeat||mode==differentPitch||mode==detached)){
+   gain*=1.+(mode==softRepeat?.75:1.75)*std::exp(-d/.065);
+   if(mode==phaseRepeat)offset=1.6;
+  }
+  if(mode==fade)gain*=1.+1.8*std::clamp((d+.07)/.14,0.,1.);
+  if(mode==tremolo)gain*=1.+.38*std::sin(2*pi*5*t);
+  if(mode==detached&&d<0&&d>-.060)gain=0.;
+  if(mode==silence||mode==noise)gain=0.;
+  double x=gain*(std::sin(phase+offset)+.28*std::sin(2*(phase+offset)));
+  if(active&&d<.014&&(mode==repeat||mode==phaseRepeat||mode==softRepeat||mode==differentPitch))
+   x+=level*.7*std::exp(-d/.004)*random(rng);
+  if(active&&d<.002&&mode==click)x+=level*1.1*random(rng);
+  if(mode!=silence)x+=(mode==noise?level:.001*level)*random(rng);
+  pcm[i]=float(x);
+ }
+ return pcm;
+}
+int main(){
+ int positive=0,negative=0;
+ for(int rate:{44100,48000,96000,192000})for(int pitch:{28,40,52,64})for(double level:{.08,.24})for(double at:{.21,.23}){
+  for(Fixture mode:{repeat,phaseRepeat,softRepeat,steady,fade,tremolo,vibrato,click,differentPitch,silence,noise,detached}){
+   auto pcm=make(rate,pitch,mode,at,level);
+   auto r=analyseReattacks(pcm.data(),pcm.size(),rate,pitch,std::size_t(rate)*17/100,std::size_t(rate)*27/100);
+   const bool expected=mode==repeat||mode==phaseRepeat||mode==softRepeat;
+   if(expected)++positive;else ++negative;
+   if(!r||!r->searchable||r->truncated||r->events.size()!=std::size_t(expected)||
+      (expected&&std::abs(double(r->events[0].sample)/rate-at)>.025)){
+    std::cerr<<"Mismatch rate="<<rate<<" pitch="<<pitch<<" level="<<level<<" at="<<at<<" fixture="<<mode<<" events="<<(r?r->events.size():999);
+    if(r)for(auto e:r->events)std::cerr<<" time="<<double(e.sample)/rate<<" ratio="<<e.energyRatio<<" contrast="<<e.periodContrast<<" rough="<<e.roughnessRatio;
+    std::cerr<<'\n';return 1;
+   }
+  }
+ }
+ for(int rate:{44100,48000,96000,192000}){
+  auto pcm=make(rate,40,repeat);
+  const Tick end=Tick(pcm.size())*256,middle=Tick(rate)*256*22/100;
+  const Notes pair{{0,middle,40,88,1,false},{middle,end,40,80,2,false}};
+  Timeline t;if(!t.reset(end,pair,rate))return 2;
+  const auto original=t.save();const auto samples=pcm;
+  const auto scan=scanSourceReattacks(t,pcm.data(),pcm.size(),rate);
+  if(!scan||scan->truncated||scan->candidates.size()!=1||t.save()!=original||pcm!=samples)return 3;
+  const auto& event=scan->candidates.front();
+  if(event.firstOrigin!=1||event.lastOrigin!=2||event.pitch!=40||event.eventTick<=event.startTick||event.eventTick>=event.endTick)return 4;
+  if(!t.setNoteProperties(1,43,91,8))return 5;
+  const auto edited=t.save();
+  const auto again=scanSourceReattacks(t,pcm.data(),pcm.size(),rate);
+  if(!again||again->candidates.size()!=1||again->candidates[0].eventTick!=event.eventTick||
+     t.save()!=edited||t.current()[1].manualArt!=8||t.source()!=pair)return 6;
+  if(!t.reset(end,{{0,end,40,90,1,false}},rate))return 7;
+  const auto interior=scanSourceReattacks(t,pcm.data(),pcm.size(),rate);
+  if(!interior||interior->candidates.size()!=1||interior->candidates[0].firstOrigin!=1||interior->candidates[0].lastOrigin!=1)return 8;
+  // Separate same-pitch notes with a long gap must not be interpreted
+  // as a renewed attack on a continuous string.
+  const Tick gap=Tick(rate)*256*45/1000;
+  if(!t.reset(end,{{0,middle-gap,40,90,1,false},{middle+gap,end,40,90,2,false}},rate))return 12;
+  const auto separated=scanSourceReattacks(t,pcm.data(),pcm.size(),rate);
+  if(!separated||!separated->candidates.empty())return 13;
+  // Verify a full interior scan (not a preselected attack window) and two
+  // distinct attacks in one immutable source note.
+  auto twice=samples;twice.insert(twice.end(),samples.begin(),samples.end());
+  if(!t.reset(Tick(twice.size())*256,{{0,Tick(twice.size())*256,40,90,1,false}},rate))return 14;
+  const auto multiple=scanSourceReattacks(t,twice.data(),twice.size(),rate);
+  // The artificial concatenation seam can itself look like an excitation;
+  // demand the two controlled attacks and report any extra candidate.
+  if(!multiple||multiple->candidates.size()!=2||
+     std::abs(double(multiple->candidates[0].eventTick)/(rate*256.)-.22)>.025||
+     std::abs(double(multiple->candidates[1].eventTick)/(rate*256.)-.66)>.025)return 15;
+  const auto tooShort=analyseReattacks(samples.data(),std::size_t(rate)*5/100,rate,40,0,10);
+  if(!tooShort||tooShort->searchable||!tooShort->events.empty())return 18;
+  auto bad=pair;bad[0].ambiguous=true;bad[1].ambiguous=true;
+  if(!t.reset(end,bad,rate))return 9;
+  const auto skipped=scanSourceReattacks(t,pcm.data(),pcm.size(),rate);
+  if(!skipped||!skipped->candidates.empty()||skipped->scannedRegions!=0)return 10;
+  pcm[0]=std::numeric_limits<float>::quiet_NaN();
+  if(scanSourceReattacks(t,pcm.data(),pcm.size(),rate)||scanSourceReattacks(t,nullptr,pcm.size(),rate)||
+     scanSourceReattacks(t,samples.data(),samples.size()-1,rate)||scanSourceReattacks(t,samples.data(),samples.size(),rate/2)||
+     analyseReattacks(samples.data(),samples.size(),rate,12,0,10)||
+     analyseReattacks(samples.data(),samples.size(),rate,40,10,5))return 11;
+ }
+ // Long dense import proves the cap is explicit and the scan terminates.
+ {
+  constexpr int rate=44100,pitch=64;
+  constexpr double pi=3.14159265358979323846;
+  std::vector<float> dense(std::size_t(rate)*28);
+  std::mt19937 rng(311);std::uniform_real_distribution<double> random(-1,1);
+  double phase=0.;
+  for(std::size_t i=0;i<dense.size();++i){
+   const auto age=double(i%(rate/10))/rate;
+   phase+=2*pi*440*std::pow(2.,(pitch-69)/12.)/rate;
+   const double gain=.18*(1.+2.*std::exp(-age/.018));
+   dense[i]=float(gain*(std::sin(phase)+.28*std::sin(2*phase))+
+                  (age<.008?.12*std::exp(-age/.003)*random(rng):0.));
+  }
+  Timeline timeline;const auto end=Tick(dense.size())*256;
+  if(!timeline.reset(end,{{0,end,pitch,90,1,false}},rate))return 16;
+  const auto full=scanSourceReattacks(timeline,dense.data(),dense.size(),rate);
+  if(!full||!full->truncated||full->candidates.size()!=256){
+   std::cerr<<"Cap mismatch: "<<(full?full->candidates.size():0)<<'\n';return 17;
+  }
+ }
+ std::cout<<"G3.5 generated PCM: "<<positive+negative<<" cases, "<<positive<<" renewed attacks, "<<negative<<" controls; provenance at four rates\n";
+}

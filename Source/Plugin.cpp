@@ -11,6 +11,7 @@
 #include "AudioTrackerOriginEvidence.h"
 #include "AudioTrackerSlideEvidence.h"
 #include "AudioTrackerLegatoEvidence.h"
+#include "AudioTrackerReattackEvidence.h"
 #include <chrono>
 #include <ctime>
 #if JUCE_WINDOWS
@@ -929,8 +930,9 @@ public:
    // G3.2 explicit test-only route. Read the original mono PCM only after
    // timing refinement, never modify the notes or trigger a manual articulation.
    if(articulationEvidence){
-    juce::Array<juce::var> evidenceRows,slideRows,legatoRows;
-    bool slideTruncated=false,legatoTruncated=false;
+    juce::Array<juce::var> evidenceRows,slideRows,legatoRows,reattackRows;
+    bool slideTruncated=false,legatoTruncated=false,reattackTruncated=false;
+    int reattackRegions=0,reattackUnavailable=0;
     juce::String evidenceStatus;
     if(reader->numChannels!=1)evidenceStatus="unsupported_channels";
     else if(sr<44100||sr!=double(timingTrial.rate()))evidenceStatus="unsupported_rate";
@@ -1000,6 +1002,26 @@ public:
       legatoRows.add(juce::var(row.release()));
      }
      if(timingTrial.save()!=stable)return false;
+     // G3.5: renewed excitation at a constant pitch, including interior
+     // events not segmented into distinct notes. This export cannot edit timing.
+     const auto reattacks=at_evidence::scanSourceReattacks(timingTrial,pcm.getReadPointer(0),std::size_t(total),timingTrial.rate());
+     if(!reattacks||timingTrial.save()!=stable)return false;
+     reattackTruncated=reattacks->truncated;reattackRegions=reattacks->scannedRegions;
+     reattackUnavailable=reattacks->unavailableRegions;
+     for(const auto& item:reattacks->candidates){
+      const auto& v=item.evidence;auto row=std::make_unique<juce::DynamicObject>();
+      row->setProperty("first_origin",item.firstOrigin);row->setProperty("last_origin",item.lastOrigin);
+      row->setProperty("pitch",item.pitch);
+      row->setProperty("start_tick",juce::int64(item.startTick));row->setProperty("end_tick",juce::int64(item.endTick));
+      row->setProperty("event_tick",juce::int64(item.eventTick));
+      row->setProperty("kind",juce::String("renewed_attack"));
+      row->setProperty("scope",juce::String(item.firstOrigin==item.lastOrigin?"interior":"boundary"));
+      row->setProperty("energy_ratio",v.energyRatio);row->setProperty("period_contrast",v.periodContrast);
+      row->setProperty("roughness_ratio",v.roughnessRatio);row->setProperty("pre_residual",v.preResidual);
+      row->setProperty("post_residual",v.postResidual);
+      reattackRows.add(juce::var(row.release()));
+     }
+     if(timingTrial.save()!=stable)return false;
      evidenceStatus="mono_offline";
     }
     root->setProperty("articulation_evidence_status",evidenceStatus);
@@ -1010,6 +1032,11 @@ public:
     root->setProperty("legato_evidence_status",evidenceStatus);
     root->setProperty("legato_evidence_truncated",legatoTruncated);
     root->setProperty("legato_evidence",legatoRows);
+    root->setProperty("reattack_evidence_status",evidenceStatus);
+    root->setProperty("reattack_evidence_truncated",reattackTruncated);
+    root->setProperty("reattack_evidence_scanned_regions",reattackRegions);
+    root->setProperty("reattack_evidence_unavailable_regions",reattackUnavailable);
+    root->setProperty("reattack_evidence",reattackRows);
    }
 
   }

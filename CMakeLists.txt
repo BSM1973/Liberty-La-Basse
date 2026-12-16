@@ -163,3 +163,13 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME TrackerArticulationLegatoBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_legato_origin.py" --exe "$<TARGET_FILE:StyleUIQA>")
   set_tests_properties(TrackerArticulationLegatoBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1500)
 endif()
+
+# G3.5: same-pitch renewed attack evidence, without note/timing mutation.
+add_executable(ArticulationReattackQA tests/ArticulationReattackQA.cpp)
+target_compile_features(ArticulationReattackQA PRIVATE cxx_std_20)
+add_test(NAME TrackerArticulationReattackUnit COMMAND ArticulationReattackQA)
+set_tests_properties(TrackerArticulationReattackUnit PROPERTIES TIMEOUT 180)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerArticulationReattackBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_reattack_origin.py" --exe "$<TARGET_FILE:StyleUIQA>")
+  set_tests_properties(TrackerArticulationReattackBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1500)
+endif()
