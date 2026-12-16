@@ -201,3 +201,10 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(TrackerArticulationQualificationSelfTest PROPERTIES TIMEOUT 60)
   set_tests_properties(TrackerArticulationQualificationBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
 endif()
+
+# G3.10: real detector composition on generated PCM with independently
+# scheduled immutable source-note timelines (not a native-import benchmark).
+add_executable(ArticulationMixedPhraseQA tests/ArticulationMixedPhraseQA.cpp)
+target_compile_features(ArticulationMixedPhraseQA PRIVATE cxx_std_20)
+add_test(NAME TrackerArticulationMixedPhraseUnit COMMAND ArticulationMixedPhraseQA)
+set_tests_properties(TrackerArticulationMixedPhraseUnit PROPERTIES TIMEOUT 240)

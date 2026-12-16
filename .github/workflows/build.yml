@@ -55,6 +55,8 @@ jobs:
           name: La-Basse-Articulation-Audit-${{ matrix.arch }}
           path: style-ui-qa/di-articulation-qualification-generated.json
           if-no-files-found: error
+      - name: G3.10 mixed articulation source PCM (generated source timelines only)
+        run: ctest --test-dir build -C Release -R TrackerArticulationMixedPhrase --verbose --no-tests=error
       - name: SUB-10 native timeline bridge QA (generated audio only)
         run: ctest --test-dir build -C Release -R TrackerSub10TimelineBridge --verbose --no-tests=error
       - name: Native Style UI snapshots
