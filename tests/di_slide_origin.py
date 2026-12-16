@@ -75,6 +75,10 @@ def inspect(exe, path, rate, expected_from, expected_to, is_glide):
                     (c["excursion_cents"] > 0) == (c["to_pitch"] > c["from_pitch"]) and
                     100 <= c["transition_ms"] <= 500.01, "direction/timing mismatch")
     positives = [c for c in candidates if c["kind"] in ("ascending", "descending")]
+    for link in report["legato_evidence"]:
+        if link["kind"] in ("ascending_link", "descending_link"):
+            require(not any(c["first_origin"] <= link["first_origin"] and c["last_origin"] >= link["last_origin"]
+                            for c in positives), "link conflicts with positive slide")
     if is_glide:
         expected_kind = "ascending" if expected_to > expected_from else "descending"
         require(any(c["kind"] == expected_kind and c["from_pitch"] == expected_from and

@@ -10,6 +10,7 @@
 #ifdef STYLE_UI_QA
 #include "AudioTrackerOriginEvidence.h"
 #include "AudioTrackerSlideEvidence.h"
+#include "AudioTrackerLegatoEvidence.h"
 #include <chrono>
 #include <ctime>
 #if JUCE_WINDOWS
@@ -928,8 +929,8 @@ public:
    // G3.2 explicit test-only route. Read the original mono PCM only after
    // timing refinement, never modify the notes or trigger a manual articulation.
    if(articulationEvidence){
-    juce::Array<juce::var> evidenceRows,slideRows;
-    bool slideTruncated=false;
+    juce::Array<juce::var> evidenceRows,slideRows,legatoRows;
+    bool slideTruncated=false,legatoTruncated=false;
     juce::String evidenceStatus;
     if(reader->numChannels!=1)evidenceStatus="unsupported_channels";
     else if(sr<44100||sr!=double(timingTrial.rate()))evidenceStatus="unsupported_rate";
@@ -971,6 +972,33 @@ public:
       row->setProperty("transition_ms",v.transitionMs);row->setProperty("coverage",v.coverage);row->setProperty("frames",v.frames);
       slideRows.add(juce::var(row.release()));
      }
+     // G3.4: conservative low-attack pitch links between original notes.
+     // Known continuous slide groups veto a conflicting pair-level hypothesis.
+     const auto legato=at_evidence::scanSourceLegato(timingTrial,pcm.getReadPointer(0),std::size_t(total),timingTrial.rate(),&*slides);
+     if(!legato||timingTrial.save()!=stable)return false;
+     legatoTruncated=legato->truncated;
+     for(const auto& item:legato->candidates){
+      const auto& v=item.evidence;using at_evidence::LegatoKind;using at_evidence::LegatoReason;
+      const char* kind=v.kind==LegatoKind::ascendingLink?"ascending_link":v.kind==LegatoKind::descendingLink?"descending_link":v.kind==LegatoKind::noLinkEvidence?"no_link_evidence":"unavailable";
+      const char* reason="insufficient_evidence";
+      switch(v.reason){
+       case LegatoReason::insufficientEvidence:break;
+       case LegatoReason::smoothGlide:reason="smooth_glide";break;
+       case LegatoReason::separated:reason="separated";break;
+       case LegatoReason::newAttack:reason="new_attack";break;
+       case LegatoReason::unstablePitch:reason="unstable_pitch";break;
+       case LegatoReason::linked:reason="linked";break;
+       case LegatoReason::slideOverlap:reason="slide_overlap";break;
+      }
+      auto row=std::make_unique<juce::DynamicObject>();
+      row->setProperty("first_origin",item.firstOrigin);row->setProperty("last_origin",item.lastOrigin);
+      row->setProperty("from_pitch",item.fromPitch);row->setProperty("to_pitch",item.toPitch);
+      row->setProperty("start_tick",juce::int64(item.startTick));row->setProperty("end_tick",juce::int64(item.endTick));
+      row->setProperty("boundary_tick",juce::int64(item.boundaryTick));row->setProperty("kind",juce::String(kind));row->setProperty("reason",juce::String(reason));
+      row->setProperty("transition_ms",v.transitionMs);row->setProperty("coverage",v.coverage);row->setProperty("frames",v.frames);
+      row->setProperty("attack_ratio",v.attackRatio);row->setProperty("energy_ratio",v.energyRatio);
+      legatoRows.add(juce::var(row.release()));
+     }
      if(timingTrial.save()!=stable)return false;
      evidenceStatus="mono_offline";
     }
@@ -979,6 +1007,9 @@ public:
     root->setProperty("slide_evidence_status",evidenceStatus);
     root->setProperty("slide_evidence_truncated",slideTruncated);
     root->setProperty("slide_evidence",slideRows);
+    root->setProperty("legato_evidence_status",evidenceStatus);
+    root->setProperty("legato_evidence_truncated",legatoTruncated);
+    root->setProperty("legato_evidence",legatoRows);
    }
 
   }

@@ -24,12 +24,14 @@ def inspect(exe, audio, rate, channels, vibrato_expected):
     notes = candidate["timing_experiment_notes"]
     entries = candidate["articulation_evidence"]
     status = candidate["articulation_evidence_status"]
+    require(candidate["legato_evidence_status"] == status and candidate["legato_evidence_truncated"] is False,
+            "unexpected legato scan status")
     require(candidate["slide_evidence_status"] == status and candidate["slide_evidence_truncated"] is False,
             "unexpected slide scan status")
     require(not any(c["kind"] in ("ascending", "descending") for c in candidate["slide_evidence"]),
             "vibrato, steady or separated notes confused with slide")
     if channels != 1:
-        require(status == "unsupported_channels" and entries == [] and candidate["slide_evidence"] == [], "stereo must abstain")
+        require(status == "unsupported_channels" and entries == [] and candidate["slide_evidence"] == [] and candidate["legato_evidence"] == [], "stereo must abstain")
         return
     require(status == "mono_offline" and len(entries) == len(notes), "evidence accounting")
     for k, (entry, note) in enumerate(zip(entries, notes), 1):

@@ -153,3 +153,13 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME TrackerArticulationSlideBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_slide_origin.py" --exe "$<TARGET_FILE:StyleUIQA>")
   set_tests_properties(TrackerArticulationSlideBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1500)
 endif()
+
+# G3.4: low-attack source pitch links compatible with hammer-on/pull-off.
+add_executable(ArticulationLegatoQA tests/ArticulationLegatoQA.cpp)
+target_compile_features(ArticulationLegatoQA PRIVATE cxx_std_20)
+add_test(NAME TrackerArticulationLegatoUnit COMMAND ArticulationLegatoQA)
+set_tests_properties(TrackerArticulationLegatoUnit PROPERTIES TIMEOUT 180)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerArticulationLegatoBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_legato_origin.py" --exe "$<TARGET_FILE:StyleUIQA>")
+  set_tests_properties(TrackerArticulationLegatoBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1500)
+endif()

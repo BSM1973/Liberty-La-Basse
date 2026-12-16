@@ -39,6 +39,8 @@ jobs:
         run: ctest --test-dir build -C Release -R TrackerArticulationOrigin --verbose --no-tests=error
       - name: G3.3 offline slide evidence (generated mono PCM only)
         run: ctest --test-dir build -C Release -R TrackerArticulationSlide --verbose --no-tests=error
+      - name: G3.4 offline low-attack pitch link evidence (generated mono PCM only)
+        run: ctest --test-dir build -C Release -R TrackerArticulationLegato --verbose --no-tests=error
       - name: SUB-10 native timeline bridge QA (generated audio only)
         run: ctest --test-dir build -C Release -R TrackerSub10TimelineBridge --verbose --no-tests=error
       - name: Native Style UI snapshots
