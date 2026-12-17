@@ -195,12 +195,13 @@ def native_report(exe, path):
     require(baseline.get("analysis_mode") == "adaptive_blocks_fast_qa", "unexpected baseline mode")
     for k in ("analysis_mode", "sample_rate", "duration_ms", "notes", "timeline_notes",
               "short_recovery_notes", "timing_experiment_notes", "timeline_duration_ticks",
-              "timeline_midi_bridge_notes", "timeline_song_editor_verified"):
+              "timeline_midi_bridge_notes", "timeline_song_editor_verified",
+              "qa_quiet_partition", "qa_core_boundaries_samples"):
         require(baseline[k] == report[k], "note/MIDI regression: " + k)
     return report
 
 
-def evaluate(manifest_path, exe):
+def evaluate(manifest_path, exe, include_diagnostics=False):
     manifest_path = Path(manifest_path).resolve()
     exe = Path(exe).resolve()
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -234,6 +235,12 @@ def evaluate(manifest_path, exe):
         results.append({"id": ident, "sha256": digest, "sample_rate": rate, "frames": frames,
                         "annotations": len(labels), "reference": labels, "fusion_audit": report["fusion_evidence"],
                         "retained": len(preds), "suppressed": suppressed, **metrics})
+        if include_diagnostics:
+            results[-1]["source_diagnostics"] = {k: report[k] for k in (
+                "qa_quiet_partition", "qa_core_boundaries_samples", "blocks", "max_bin_ms",
+                "timing_experiment_notes", "articulation_evidence", "slide_evidence",
+                "legato_evidence", "reattack_evidence", "unpitched_evidence")}
+
     return {"schema": 1, "corpus_kind": manifest["corpus_kind"], "manifest_sha256": sha256(manifest_path),
             "executable_sha256": sha256(exe), "point_tolerance_ms": POINT_TOLERANCE_MS,
             "interval_reference_min_coverage": .5, "interval_prediction_min_coverage": .25,

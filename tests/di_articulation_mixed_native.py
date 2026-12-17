@@ -191,15 +191,17 @@ def main():
         return
     require(args.exe and args.report, "--exe and --report are required")
     with tempfile.TemporaryDirectory() as tmp:
-        result = evaluate(build_mixed_manifest(Path(tmp)), args.exe)
+        result = evaluate(build_mixed_manifest(Path(tmp)), args.exe, include_diagnostics=True)
     result["suite"] = "G3.11-mixed-native"
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     for c in result["clips"]:
         print(f"G3.11 {c['id']}: reference={c['annotations']} matched={len(c['matched'])} "
               f"FP={len(c['false_positives'])} FN={len(c['missing'])} suppressed={c['suppressed']}")
+        print("G3.11 partition", c["id"], c["source_diagnostics"]["qa_quiet_partition"], c["source_diagnostics"]["qa_core_boundaries_samples"])
         if c["false_positives"] or c["missing"]:
             print(json.dumps({"false_positives": c["false_positives"], "missing": c["missing"]}))
+            print(json.dumps(c["source_diagnostics"], separators=(",", ":")))
     print(json.dumps(result["metrics"], indent=2))
     strict_gate(result)
     print("G3.11 NATIVE MIXED GENERATED PASS; NO HUMAN PERFORMANCE CERTIFICATION")

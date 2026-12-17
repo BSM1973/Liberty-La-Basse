@@ -217,3 +217,9 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(TrackerArticulationMixedNativeSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 120)
   set_tests_properties(TrackerArticulationMixedNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
 endif()
+
+# G3.11 correction: bounded silence-aware QA partition planner.
+add_executable(ArticulationQuietPartitionQA tests/ArticulationQuietPartitionQA.cpp)
+target_compile_features(ArticulationQuietPartitionQA PRIVATE cxx_std_20)
+add_test(NAME TrackerArticulationMixedNativeQuietPartitionUnit COMMAND ArticulationQuietPartitionQA)
+set_tests_properties(TrackerArticulationMixedNativeQuietPartitionUnit PROPERTIES TIMEOUT 120)

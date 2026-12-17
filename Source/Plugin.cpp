@@ -14,6 +14,7 @@
 #include "AudioTrackerReattackEvidence.h"
 #include "AudioTrackerUnpitchedEvidence.h"
 #include "AudioTrackerFusionEvidence.h"
+#include "AudioTrackerQuietPartition.h"
 #include <chrono>
 #include <ctime>
 #if JUCE_WINDOWS
@@ -196,7 +197,7 @@ public:
 #endif
 #if defined(STYLE_UI_QA) || defined(LIBERTY_AT_HYBRID_PREVIEW)
  struct ATDenseRow{double start,end,contextStart,contextEnd;int pitch,velocity,hint,score,cents;bool clipped;int contextHint=-1,contextScore=0;};
- struct ATDenseResult{int shortRecovered=0;std::vector<ATDenseRow> notes;int blocks=0,seams=0,ambiguous=0,frames=0,supported=0,vetoEnergy=0,vetoContext=0;double maxBin=0;};
+ struct ATDenseResult{int shortRecovered=0;std::vector<ATDenseRow> notes;int blocks=0,seams=0,ambiguous=0,frames=0,supported=0,vetoEnergy=0,vetoContext=0;double maxBin=0;std::vector<std::int64_t> qaCoreBoundaries;bool qaQuietPartition=false;};
  static int atDenseBlockCount(juce::int64 samples,double rate){return samples<=2.0*rate?1:int(std::ceil(samples/(1.5*rate)));}
  // Shared offline block analysis: disjoint cores own timestamps, overlapping margins supply context.
  bool atAnalyseDense(juce::AudioFormatReader& source,const juce::String& name,bool guarded,bool fast,bool qaReset,ATDenseResult& result){
@@ -205,6 +206,21 @@ public:
   const auto total=reader->lengthInSamples;
   const int blocks=atDenseBlockCount(total,sr);
   const auto margin=juce::int64(std::llround(sr*.250));
+  // G3.11 correction: keep the original equal-core block budget but avoid
+  // cutting long mono QA phrases through a voiced gesture when a complete
+  // quiet partition exists. Production/preview import, one/two-block
+  // analyses, thresholds and ambiguity fallback are unchanged.
+  auto& cores=result.qaCoreBoundaries;
+#ifdef STYLE_UI_QA
+  for(int i=0;i<=blocks;++i)cores.push_back(total*i/blocks);
+  if(qaReset&&guarded&&blocks>=3&&reader->numChannels==1&&sr>=44100&&sr<=192000&&sr==std::round(sr)){
+   juce::AudioBuffer<float> original(1,int(total));original.clear();
+   if(reader->read(&original,0,int(total),0,true,false)){
+    const auto plan=at_evidence::quietDensePartition(original.getReadPointer(0),total,int(sr),blocks);
+    if(!plan.empty()&&plan!=cores){cores=plan;result.qaQuietPartition=true;}
+   }
+  }
+#endif
   auto& notes=result.notes;notes.reserve(256);auto& seams=result.seams;auto& ambiguous=result.ambiguous;auto& frames=result.frames;auto& supported=result.supported;auto& vetoEnergy=result.vetoEnergy;auto& vetoContext=result.vetoContext;result.blocks=blocks;
   // A short envelope dip near a core boundary may be masked by a 5 ms
   // grid. Only use this additional veto in the upper bass register, where
@@ -242,7 +258,7 @@ public:
   auto& maxBin=result.maxBin;
   if(qaReset)atReset();
   for(int b=0;b<blocks;++b){
-   const auto coreStart=total*b/blocks,coreEnd=total*(b+1)/blocks;
+   const auto coreStart=cores.empty()?total*b/blocks:juce::int64(cores[std::size_t(b)]),coreEnd=cores.empty()?total*(b+1)/blocks:juce::int64(cores[std::size_t(b+1)]);
    const auto start=juce::jmax(juce::int64(0),coreStart-margin),end=juce::jmin(total,coreEnd+margin);
    const auto length=end-start;
    if(length<256)return false;
@@ -637,6 +653,8 @@ public:
   }
   const double cpuEnd=qaProcessCpuMs();
   auto root=std::make_unique<juce::DynamicObject>();root->setProperty("analysis_mode",fast?"adaptive_blocks_fast_qa":guarded?"adaptive_blocks_guarded_qa":"adaptive_blocks_qa");root->setProperty("duration_ms",1000.0*total/sr);root->setProperty("sample_rate",juce::roundToInt(sr));
+  juce::Array<juce::var> qaCoreBoundaries;for(auto boundary:dense.qaCoreBoundaries)qaCoreBoundaries.add(juce::var(juce::int64(boundary)));
+  root->setProperty("qa_quiet_partition",dense.qaQuietPartition);root->setProperty("qa_core_boundaries_samples",qaCoreBoundaries);
   root->setProperty("blocks",blocks);root->setProperty("frames",frames);root->setProperty("max_bin_ms",maxBin);root->setProperty("seam_merges",seams);root->setProperty("ambiguous_seam_merges",ambiguous);root->setProperty("supported_seam_merges",supported);root->setProperty("seam_energy_vetoes",vetoEnergy);root->setProperty("seam_context_vetoes",vetoContext);
   root->setProperty("analysis_wall_ms",std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-beginTime).count());
   root->setProperty("analysis_process_cpu_ms",cpuStart>=0&&cpuEnd>=cpuStart?juce::var(cpuEnd-cpuStart):juce::var());
