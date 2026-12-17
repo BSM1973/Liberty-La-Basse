@@ -208,3 +208,12 @@ add_executable(ArticulationMixedPhraseQA tests/ArticulationMixedPhraseQA.cpp)
 target_compile_features(ArticulationMixedPhraseQA PRIVATE cxx_std_20)
 add_test(NAME TrackerArticulationMixedPhraseUnit COMMAND ArticulationMixedPhraseQA)
 set_tests_properties(TrackerArticulationMixedPhraseUnit PROPERTIES TIMEOUT 240)
+
+# G3.11: end-to-end native mixed-phrase import; reference labels only,
+# no supplied source note timeline.
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerArticulationMixedNativeSelfTest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_mixed_native.py" --self-test)
+  add_test(NAME TrackerArticulationMixedNativeBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_mixed_native.py" --exe "$<TARGET_FILE:StyleUIQA>" --report "${CMAKE_SOURCE_DIR}/style-ui-qa/di-articulation-mixed-native-generated.json")
+  set_tests_properties(TrackerArticulationMixedNativeSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 120)
+  set_tests_properties(TrackerArticulationMixedNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
+endif()
