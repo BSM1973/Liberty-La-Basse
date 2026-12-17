@@ -96,6 +96,14 @@ jobs:
             style-ui-qa/di-articulation-mixed-native-generated.json
             style-ui-qa/di-articulation-robust-native-generated.json
           if-no-files-found: error
+      - name: G3.14 strict negative articulation controls (generated only)
+        run: ctest --test-dir build -C Release -R TrackerArticulationNegative --verbose --no-tests=error
+      - name: Archive G3.14 native negative audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Negative-Audit-${{ matrix.arch }}
+          path: style-ui-qa/di-articulation-negative-native-generated.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -197,4 +205,24 @@ jobs:
         with:
           name: La-Basse-Articulation-Cross-Platform-G313
           path: mixed-audit/di-articulation-mixed-cross-platform.json
+          if-no-files-found: error
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Negative-Audit-macOS-ARM64
+          path: negative-audit/mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Negative-Audit-Windows-x64
+          path: negative-audit/windows
+      - name: G3.14 strict negative cross-platform concordance
+        run: >-
+          python tests/di_articulation_negative.py
+          --mac negative-audit/mac/di-articulation-negative-native-generated.json
+          --windows negative-audit/windows/di-articulation-negative-native-generated.json
+          --report negative-audit/di-articulation-negative-cross-platform.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Cross-Platform-G314
+          path: negative-audit/di-articulation-negative-cross-platform.json
           if-no-files-found: error

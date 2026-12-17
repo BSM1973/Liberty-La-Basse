@@ -234,3 +234,16 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(TrackerArticulationRobustNativeSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 180)
   set_tests_properties(TrackerArticulationRobustNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
 endif()
+
+# G3.14: adversarial negative controls, independently scheduled source notes
+# and native import without supplied notes. Preserve every positive gate.
+add_executable(ArticulationNegativeQA tests/ArticulationNegativeQA.cpp)
+target_compile_features(ArticulationNegativeQA PRIVATE cxx_std_20)
+add_test(NAME TrackerArticulationNegativeSourceUnit COMMAND ArticulationNegativeQA)
+set_tests_properties(TrackerArticulationNegativeSourceUnit PROPERTIES TIMEOUT 240)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerArticulationNegativeNativeSelfTest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_negative.py" --self-test)
+  add_test(NAME TrackerArticulationNegativeNativeBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_negative.py" --exe "$<TARGET_FILE:StyleUIQA>" --report "${CMAKE_SOURCE_DIR}/style-ui-qa/di-articulation-negative-native-generated.json")
+  set_tests_properties(TrackerArticulationNegativeNativeSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 120)
+  set_tests_properties(TrackerArticulationNegativeNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
+endif()
