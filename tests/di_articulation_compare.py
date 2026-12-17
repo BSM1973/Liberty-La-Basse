@@ -21,7 +21,8 @@ def hash_string(s):
     return isinstance(s, str) and len(s) == 64 and all(c in "0123456789abcdef" for c in s)
 
 
-def checked(report):
+def checked(report, expected=None, positives=36, points=24):
+    expected = expected if expected is not None else {k: (r, (v,)) for k, (r, v) in EXPECTED.items()}
     require(report.get("schema") == 1 and report.get("corpus_kind") == "generated" and
             report.get("human_performance_certified") is False and report.get("strength_calibrated") is False,
             "only explicitly non-certified generated reports are accepted")
@@ -34,8 +35,8 @@ def checked(report):
     seen_hashes = set()
     for c in report["clips"]:
         ident = c["id"]
-        require(ident in EXPECTED and ident not in clips, "unknown or duplicate clip: " + ident)
-        rate, kind = EXPECTED[ident]
+        require(ident in expected and ident not in clips, "unknown or duplicate clip: " + ident)
+        rate, sequence = expected[ident]
         frames = c["frames"]
         require(c["sample_rate"] == rate and type(frames) is int and 256 <= frames <= 30 * rate,
                 "invalid PCM geometry: " + ident)
@@ -43,7 +44,7 @@ def checked(report):
         seen_hashes.add(c["sha256"])
         labels = validate_labels(c["reference"], frames)
         require(c["annotations"] == len(labels) and
-                [x["kind"] for x in labels] == ([kind] if kind in KINDS else []), "wrong reference: " + ident)
+                [x["kind"] for x in labels] == [kind for kind in sequence if kind in KINDS], "wrong reference: " + ident)
         rows = c["fusion_audit"]
         require(isinstance(rows, list) and len(rows) <= 5120, "invalid audit list")
         keys = set()
@@ -68,16 +69,16 @@ def checked(report):
         for key, value in recalc.items():
             require(c[key] == json.loads(json.dumps(value)), "inconsistent score: " + ident + " " + key)
         clips[ident] = c
-    require(set(clips) == set(EXPECTED), "incomplete generated corpus")
+    require(set(clips) == set(expected), "incomplete generated corpus")
     m = summarize(list(clips.values()))
     require(report["metrics"] == m, "aggregate metrics do not match clip scores")
-    require(m["tp"] == 36 and m["fp"] == m["fn"] == 0 and
-            m["localized_matches"] == m["localized_within_10ms"] == 24, "strict G3.9 gate failed")
+    require(m["tp"] == positives and m["fp"] == m["fn"] == 0 and
+            m["localized_matches"] == m["localized_within_10ms"] == points, "strict generated timing gate failed")
     return clips
 
 
-def compare(mac, windows):
-    a, b = checked(mac), checked(windows)
+def compare(mac, windows, expected=None, positives=36, points=24):
+    a, b = (checked(report, expected, positives, points) for report in (mac, windows))
     require(mac["manifest_sha256"] == windows["manifest_sha256"], "manifest hashes differ")
     max_point, max_window, rows_checked = 0., 0., 0
     for ident in sorted(a):

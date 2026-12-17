@@ -136,7 +136,7 @@ def strict_gate(result):
                 clip["retained"] == len(kinds), "mixed articulation mismatch: " + clip["id"])
     m = result["metrics"]
     require(m["tp"] == sum(POSITIVES.values()) and m["fp"] == m["fn"] == 0 and
-            m["localized_matches"] == POINTS and
+            m["localized_matches"] == m["localized_within_10ms"] == POINTS and
             all(m["by_kind"][kind]["tp"] == POSITIVES[kind] for kind in KINDS),
             "mixed articulation aggregate mismatch")
 

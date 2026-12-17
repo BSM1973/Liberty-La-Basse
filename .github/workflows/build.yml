@@ -88,6 +88,14 @@ jobs:
         run: ctest --test-dir build -C Release -R TrackerArticulationMixedNative --verbose --no-tests=error
       - name: G3.12 close and continuous articulation robustness (generated audio only)
         run: ctest --test-dir build -C Release -R TrackerArticulationRobust --verbose --no-tests=error
+      - name: Archive G3.13 mixed and robust native audit reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Mixed-Audit-${{ matrix.arch }}
+          path: |
+            style-ui-qa/di-articulation-mixed-native-generated.json
+            style-ui-qa/di-articulation-robust-native-generated.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -167,4 +175,26 @@ jobs:
         with:
           name: La-Basse-Articulation-Cross-Platform-G39
           path: articulation-audit/di-articulation-cross-platform.json
+          if-no-files-found: error
+
+      - name: G3.13 mixed comparator self-test
+        run: python tests/di_articulation_mixed_compare.py --self-test
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Mixed-Audit-macOS-ARM64
+          path: mixed-audit/mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Mixed-Audit-Windows-x64
+          path: mixed-audit/windows
+      - name: G3.13 strict mixed and robust native concordance
+        run: >-
+          python tests/di_articulation_mixed_compare.py
+          --mac mixed-audit/mac
+          --windows mixed-audit/windows
+          --report mixed-audit/di-articulation-mixed-cross-platform.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Cross-Platform-G313
+          path: mixed-audit/di-articulation-mixed-cross-platform.json
           if-no-files-found: error
