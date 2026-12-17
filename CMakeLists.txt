@@ -257,3 +257,13 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(TrackerArticulationDynamicNativeSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 180)
   set_tests_properties(TrackerArticulationDynamicNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800 DEPENDS TrackerArticulationQualificationBridge)
 endif()
+
+# G3.16: exact source translation and native sample-coordinate robustness.
+add_test(NAME TrackerArticulationTranslatedSourceUnit COMMAND ArticulationMixedPhraseQA --translated)
+set_tests_properties(TrackerArticulationTranslatedSourceUnit PROPERTIES TIMEOUT 240)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerArticulationTranslatedNativeSelfTest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_translated.py" --self-test)
+  add_test(NAME TrackerArticulationTranslatedNativeBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_translated.py" --exe "$<TARGET_FILE:StyleUIQA>" --baseline "${CMAKE_SOURCE_DIR}/style-ui-qa/di-articulation-qualification-generated.json" --report "${CMAKE_SOURCE_DIR}/style-ui-qa/di-articulation-translated-native-generated.json")
+  set_tests_properties(TrackerArticulationTranslatedNativeSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 180)
+  set_tests_properties(TrackerArticulationTranslatedNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800 DEPENDS TrackerArticulationQualificationBridge)
+endif()

@@ -103,7 +103,7 @@ struct Phrase {
  }
 };
 
-bool run(int rate,int variant,bool robust=false,float globalGain=1.f){
+bool run(int rate,int variant,bool robust=false,float globalGain=1.f, std::size_t offset=0, std::vector<FusionItem>* audit=nullptr){
  Phrase p{rate};p.rest(.20+variant*.037);
  std::vector<Gesture> order{Gesture::vibrato,Gesture::slideUp,Gesture::click,Gesture::linkDown,Gesture::reattack,
    Gesture::ghost,Gesture::steady,Gesture::slideDown,Gesture::linkUp,Gesture::dead,Gesture::percussive,Gesture::reattack};
@@ -125,6 +125,13 @@ bool run(int rate,int variant,bool robust=false,float globalGain=1.f){
    if(n.end<=e.event)e.first=n.origin;
    if(n.start>e.event){e.last=n.origin;break;}
   }
+ }
+ // G3.16: translate every source coordinate by the exact inserted samples.
+ if(offset){
+  const Tick delta=Tick(offset)*256;
+  p.pcm.insert(p.pcm.begin(),offset,0.f);
+  for(auto& n:p.notes){n.start+=delta;n.end+=delta;}
+  for(auto& e:p.expected){e.start+=delta;e.end+=delta;if(e.event)e.event+=delta;}
  }
  Timeline t;
  if(!t.reset(p.pos(),p.notes,rate))return false;
@@ -186,7 +193,8 @@ bool run(int rate,int variant,bool robust=false,float globalGain=1.f){
  const auto edited=t.save();
  auto after=fuseSourceArticulations(t,session,*o,*s,*l,*r,*u);
  if(!after||after->items!=f->items||t.save()!=edited||t.source()!=p.notes)return false;
- std::cout<<(globalGain!=1.f?"G3.15 ":robust?"G3.12 ":"G3.10 ")<<rate<<" variant="<<variant<<" gain="<<globalGain<<": "<<p.expected.size()<<" matched; 0 FP, 0 FN; "<<f->items.size()<<" audit rows; "<<suppressed<<" suppressed; "<<localized<<"/7 localized within 10 ms; max reference point error="
+ if(audit)*audit=f->items;
+ std::cout<<(offset?"G3.16 ":globalGain!=1.f?"G3.15 ":robust?"G3.12 ":"G3.10 ")<<rate<<" variant="<<variant<<" gain="<<globalGain<<": "<<p.expected.size()<<" matched; 0 FP, 0 FN; "<<f->items.size()<<" audit rows; "<<suppressed<<" suppressed; "<<localized<<"/7 localized within 10 ms; max reference point error="
           <<double(maxPointError)*1000/(rate*256.)<<" ms\n";
  return true;
 }
@@ -233,6 +241,36 @@ bool continuous(int rate,int direction){
 }
 }
 int main(int argc,char** argv){
+ if(argc==2&&std::string(argv[1])=="--translated"){
+  double largestPoint=0.,largestWindow=0.;
+  for(int rate:{44100,48000,96000,192000}){
+   std::vector<FusionItem> base;
+   if(!run(rate,0,true,1.f,0,&base))return 5;
+   for(int ms:{13,37,79}){
+    // +/- fractional-decimator offsets, not aligned to analysis frames.
+    const std::size_t offset=std::size_t(std::llround(rate*ms/1000.))+1;
+    const Tick delta=Tick(offset)*256;
+    std::vector<FusionItem> shifted;
+    if(!run(rate,0,true,1.f,offset,&shifted)||shifted.size()!=base.size())return 6;
+    for(std::size_t i=0;i<base.size();++i){
+     const auto& a=base[i];const auto& b=shifted[i];
+     const double scale=1000./(rate*256.);
+     const double point=std::abs(b.eventTick-(a.eventTick?a.eventTick+delta:0))*scale;
+     const double window=std::max(std::abs(b.startTick-a.startTick-delta),std::abs(b.endTick-a.endTick-delta))*scale;
+     if(a.kind!=b.kind||a.detector!=b.detector||a.reason!=b.reason||a.sourceIndex!=b.sourceIndex||
+        a.firstOrigin!=b.firstOrigin||a.lastOrigin!=b.lastOrigin||std::abs(a.strength-b.strength)>2||
+        point>2.||window>4.){
+      std::cerr<<"G3.16 shifted audit mismatch rate="<<rate<<" offset="<<offset<<" row="<<i
+               <<" point="<<point<<" window="<<window<<" strength="<<a.strength<<","<<b.strength<<'\n';return 7;
+     }
+     largestPoint=std::max(largestPoint,point);largestWindow=std::max(largestWindow,window);
+    }
+   }
+  }
+  std::cout<<"G3.16 TRANSLATED SOURCE PASS: 120 translated references, 84/84 points within 10 ms; max relative point drift="
+           <<largestPoint<<" ms, window drift="<<largestWindow<<" ms; generated only\n";
+  return 0;
+ }
  if(argc==2&&std::string(argv[1])=="--dynamic"){
   for(int rate:{44100,48000,96000,192000}){
    int variant=0;

@@ -112,6 +112,14 @@ jobs:
           name: La-Basse-Articulation-Dynamic-Audit-${{ matrix.arch }}
           path: style-ui-qa/di-articulation-dynamic-native-generated.json
           if-no-files-found: error
+      - name: G3.16 exact sample translation articulation robustness (generated only)
+        run: ctest --test-dir build -C Release -R TrackerArticulationTranslated --verbose --no-tests=error
+      - name: Archive G3.16 translated native audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Translated-Audit-${{ matrix.arch }}
+          path: style-ui-qa/di-articulation-translated-native-generated.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -253,4 +261,24 @@ jobs:
         with:
           name: La-Basse-Articulation-Cross-Platform-G315
           path: dynamic-audit/di-articulation-dynamic-cross-platform.json
+          if-no-files-found: error
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Translated-Audit-macOS-ARM64
+          path: translated-audit/mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Translated-Audit-Windows-x64
+          path: translated-audit/windows
+      - name: G3.16 strict translated cross-platform concordance
+        run: >-
+          python tests/di_articulation_translated.py
+          --mac translated-audit/mac/di-articulation-translated-native-generated.json
+          --windows translated-audit/windows/di-articulation-translated-native-generated.json
+          --report translated-audit/di-articulation-translated-cross-platform.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Cross-Platform-G316
+          path: translated-audit/di-articulation-translated-cross-platform.json
           if-no-files-found: error
