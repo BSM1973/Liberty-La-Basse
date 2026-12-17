@@ -28,11 +28,25 @@ int main(){
   if(plan.size()!=5)return 5;
   for(int k=0;k<=4;++k)if(plan[std::size_t(k)]!=I(pcm.size())*k/4)return 6;
   ++checks;
+  // G3.12: a continuous first gesture makes its nominal seam unavoidable.
+  // The second seam can nevertheless move to a verified quiet interval.
+  pcm.assign(std::size_t(sample(4.2)),.2f);
+  for(I i=sample(2.88);i<sample(3.04);++i)pcm[std::size_t(i)]=0.f;
+  plan=quietDensePartition(pcm.data(),pcm.size(),rate,3);
+  if(plan.size()!=4||plan[1]!=I(pcm.size())/3||plan[2]<sample(2.92)||plan[2]>sample(3.00))return 9;
+  for(std::size_t k=1;k<plan.size();++k)
+   if(std::min(I(pcm.size()),plan[k]+sample(.25))-std::max<I>(0,plan[k-1]-sample(.25))>I(rate)*2048/1000)return 10;
+  ++checks;
+  // A short quiet crossing must not be used, even if it is near a seam.
+  std::fill(pcm.begin(),pcm.end(),.2f);
+  for(I i=sample(2.98);i<sample(3.02);++i)pcm[std::size_t(i)]=0.f;
+  if(!quietDensePartition(pcm.data(),pcm.size(),rate,3).empty())return 11;
+  ++checks;
   // Unsupported scope, non-finite content, insufficient quiet context.
   if(!quietDensePartition(pcm.data(),pcm.size(),rate,2).empty())return 7;
   pcm[0]=std::numeric_limits<float>::quiet_NaN();
   if(!quietDensePartition(pcm.data(),pcm.size(),rate,4).empty())return 8;
   ++checks;
  }
- std::cout<<"G3.11 quiet partition: "<<checks<<" deterministic checks at four rates\n";
+ std::cout<<"G3.12 quiet partition: "<<checks<<" deterministic checks at four rates\n";
 }

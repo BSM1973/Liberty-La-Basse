@@ -7,6 +7,7 @@ in the fixture construction and are never inferred from Tracker output.
 import argparse
 from collections import Counter
 import json
+import struct
 from pathlib import Path
 import tempfile
 import wave
@@ -64,7 +65,24 @@ def shift_labels(labels, offset):
     return shifted
 
 
-def build_mixed_manifest(folder):
+ROBUST_GAP_SECONDS = .50
+
+
+def perturb_pcm(data, ordinal):
+    """Integer PCM gain and bounded deterministic noise; no timing changes."""
+    gain = (90, 110, 100)[ordinal % 3]
+    seed = 31211 + ordinal
+    out = bytearray()
+    for (sample,) in struct.iter_unpack("<h", data):
+        seed = (1664525 * seed + 1013904223) & 0xffffffff
+        noise = (seed >> 16) % 11 - 5
+        value = (sample * gain + 50) // 100 + noise
+        require(-32768 <= value <= 32767, "robust PCM would clip")
+        out.extend(struct.pack("<h", value))
+    return bytes(out)
+
+
+def build_mixed_manifest(folder, robust=False):
     folder.mkdir(parents=True, exist_ok=True)
     source_folder = folder / "components"
     source_folder.mkdir()
@@ -73,18 +91,21 @@ def build_mixed_manifest(folder):
     clips = []
     for ident, (rate, sequence) in EXPECTED.items():
         pcm = bytearray(round(rate * LEAD_SECONDS) * 2)
-        gap = bytes(round(rate * GAP_SECONDS) * 2)
+        gap = bytes(round(rate * (ROBUST_GAP_SECONDS if robust else GAP_SECONDS)) * 2)
         annotations = []
         segments = []
-        for kind in sequence:
+        for ordinal, kind in enumerate(sequence):
             source = by_id[f"{rate}-{kind}"]
             source_path = source_folder / source["file"]
             require(sha256(source_path) == source["sha256"], "component hash mismatch")
             data = read_pcm(source_path, rate)
+            if robust:
+                data = perturb_pcm(data, ordinal)
             offset = len(pcm) // 2
             annotations.extend(shift_labels(source["annotations"], offset))
             segments.append({"kind": kind, "component_sha256": source["sha256"],
-                             "start_sample": offset, "frames": len(data) // 2})
+                             "start_sample": offset, "frames": len(data) // 2,
+                             **({"gain_percent": (90, 110, 100)[ordinal % 3], "noise_peak_pcm16": 5} if robust else {})})
             pcm.extend(data)
             pcm.extend(gap)
         path = folder / (ident + ".wav")
@@ -120,13 +141,13 @@ def strict_gate(result):
             "mixed articulation aggregate mismatch")
 
 
-def self_test():
+def self_test(robust=False):
     # Verify the generated input/annotation geometry, not acoustic performance.
     from di_articulation_qualification import score, summarize
     import copy
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        manifest = json.loads(build_mixed_manifest(folder).read_text(encoding="utf-8"))
+        manifest = json.loads(build_mixed_manifest(folder, robust).read_text(encoding="utf-8"))
         require(len(manifest["clips"]) == 24 and sum(len(c["annotations"]) for c in manifest["clips"]) == 40
                 and POINTS == 28, "unexpected fixture count")
         require(len({c["sha256"] for c in manifest["clips"]}) == 24, "duplicate WAVs")
@@ -142,15 +163,18 @@ def self_test():
             offset = round(rate * LEAD_SECONDS)
             require([s["kind"] for s in c["components"]] == list(sequence), "component order mismatch")
             require(not any(data[:offset*2]), "initial silence corrupted")
-            for segment in c["components"]:
+            for ordinal, segment in enumerate(c["components"]):
                 src = source[f"{rate}-{segment['kind']}"]
                 pcm = read_pcm(folder / "components" / src["file"], rate)
                 require(segment["start_sample"] == offset and segment["frames"] == len(pcm) // 2 and
                         segment["component_sha256"] == src["sha256"], "component offset/hash mismatch")
                 end = offset + len(pcm) // 2
-                require(data[offset*2:end*2] == pcm, "component PCM altered")
+                expected_pcm = perturb_pcm(pcm, ordinal) if robust else pcm
+                if robust:
+                    require(expected_pcm != pcm and segment["gain_percent"] == (90, 110, 100)[ordinal % 3], "robust transform missing")
+                require(data[offset*2:end*2] == expected_pcm, "component PCM altered")
                 ref.extend(shift_labels(src["annotations"], offset))
-                offset = end + round(rate * GAP_SECONDS)
+                offset = end + round(rate * (ROBUST_GAP_SECONDS if robust else GAP_SECONDS))
                 require(not any(data[end*2:offset*2]), "gap not silent")
             require(offset * 2 == len(data) and c["annotations"] == ref, "annotation or duration drift")
             validate_labels(ref, len(data)//2)
@@ -177,34 +201,36 @@ def self_test():
                 pass
             else:
                 raise AssertionError("strict gate accepted " + key)
-    print("G3.11 fixture/gate self-test PASS: 24 mixed WAVs, 40 references, 28 point events; no native recognition measured")
+    print(("G3.12" if robust else "G3.11") + " fixture/gate self-test PASS: 24 mixed WAVs, 40 references, 28 point events; no native recognition measured")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--robust", action="store_true")
     parser.add_argument("--exe", type=Path)
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     if args.self_test:
-        self_test()
+        self_test(args.robust)
         return
     require(args.exe and args.report, "--exe and --report are required")
     with tempfile.TemporaryDirectory() as tmp:
-        result = evaluate(build_mixed_manifest(Path(tmp)), args.exe, include_diagnostics=True)
-    result["suite"] = "G3.11-mixed-native"
+        result = evaluate(build_mixed_manifest(Path(tmp), args.robust), args.exe, include_diagnostics=True)
+    stage = "G3.12" if args.robust else "G3.11"
+    result["suite"] = stage + ("-robust-native" if args.robust else "-mixed-native")
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     for c in result["clips"]:
-        print(f"G3.11 {c['id']}: reference={c['annotations']} matched={len(c['matched'])} "
+        print(f"{stage} {c['id']}: reference={c['annotations']} matched={len(c['matched'])} "
               f"FP={len(c['false_positives'])} FN={len(c['missing'])} suppressed={c['suppressed']}")
-        print("G3.11 partition", c["id"], c["source_diagnostics"]["qa_quiet_partition"], c["source_diagnostics"]["qa_core_boundaries_samples"])
+        print(stage + " partition", c["id"], c["source_diagnostics"]["qa_quiet_partition"], c["source_diagnostics"]["qa_core_boundaries_samples"])
         if c["false_positives"] or c["missing"]:
             print(json.dumps({"false_positives": c["false_positives"], "missing": c["missing"]}))
             print(json.dumps(c["source_diagnostics"], separators=(",", ":")))
     print(json.dumps(result["metrics"], indent=2))
     strict_gate(result)
-    print("G3.11 NATIVE MIXED GENERATED PASS; NO HUMAN PERFORMANCE CERTIFICATION")
+    print(stage + " NATIVE MIXED GENERATED PASS; NO HUMAN PERFORMANCE CERTIFICATION")
 
 
 if __name__ == "__main__":

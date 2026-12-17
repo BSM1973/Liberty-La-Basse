@@ -7,7 +7,8 @@
 #include <vector>
 
 // A bounded, optional offline QA block plan. The caller retains the original
-// uniform plan when there is no all-quiet alternative. No pitch, note or
+// uniform plan if no safer partition exists. An unavoidable voiced seam may
+// remain at its original uniform coordinate, never moved into another gesture. No pitch, note or
 // articulation thresholds are involved.
 namespace at_evidence {
 inline std::vector<std::int64_t> quietDensePartition(const float* pcm,std::int64_t count,int rate,int blocks){
@@ -29,9 +30,9 @@ inline std::vector<std::int64_t> quietDensePartition(const float* pcm,std::int64
  }
  if(start>=0&&count-start>=2*radius)runs.emplace_back(start,count);
  auto quiet=[&](I x){return std::any_of(runs.begin(),runs.end(),[&](const auto& r){return x-radius>=r.first&&x+radius<=r.second;});};
- bool already=true;
- for(int k=1;k<blocks;++k)already=already&&quiet(uniform[std::size_t(k)]);
- if(already)return uniform;
+ int originalUnsafe=0;
+ for(int k=1;k<blocks;++k)if(!quiet(uniform[std::size_t(k)]))++originalUnsafe;
+ if(originalUnsafe==0)return uniform;
  std::vector<I> points{0,count};
  for(auto r:runs){
   const I a=std::max(minCore,r.first+radius),b=std::min(count-minCore,r.second-radius);
@@ -39,9 +40,14 @@ inline std::vector<std::int64_t> quietDensePartition(const float* pcm,std::int64
   points.push_back(a);points.push_back(b);
   for(I x=((a+grid-1)/grid)*grid;x<=b;x+=grid)points.push_back(x);
  }
- for(int k=1;k<blocks;++k)if(quiet(uniform[std::size_t(k)]))points.push_back(uniform[std::size_t(k)]);
+ for(int k=1;k<blocks;++k)points.push_back(uniform[std::size_t(k)]);
  std::sort(points.begin(),points.end());points.erase(std::unique(points.begin(),points.end()),points.end());
  const auto n=points.size();const I inf=std::numeric_limits<I>::max()/4;
+ // A penalty greater than every possible accumulated displacement makes
+ // fewer voiced seams the primary objective; movement is secondary.
+ const I unsafePenalty=count*(blocks+1);
+ std::vector<bool> safe(n,false);
+ for(std::size_t j=1;j+1<n;++j)safe[j]=quiet(points[j]);
  std::vector<I> prev(n,inf),curr(n,inf);
  std::vector<std::vector<int>> parents(std::size_t(blocks+1),std::vector<int>(n,-1));
  prev[0]=0;
@@ -50,6 +56,9 @@ inline std::vector<std::int64_t> quietDensePartition(const float* pcm,std::int64
   for(std::size_t j=1;j<n;++j){
    const I end=points[j];
    if((k==blocks)!=(end==count))continue;
+   const bool unsafe=end!=count&&!safe[j];
+   // A non-quiet split is allowed only at its original index and sample.
+   if(unsafe&&end!=uniform[std::size_t(k)])continue;
    if(end<I(k)*minCore||count-end<I(blocks-k)*minCore)continue;
    for(std::size_t i=j;i-->0;){
     const I begin=points[i],len=end-begin;
@@ -57,13 +66,13 @@ inline std::vector<std::int64_t> quietDensePartition(const float* pcm,std::int64
     if(len<minCore||prev[i]==inf)continue;
     const I readStart=std::max<I>(0,begin-margin),readEnd=std::min(count,end+margin);
     if(readEnd-readStart>maxRead)continue;
-    const I cost=prev[i]+std::abs(end-uniform[std::size_t(k)]);
+    const I cost=prev[i]+std::abs(end-uniform[std::size_t(k)])+(unsafe?unsafePenalty:0);
     if(cost<curr[j]){curr[j]=cost;parents[std::size_t(k)][j]=int(i);}
    }
   }
   prev.swap(curr);
  }
- if(prev.back()==inf)return {};
+ if(prev.back()==inf||prev.back()/unsafePenalty>=originalUnsafe)return {};
  std::vector<I> plan(std::size_t(blocks+1));std::size_t j=n-1;
  for(int k=blocks;k>=0;--k){
   plan[std::size_t(k)]=points[j];

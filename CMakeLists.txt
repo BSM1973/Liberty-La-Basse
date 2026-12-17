@@ -223,3 +223,14 @@ add_executable(ArticulationQuietPartitionQA tests/ArticulationQuietPartitionQA.c
 target_compile_features(ArticulationQuietPartitionQA PRIVATE cxx_std_20)
 add_test(NAME TrackerArticulationMixedNativeQuietPartitionUnit COMMAND ArticulationQuietPartitionQA)
 set_tests_properties(TrackerArticulationMixedNativeQuietPartitionUnit PROPERTIES TIMEOUT 120)
+
+# G3.12: near-spaced / continuous source gestures and native robustness
+# variants; the original G3.10/G3.11 gates remain separately registered.
+add_test(NAME TrackerArticulationRobustSourceUnit COMMAND ArticulationMixedPhraseQA --robust)
+set_tests_properties(TrackerArticulationRobustSourceUnit PROPERTIES TIMEOUT 240)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerArticulationRobustNativeSelfTest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_mixed_native.py" --robust --self-test)
+  add_test(NAME TrackerArticulationRobustNativeBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_mixed_native.py" --robust --exe "$<TARGET_FILE:StyleUIQA>" --report "${CMAKE_SOURCE_DIR}/style-ui-qa/di-articulation-robust-native-generated.json")
+  set_tests_properties(TrackerArticulationRobustNativeSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 180)
+  set_tests_properties(TrackerArticulationRobustNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
+endif()

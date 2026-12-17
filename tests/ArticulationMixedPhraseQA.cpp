@@ -4,6 +4,7 @@
 #include "../Source/AudioTrackerFusionEvidence.h"
 #include <iostream>
 #include <random>
+#include <string>
 
 using namespace at_evidence;
 using namespace at_timeline;
@@ -25,7 +26,7 @@ struct Phrase {
   notes.push_back({begin,end,pitch,90,origin,false});
   return origin;
  }
- void add(Gesture g){
+ void add(Gesture g,double gap=.65,float level=1.f){
   const Tick base=pos();
   const auto at=[&](double s){return base+tick(s);};
   double duration=0;
@@ -97,17 +98,25 @@ struct Phrase {
    // Neighbor IDs for gaps are derived from independently scheduled notes after assembly.
    expected.push_back({kind,at(.40),at(.465),at(.40),0,0});
   }
-  rest(.65); // isolate phrase blocks: test independent multi-event accounting, not overlapping gestures
+  for(std::size_t i=offset;i<pcm.size();++i)pcm[i]*=level;
+  rest(gap); // preserve an independently scheduled inter-gesture gap
  }
 };
 
-bool run(int rate,int variant){
+bool run(int rate,int variant,bool robust=false){
  Phrase p{rate};p.rest(.20+variant*.037);
  std::vector<Gesture> order{Gesture::vibrato,Gesture::slideUp,Gesture::click,Gesture::linkDown,Gesture::reattack,
    Gesture::ghost,Gesture::steady,Gesture::slideDown,Gesture::linkUp,Gesture::dead,Gesture::percussive,Gesture::reattack};
  if(variant==1)std::reverse(order.begin(),order.end());
  if(variant==2)std::rotate(order.begin(),order.begin()+4,order.end());
- for(auto g:order)p.add(g);
+ for(std::size_t i=0;i<order.size();++i){
+  const float level=robust?(i%3==0?.90f:i%3==1?1.10f:1.f):1.f;
+  p.add(order[i],robust?.24:.65,level);
+ }
+ if(robust){
+  std::uint32_t seed=31012u+std::uint32_t(variant);
+  for(auto& x:p.pcm){seed=1664525u*seed+1013904223u;x+=.00015f*(float(seed>>16)/32767.5f-1.f);}
+ }
  if(p.expected.size()!=10)return false;
  for(auto& e:p.expected){
   if(e.kind!=FusionKind::ghostLike&&e.kind!=FusionKind::deadLike&&e.kind!=FusionKind::percussive)continue;
@@ -176,12 +185,61 @@ bool run(int rate,int variant){
  const auto edited=t.save();
  auto after=fuseSourceArticulations(t,session,*o,*s,*l,*r,*u);
  if(!after||after->items!=f->items||t.save()!=edited||t.source()!=p.notes)return false;
- std::cout<<"G3.10 "<<rate<<" variant="<<variant<<": "<<p.expected.size()<<" matched; 0 FP, 0 FN; "<<f->items.size()<<" audit rows; "<<suppressed<<" suppressed; "<<localized<<"/7 localized within 10 ms; max reference point error="
+ std::cout<<(robust?"G3.12 ":"G3.10 ")<<rate<<" variant="<<variant<<": "<<p.expected.size()<<" matched; 0 FP, 0 FN; "<<f->items.size()<<" audit rows; "<<suppressed<<" suppressed; "<<localized<<"/7 localized within 10 ms; max reference point error="
           <<double(maxPointError)*1000/(rate*256.)<<" ms\n";
  return true;
 }
+// No silence: two phase-continuous, oppositely directed pitch links in a
+// single voiced phrase. The central note is a shared original origin.
+bool continuous(int rate,int direction){
+ const auto tick=[&](double v){return Tick(std::llround(v*rate))*256;};
+ const int low=40,high=44,a=direction>0?low:high,b=direction>0?high:low;
+ const auto length=std::size_t(std::llround(rate*1.14));
+ std::vector<float> pcm(length);double phase=0;
+ std::uint32_t seed=312u;
+ for(std::size_t i=0;i<pcm.size();++i){
+  const double time=double(i)/rate,pitch=(time<.38||time>=.76)?a:b;
+  phase+=2*pi*440*std::pow(2.,(pitch-69.)/12.)/rate;
+  seed=1664525u*seed+1013904223u;
+  pcm[i]=float(.29*(std::sin(phase)+.28*std::sin(2*phase)))+.00015f*(float(seed>>16)/32767.5f-1.f);
+ }
+ Timeline t;
+ if(!t.reset(Tick(length)*256,{{0,tick(.38),a,90,1,false},
+   {tick(.38),tick(.76),b,90,2,false},{tick(.76),Tick(length)*256,a,90,3,false}},rate))return false;
+ const auto stable=t.save();const auto samples=pcm;
+ constexpr std::uint64_t session=312;
+ auto o=OriginEvidence::analyse(t,session,pcm.data(),pcm.size(),rate);
+ auto s=scanSourceSlides(t,pcm.data(),pcm.size(),rate);
+ if(!o||!s)return false;
+ auto l=scanSourceLegato(t,pcm.data(),pcm.size(),rate,&*s);
+ auto r=scanSourceReattacks(t,pcm.data(),pcm.size(),rate);
+ auto u=scanSourceUnpitched(t,pcm.data(),pcm.size(),rate);
+ if(!l||!r||!u)return false;
+ auto f=fuseSourceArticulations(t,session,*o,*s,*l,*r,*u);
+ if(!f||f->incomplete||t.save()!=stable||pcm!=samples)return false;
+ bool first=false,second=false;
+ const auto up=FusionKind::linkUp,down=FusionKind::linkDown;
+ for(const auto& item:f->items){
+  if(item.reason!=FusionReason::retained)continue;
+  if(!first&&item.firstOrigin==1&&item.lastOrigin==2&&item.kind==(direction>0?up:down)&&
+     std::abs(item.eventTick-tick(.38))<=tick(.010))first=true;
+  else if(!second&&item.firstOrigin==2&&item.lastOrigin==3&&item.kind==(direction>0?down:up)&&
+     std::abs(item.eventTick-tick(.76))<=tick(.010))second=true;
+  else {std::cerr<<"G3.12 unexpected continuous evidence "<<rate<<" "<<int(item.kind)<<'\n';return false;}
+ }
+ if(!first||!second){std::cerr<<"G3.12 missing continuous link "<<rate<<" direction="<<direction<<'\n';return false;}
+ return true;
 }
-int main(){
+}
+int main(int argc,char** argv){
+ if(argc==2&&std::string(argv[1])=="--robust"){
+  for(int rate:{44100,48000,96000,192000}){
+   for(int variant=0;variant<3;++variant)if(!run(rate,variant,true))return 2;
+   for(int direction:{-1,1})if(!continuous(rate,direction))return 3;
+  }
+  std::cout<<"G3.12 ROBUST SOURCE PCM PASS: 136 reference gestures, zero unmatched, generated only\n";
+  return 0;
+ }
  for(int rate:{44100,48000,96000,192000})for(int variant=0;variant<3;++variant)if(!run(rate,variant))return 1;
  std::cout<<"G3.10 MIXED SOURCE PCM PASS: 120 reference gestures across 12 phrases, 84/84 localized within 10 ms; no performed-DI certification\n";
 }
