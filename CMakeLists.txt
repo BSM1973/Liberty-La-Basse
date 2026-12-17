@@ -247,3 +247,13 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(TrackerArticulationNegativeNativeSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 120)
   set_tests_properties(TrackerArticulationNegativeNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
 endif()
+
+# G3.15: deterministic gain/polarity transformations of the positive corpus.
+add_test(NAME TrackerArticulationDynamicSourceUnit COMMAND ArticulationMixedPhraseQA --dynamic)
+set_tests_properties(TrackerArticulationDynamicSourceUnit PROPERTIES TIMEOUT 240)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerArticulationDynamicNativeSelfTest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_dynamic.py" --self-test)
+  add_test(NAME TrackerArticulationDynamicNativeBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_dynamic.py" --exe "$<TARGET_FILE:StyleUIQA>" --baseline "${CMAKE_SOURCE_DIR}/style-ui-qa/di-articulation-qualification-generated.json" --report "${CMAKE_SOURCE_DIR}/style-ui-qa/di-articulation-dynamic-native-generated.json")
+  set_tests_properties(TrackerArticulationDynamicNativeSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 180)
+  set_tests_properties(TrackerArticulationDynamicNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800 DEPENDS TrackerArticulationQualificationBridge)
+endif()

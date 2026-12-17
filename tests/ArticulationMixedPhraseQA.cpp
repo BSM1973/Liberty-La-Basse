@@ -103,7 +103,7 @@ struct Phrase {
  }
 };
 
-bool run(int rate,int variant,bool robust=false){
+bool run(int rate,int variant,bool robust=false,float globalGain=1.f){
  Phrase p{rate};p.rest(.20+variant*.037);
  std::vector<Gesture> order{Gesture::vibrato,Gesture::slideUp,Gesture::click,Gesture::linkDown,Gesture::reattack,
    Gesture::ghost,Gesture::steady,Gesture::slideDown,Gesture::linkUp,Gesture::dead,Gesture::percussive,Gesture::reattack};
@@ -117,6 +117,7 @@ bool run(int rate,int variant,bool robust=false){
   std::uint32_t seed=31012u+std::uint32_t(variant);
   for(auto& x:p.pcm){seed=1664525u*seed+1013904223u;x+=.00015f*(float(seed>>16)/32767.5f-1.f);}
  }
+ if(globalGain!=1.f)for(auto& x:p.pcm){x*=globalGain;if(!std::isfinite(x)||std::abs(x)>1.f)return false;}
  if(p.expected.size()!=10)return false;
  for(auto& e:p.expected){
   if(e.kind!=FusionKind::ghostLike&&e.kind!=FusionKind::deadLike&&e.kind!=FusionKind::percussive)continue;
@@ -185,7 +186,7 @@ bool run(int rate,int variant,bool robust=false){
  const auto edited=t.save();
  auto after=fuseSourceArticulations(t,session,*o,*s,*l,*r,*u);
  if(!after||after->items!=f->items||t.save()!=edited||t.source()!=p.notes)return false;
- std::cout<<(robust?"G3.12 ":"G3.10 ")<<rate<<" variant="<<variant<<": "<<p.expected.size()<<" matched; 0 FP, 0 FN; "<<f->items.size()<<" audit rows; "<<suppressed<<" suppressed; "<<localized<<"/7 localized within 10 ms; max reference point error="
+ std::cout<<(globalGain!=1.f?"G3.15 ":robust?"G3.12 ":"G3.10 ")<<rate<<" variant="<<variant<<" gain="<<globalGain<<": "<<p.expected.size()<<" matched; 0 FP, 0 FN; "<<f->items.size()<<" audit rows; "<<suppressed<<" suppressed; "<<localized<<"/7 localized within 10 ms; max reference point error="
           <<double(maxPointError)*1000/(rate*256.)<<" ms\n";
  return true;
 }
@@ -232,6 +233,17 @@ bool continuous(int rate,int direction){
 }
 }
 int main(int argc,char** argv){
+ if(argc==2&&std::string(argv[1])=="--dynamic"){
+  for(int rate:{44100,48000,96000,192000}){
+   int variant=0;
+   for(float gain:{.70f,-.80f,1.15f,-1.10f}){
+    if(!run(rate,variant%3,true,gain))return 4;
+    ++variant;
+   }
+  }
+  std::cout<<"G3.15 DYNAMIC SOURCE PASS: 160 reference gestures, 112/112 points within 10 ms; generated only\n";
+  return 0;
+ }
  if(argc==2&&std::string(argv[1])=="--robust"){
   for(int rate:{44100,48000,96000,192000}){
    for(int variant=0;variant<3;++variant)if(!run(rate,variant,true))return 2;

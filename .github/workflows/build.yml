@@ -104,6 +104,14 @@ jobs:
           name: La-Basse-Articulation-Negative-Audit-${{ matrix.arch }}
           path: style-ui-qa/di-articulation-negative-native-generated.json
           if-no-files-found: error
+      - name: G3.15 dynamic input articulation robustness (generated only)
+        run: ctest --test-dir build -C Release -R TrackerArticulationDynamic --verbose --no-tests=error
+      - name: Archive G3.15 dynamic native audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Dynamic-Audit-${{ matrix.arch }}
+          path: style-ui-qa/di-articulation-dynamic-native-generated.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -225,4 +233,24 @@ jobs:
         with:
           name: La-Basse-Articulation-Cross-Platform-G314
           path: negative-audit/di-articulation-negative-cross-platform.json
+          if-no-files-found: error
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Dynamic-Audit-macOS-ARM64
+          path: dynamic-audit/mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Dynamic-Audit-Windows-x64
+          path: dynamic-audit/windows
+      - name: G3.15 strict dynamic cross-platform concordance
+        run: >-
+          python tests/di_articulation_dynamic.py
+          --mac dynamic-audit/mac/di-articulation-dynamic-native-generated.json
+          --windows dynamic-audit/windows/di-articulation-dynamic-native-generated.json
+          --report dynamic-audit/di-articulation-dynamic-cross-platform.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Cross-Platform-G315
+          path: dynamic-audit/di-articulation-dynamic-cross-platform.json
           if-no-files-found: error
