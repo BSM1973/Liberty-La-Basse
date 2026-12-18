@@ -14,7 +14,8 @@ enum class Gesture {vibrato,slideUp,slideDown,linkUp,linkDown,reattack,ghost,dea
 struct Expected {FusionKind kind;Tick start,end,event;int first,last;};
 struct Phrase {
  int rate;
- explicit Phrase(int sampleRate):rate(sampleRate){}
+ int pitchShift;
+ explicit Phrase(int sampleRate,int shift=0):rate(sampleRate),pitchShift(shift){}
  std::vector<float> pcm;
  Notes notes;
  std::vector<Expected> expected;
@@ -44,12 +45,12 @@ struct Phrase {
   const bool slide=g==Gesture::slideUp||g==Gesture::slideDown;
   const bool link=g==Gesture::linkUp||g==Gesture::linkDown;
   const bool down=g==Gesture::slideDown||g==Gesture::linkDown;
-  const int from=down?44:40,to=down?40:44,dir=down?-1:1;
+  const int from=(down?44:40)+pitchShift,to=(down?40:44)+pitchShift,dir=down?-1:1;
   for(std::size_t i=0;i<n;++i){
    const double t=double(i)/rate,d=t-.40;
    double v=0;
    if(g==Gesture::vibrato||g==Gesture::steady||slide||link||g==Gesture::reattack){
-    double pitch=40.,gain=.32,harmonic=.25,noise=0;
+    double pitch=40.+pitchShift,gain=.32,harmonic=.25,noise=0;
     if(g==Gesture::vibrato)pitch+=.36*std::sin(2*pi*5*t);
     if(slide){pitch=from+(to-from)*std::clamp((t-.24)/.32,0.,1.);gain=.36;harmonic=.278;noise=.003*random(rng);}
     if(link){pitch=t<.19?from:to;gain=.36*(1-.12*t/.38)*(t>=.19?.92:1.);harmonic=.28;noise=.002*random(rng);}
@@ -70,7 +71,7 @@ struct Phrase {
     v=.00035*held;
     if(g==Gesture::ghost){
      v+=.38*.16*filt*env;
-     if(t>=.05&&t<.22)v+=.34*std::min({1.,(t-.05)/.004,(.22-t)/.004})*std::sin(2*pi*110*t);
+     if(t>=.05&&t<.22)v+=.34*std::min({1.,(t-.05)/.004,(.22-t)/.004})*std::sin(2*pi*110*std::pow(2.,pitchShift/12.)*t);
     }
     if(g==Gesture::dead)v+=.38*filt*env;
     if(g==Gesture::percussive)v+=.38*held*env;
@@ -79,7 +80,7 @@ struct Phrase {
    pcm[offset+i]=float(v);
   }
   if(g==Gesture::vibrato||g==Gesture::steady){
-   auto a=note(base,at(duration),40);
+   auto a=note(base,at(duration),40+pitchShift);
    if(g==Gesture::vibrato)expected.push_back({FusionKind::vibrato,base,at(duration),0,a,a});
   }else if(slide){
    const int a=note(base,at(.28),from);
@@ -90,10 +91,10 @@ struct Phrase {
    const int a=note(base,at(.19),from),b=note(at(.19),at(duration),to);
    expected.push_back({down?FusionKind::linkDown:FusionKind::linkUp,base,at(duration),at(.19),a,b});
   }else if(g==Gesture::reattack){
-   const auto a=note(base,at(duration),40);
+   const auto a=note(base,at(duration),40+pitchShift);
    expected.push_back({FusionKind::reattack,base,at(duration),at(.22),a,a});
   }else if(g==Gesture::ghost||g==Gesture::dead||g==Gesture::percussive){
-   if(g==Gesture::ghost)note(at(.05),at(.22),45);
+   if(g==Gesture::ghost)note(at(.05),at(.22),45+pitchShift);
    const auto kind=g==Gesture::ghost?FusionKind::ghostLike:g==Gesture::dead?FusionKind::deadLike:FusionKind::percussive;
    // Neighbor IDs for gaps are derived from independently scheduled notes after assembly.
    expected.push_back({kind,at(.40),at(.465),at(.40),0,0});
@@ -103,8 +104,8 @@ struct Phrase {
  }
 };
 
-bool run(int rate,int variant,bool robust=false,float globalGain=1.f, std::size_t offset=0, std::vector<FusionItem>* audit=nullptr){
- Phrase p{rate};p.rest(.20+variant*.037);
+bool run(int rate,int variant,bool robust=false,float globalGain=1.f, std::size_t offset=0, std::vector<FusionItem>* audit=nullptr,int pitchShift=0){
+ Phrase p{rate,pitchShift};p.rest(.20+variant*.037);
  std::vector<Gesture> order{Gesture::vibrato,Gesture::slideUp,Gesture::click,Gesture::linkDown,Gesture::reattack,
    Gesture::ghost,Gesture::steady,Gesture::slideDown,Gesture::linkUp,Gesture::dead,Gesture::percussive,Gesture::reattack};
  if(variant==1)std::reverse(order.begin(),order.end());
@@ -194,7 +195,7 @@ bool run(int rate,int variant,bool robust=false,float globalGain=1.f, std::size_
  auto after=fuseSourceArticulations(t,session,*o,*s,*l,*r,*u);
  if(!after||after->items!=f->items||t.save()!=edited||t.source()!=p.notes)return false;
  if(audit)*audit=f->items;
- std::cout<<(offset?"G3.16 ":globalGain!=1.f?"G3.15 ":robust?"G3.12 ":"G3.10 ")<<rate<<" variant="<<variant<<" gain="<<globalGain<<": "<<p.expected.size()<<" matched; 0 FP, 0 FN; "<<f->items.size()<<" audit rows; "<<suppressed<<" suppressed; "<<localized<<"/7 localized within 10 ms; max reference point error="
+ std::cout<<(pitchShift?"G3.17 ":offset?"G3.16 ":globalGain!=1.f?"G3.15 ":robust?"G3.12 ":"G3.10 ")<<rate<<" variant="<<variant<<" pitch_shift="<<pitchShift<<" gain="<<globalGain<<": "<<p.expected.size()<<" matched; 0 FP, 0 FN; "<<f->items.size()<<" audit rows; "<<suppressed<<" suppressed; "<<localized<<"/7 localized within 10 ms; max reference point error="
           <<double(maxPointError)*1000/(rate*256.)<<" ms\n";
  return true;
 }
@@ -241,6 +242,17 @@ bool continuous(int rate,int direction){
 }
 }
 int main(int argc,char** argv){
+ if(argc==2&&std::string(argv[1])=="--register"){
+  for(int rate:{44100,48000,96000,192000}){
+   int variant=0;
+   for(int shift:{-12,-5,7,12}){
+    if(!run(rate,variant%3,true,1.f,0,nullptr,shift))return 8;
+    ++variant;
+   }
+  }
+  std::cout<<"G3.17 REGISTER SOURCE PASS: 160 reference gestures, 112/112 points within 10 ms; generated only\n";
+  return 0;
+ }
  if(argc==2&&std::string(argv[1])=="--translated"){
   double largestPoint=0.,largestWindow=0.;
   for(int rate:{44100,48000,96000,192000}){

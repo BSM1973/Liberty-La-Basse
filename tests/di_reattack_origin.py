@@ -12,7 +12,7 @@ from di_benchmark import require
 from di_resolution_stress import dense_analyse
 
 
-def make_fixture(path, rate, mode, channels=1):
+def make_fixture(path, rate, mode, channels=1, base_pitch=40):
     count = round(rate * .85)
     pre = round(rate * .12)
     phase = 0.
@@ -21,7 +21,7 @@ def make_fixture(path, rate, mode, channels=1):
     for i in range(count):
         t = i / rate
         d = t - .40
-        pitch = 40 + (4 if mode == "different_pitch" and d >= 0 else 0)
+        pitch = base_pitch + (4 if mode == "different_pitch" and d >= 0 else 0)
         if mode == "vibrato":
             pitch += .35 * math.sin(2 * math.pi * 5 * t)
         phase += 2 * math.pi * 440 * 2 ** ((pitch - 69) / 12) / rate

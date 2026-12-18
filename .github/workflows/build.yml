@@ -120,6 +120,14 @@ jobs:
           name: La-Basse-Articulation-Translated-Audit-${{ matrix.arch }}
           path: style-ui-qa/di-articulation-translated-native-generated.json
           if-no-files-found: error
+      - name: G3.17 register articulation robustness (generated only)
+        run: ctest --test-dir build -C Release -R TrackerArticulationRegister --verbose --no-tests=error
+      - name: Archive G3.17 register native audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Register-Audit-${{ matrix.arch }}
+          path: style-ui-qa/di-articulation-register-native-generated.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -281,4 +289,24 @@ jobs:
         with:
           name: La-Basse-Articulation-Cross-Platform-G316
           path: translated-audit/di-articulation-translated-cross-platform.json
+          if-no-files-found: error
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Register-Audit-macOS-ARM64
+          path: register-audit/mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Register-Audit-Windows-x64
+          path: register-audit/windows
+      - name: G3.17 strict register cross-platform concordance
+        run: >-
+          python tests/di_articulation_register.py
+          --mac register-audit/mac/di-articulation-register-native-generated.json
+          --windows register-audit/windows/di-articulation-register-native-generated.json
+          --report register-audit/di-articulation-register-cross-platform.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Cross-Platform-G317
+          path: register-audit/di-articulation-register-cross-platform.json
           if-no-files-found: error

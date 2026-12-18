@@ -267,3 +267,13 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(TrackerArticulationTranslatedNativeSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 180)
   set_tests_properties(TrackerArticulationTranslatedNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800 DEPENDS TrackerArticulationQualificationBridge)
 endif()
+
+# G3.17: pitch/register coverage with independently scheduled note origins.
+add_test(NAME TrackerArticulationRegisterSourceUnit COMMAND ArticulationMixedPhraseQA --register)
+set_tests_properties(TrackerArticulationRegisterSourceUnit PROPERTIES TIMEOUT 240)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerArticulationRegisterNativeSelfTest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_register.py" --self-test)
+  add_test(NAME TrackerArticulationRegisterNativeBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_register.py" --exe "$<TARGET_FILE:StyleUIQA>" --report "${CMAKE_SOURCE_DIR}/style-ui-qa/di-articulation-register-native-generated.json")
+  set_tests_properties(TrackerArticulationRegisterNativeSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 180)
+  set_tests_properties(TrackerArticulationRegisterNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
+endif()
