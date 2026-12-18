@@ -138,6 +138,52 @@ int main(){
   }
  }
  std::cout<<"G3.17 low register gap: 4 ringing renewals, 24 negative controls; 10 ms point gate\n";
+
+ // G3.18: the native segmentation of B0 through D#1 leaves asymmetric
+ // gaps of up to 64 ms, even on continuous PCM. Reproduce the observed
+ // boundary geometry without changing the note timeline or event gate.
+ const double gapBoundaries[5][2]={{.5152,.54926},{.47688,.54074},{.48539,.518},
+                                  {.47688,.524},{.48113,.54074}};
+ for(int rate:{44100,48000,96000,192000})for(int pitch:{23,24,25,26,27}){
+  auto tick=[&](double s){return Tick(std::llround(s*rate))*256;};
+  auto pcm=make(rate,pitch,repeat);
+  const Tick end=Tick(pcm.size())*256,left=tick(gapBoundaries[pitch-23][0]-.30),
+             right=tick(gapBoundaries[pitch-23][1]-.30);
+  const Notes pair{{0,left,pitch,88,1,false},{right,end,pitch,80,2,false}};
+  Timeline t;if(!t.reset(end,pair,rate))return 30;
+  const auto original=t.save();const auto samples=pcm;
+  auto r=scanSourceReattacks(t,pcm.data(),pcm.size(),rate);
+  if(!r||r->truncated||r->candidates.size()!=1||t.save()!=original||pcm!=samples){
+   std::cerr<<"Low B gap miss "<<rate<<" "<<pitch<<"\n";return 31;
+  }
+  const auto& hit=r->candidates[0];
+  if(hit.firstOrigin!=1||hit.lastOrigin!=2||hit.pitch!=pitch||
+     std::abs(hit.eventTick-tick(.22))>tick(.010))return 32;
+  // Same geometry, but steady tone, isolated click, silence over the
+  // whole gap or an interior 9 ms break must not become a reattack.
+  for(int variant=0;variant<7;++variant){
+   auto negative=variant==0?make(rate,pitch,steady):variant==1?make(rate,pitch,click):
+                 variant==2?make(rate,pitch,tremolo):variant==3?make(rate,pitch,fade):samples;
+   if(variant>=4){
+    auto a=std::size_t(left/256),b=std::size_t(right/256);
+    if(variant==5){a+=(b-a)/3;b=a+std::size_t(rate)*9/1000;}
+    for(auto i=a;i<b;++i)negative[i]=variant==6?(i%2?.0001f:-.0001f):0.f;
+   }
+   auto control=scanSourceReattacks(t,negative.data(),negative.size(),rate);
+   if(!control||!control->candidates.empty()){
+    std::cerr<<"Low B gap FP "<<rate<<" "<<pitch<<" variant="<<variant<<"\n";return 33;
+   }
+  }
+  auto tooWide=pair;tooWide[0].end=tick(.17);tooWide[1].start=tick(.27);
+  if(!t.reset(end,tooWide,rate))return 34;
+  auto wide=scanSourceReattacks(t,pcm.data(),pcm.size(),rate);
+  if(!wide||!wide->candidates.empty())return 35;
+  auto ambiguous=pair;ambiguous[1].ambiguous=true;
+  if(!t.reset(end,ambiguous,rate))return 36;
+  auto skipped=scanSourceReattacks(t,pcm.data(),pcm.size(),rate);
+  if(!skipped||!skipped->candidates.empty())return 37;
+ }
+ std::cout<<"G3.18 low B gap: 20 renewals, 180 negative controls; 10 ms point gate\n";
  // Long dense import proves the cap is explicit and the scan terminates.
  {
   constexpr int rate=44100,pitch=64;

@@ -189,3 +189,11 @@ The direct generated detector suites now exercise every new pitch: 384 vibrato c
 The additional native corpus synthesizes 60 WAVs: vibrato, reattack and audible steady controls for every MIDI pitch 23–27 at each of four rates. It requires all 40 positive events, 20/20 localized points within 10 ms, no FP/FN, exact retained pitch origins and no raw positives for steady controls. Independent fixture coordinates, WAV hashes, native note/MIDI parity and cross-platform audit concordance are mandatory. The fixture/gate self-test passed locally with fabricated evidence; native and cross-OS recognition require CI.
 
 No human-played DI is certified. This is a bounded low-register feature and generated regression gate, not a global SUB-10 qualification; MAIN and existing SUB-10 tests are untouched.
+
+### G3.18 correction — continuous low-B source gaps
+
+Build 50277115760 failed the native low-register gate on both platforms: 20/20 vibratos matched, 0/20 reattacks, no false positives. Source diagnostics showed unambiguous same-pitch pairs at MIDI 23–27 with 32–64 ms gaps over ringing PCM. The native fixtures, annotations, scoring, point tolerance and note segmentation are unchanged. Direct local analysis of the identical hashed WAVs located all the missing reattacks when the pair gate was bypassed; the failure was eligibility, not the acoustic classifier.
+
+For MIDI 23–27 only, cap the eligible gap at 2.5 fundamental cycles and 80 ms. Use a quarter-cycle continuity window with 1 ms stride (also check the final window), avoiding false silence near low-frequency zero crossings. The existing voiced flank power and 5% continuity ratio remain unchanged, as do the 18 ms normal gate and G3.17 rules for MIDI 28–33. The full acoustic attack classifier is still required; no timeline edits, MIDI changes, DSP changes or SUB-10 changes.
+
+The existing CI reattack unit now includes 20 asymmetric-gap positives at four rates and 180 controls (steady, click, tremolo, swell, silence, interior 9 ms break, near-silent noise, over-cap gaps and ambiguous origins). Every positive must meet the existing 10 ms point limit. Native and cross-platform validation remain mandatory; no human performance certified.

@@ -152,17 +152,20 @@ inline std::optional<ReattackScan> scanSourceReattacks(const at_timeline::Timeli
   if(!eligible(b)||n.pitch!=b.pitch)continue;
   const Tick gap=b.start-n.end;
   if(gap>second*18/1000){
-   // G3.17: a low-E cycle lasts about 24 ms. Dense note recovery can
-   // leave a full-cycle bookkeeping gap even though PCM is continuously
-   // ringing. Only consider these wider gaps in the low register, bounded
-   // by one fundamental period + 4 ms and an absolute 32 ms cap.
-   // Do not reinterpret a genuinely silent gap as renewed excitation.
+   // Dense note recovery can leave bookkeeping gaps over ringing PCM.
+   // Preserve the G3.17 one-period + 4 ms (32 ms cap) rule for MIDI 28–33.
+   // G3.18 native B0–D#1 imports can omit more than two cycles; only
+   // those pitches may bridge up to 2.5 periods, capped at 80 ms.
+   // Continuous acoustic power and the full reattack detector are required.
    if(n.pitch>33)continue;
    const double hz=440.*std::pow(2.,(n.pitch-69.)/12.);
-   const Tick maxGap=std::min(second*32/1000,Tick(std::llround(second/hz))+second*4/1000);
+   const Tick maxGap=n.pitch<28?std::min(second*80/1000,Tick(std::llround(2.5*second/hz))):
+                     std::min(second*32/1000,Tick(std::llround(second/hz))+second*4/1000);
    if(gap>maxGap)continue;
    const auto a=std::size_t(n.end/256),z=std::size_t((b.start+255)/256);
-   const auto flank=std::size_t(rate)*20/1000,window=std::size_t(rate)*5/1000;
+   const auto flank=std::size_t(rate)*20/1000;
+   const auto window=n.pitch<28?std::size_t(std::llround(rate/(4.*hz))):std::size_t(rate)*5/1000;
+   const auto stride=n.pitch<28?std::size_t(rate)/1000:window/2;
    if(a<flank||z+flank>count||z<=a||z-a<window||
       n.start>Tick(a-flank)*256||b.end<Tick(z+flank)*256)continue;
    const auto power=[&](std::size_t lo,std::size_t hi){
@@ -172,9 +175,11 @@ inline std::optional<ReattackScan> scanSourceReattacks(const at_timeline::Timeli
    const double reference=std::min(power(a-flank,a),power(z,z+flank));
    if(reference<.000025)continue;
    bool continuous=true;
-   // Overlapping 5 ms windows, including the final one, must all have
-   // non-negligible power relative to both adjoining voiced regions.
-   for(auto i=a;;i=std::min(i+window/2,z-window)){
+   // At MIDI 23–27 a quarter-period window avoids rejecting a ringing
+   // fundamental near a zero crossing; a 1 ms stride still detects short
+   // dropouts. Otherwise retain overlapping 5 ms windows. Include the
+   // final window and require the same power ratio for every window.
+   for(auto i=a;;i=std::min(i+stride,z-window)){
     if(power(i,i+window)<reference*.05){continuous=false;break;}
     if(i==z-window)break;
    }
