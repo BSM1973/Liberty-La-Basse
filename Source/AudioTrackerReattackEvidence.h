@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <optional>
 #include <vector>
+#include <utility>
 
 // G3.5: offline acoustic evidence for renewed excitation at the same pitch.
 // No splitting, retiming, velocity/keyswitch assignment or realtime processing.
@@ -20,6 +21,23 @@ struct ReattackWindow {
 namespace reattack_detail {
 inline double mean(const std::vector<double>& prefix,int a,int b){
  return (prefix[std::size_t(b)]-prefix[std::size_t(a)])/double(b-a);
+}
+// Estimate a stable DI offset only from voiced flanks spanning complete
+// periods. A real quiet interval must not become ringing evidence merely
+// because its captured samples contain a constant bias.
+template<class Sample>
+inline double coherentOffset(const Sample* pcm,std::size_t count,std::size_t left,std::size_t right,std::size_t width){
+ if(!pcm||width==0||left>count||right>count||width>count-left||width>count-right||left+width>right)return 0.;
+ const auto flank=[&](std::size_t start){
+  double mean=0.,power=0.;
+  for(std::size_t i=start;i<start+width;++i){const double x=pcm[i];mean+=x;power+=x*x;}
+  mean/=width;
+  return std::pair<double,double>{mean,std::sqrt(std::max(0.,power/width-mean*mean))};
+ };
+ const auto a=flank(left),b=flank(right);
+ const double rms=std::min(a.second,b.second),offset=(a.first+b.first)*.5;
+ if(rms<.005||std::abs(a.first-b.first)>rms*.05||std::abs(offset)<rms*.10||std::abs(offset)>2.*rms)return 0.;
+ return offset;
 }
 // Prefix sums allow a bounded linear pass at a fixed analysis rate for each
 // source region. Period residual compares a sample to its previous cycle.
@@ -40,6 +58,12 @@ inline std::optional<ReattackWindow> analyse(const float* pcm,std::size_t count,
  for(int i=0;i<n;++i){
   for(int j=0;j<dec;++j)signal[std::size_t(i)]+=pcm[std::size_t(i)*dec+j];
   signal[std::size_t(i)]/=dec;
+ }
+ // G3.22: center only this diagnostic copy, never the source PCM.
+ const auto cycles=std::size_t(std::llround(2.*sr/(440.*std::pow(2.,(pitch-69.)/12.))));
+ if(cycles<=signal.size()/2){
+  const double offset=coherentOffset(signal.data(),signal.size(),0,signal.size()-cycles,cycles);
+  if(offset!=0.)for(auto& x:signal)x-=offset;
  }
  std::vector<double> power(std::size_t(n)+1,0.),diff(power),norm(power),halfDiff(power),halfNorm(power),rough(power);
  for(int i=0;i<n;++i){
@@ -168,8 +192,15 @@ inline std::optional<ReattackScan> scanSourceReattacks(const at_timeline::Timeli
    const auto stride=n.pitch<28?std::size_t(rate)/1000:window/2;
    if(a<flank||z+flank>count||z<=a||z-a<window||
       n.start>Tick(a-flank)*256||b.end<Tick(z+flank)*256)continue;
+   // The wider gap guard uses the same stable-offset proof, with two
+   // full cycles wholly inside each original voiced note when available.
+   const auto cycles=std::size_t(std::llround(2.*rate/hz));
+   double offset=0.;
+   const auto noteStart=std::size_t((n.start+255)/256),noteEnd=std::size_t(b.end/256);
+   if(a>=noteStart+cycles&&noteEnd>=z+cycles&&noteEnd<=count)
+    offset=reattack_detail::coherentOffset(pcm,count,noteStart,noteEnd-cycles,cycles);
    const auto power=[&](std::size_t lo,std::size_t hi){
-    double p=0.;for(auto i=lo;i<hi;++i){const double x=pcm[i];p+=x*x;}
+    double p=0.;for(auto i=lo;i<hi;++i){const double x=pcm[i]-offset;p+=x*x;}
     return p/double(hi-lo);
    };
    const double reference=std::min(power(a-flank,a),power(z,z+flank));

@@ -160,6 +160,14 @@ jobs:
           name: La-Basse-Articulation-Timbre-Audit-${{ matrix.arch }}
           path: style-ui-qa/di-articulation-timbre-native-generated.json
           if-no-files-found: error
+      - name: G3.22 reattack DC robustness (generated only)
+        run: ctest --test-dir build -C Release -R TrackerArticulationDCRenewal --verbose --no-tests=error
+      - name: Archive G3.22 native reattack DC audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Reattack-DC-Audit-${{ matrix.arch }}
+          path: style-ui-qa/di-articulation-reattack-dc-native-generated.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -421,4 +429,24 @@ jobs:
         with:
           name: La-Basse-Articulation-Cross-Platform-G321
           path: timbre-audit/di-articulation-timbre-cross-platform.json
+          if-no-files-found: error
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Reattack-DC-Audit-macOS-ARM64
+          path: reattack-dc-audit/mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Reattack-DC-Audit-Windows-x64
+          path: reattack-dc-audit/windows
+      - name: G3.22 strict reattack DC cross-platform concordance
+        run: >-
+          python tests/di_articulation_reattack_dc.py
+          --mac reattack-dc-audit/mac/di-articulation-reattack-dc-native-generated.json
+          --windows reattack-dc-audit/windows/di-articulation-reattack-dc-native-generated.json
+          --report reattack-dc-audit/di-articulation-reattack-dc-cross-platform.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Cross-Platform-G322
+          path: reattack-dc-audit/di-articulation-reattack-dc-cross-platform.json
           if-no-files-found: error

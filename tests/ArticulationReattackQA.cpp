@@ -49,6 +49,24 @@ int main(){
    }
   }
  }
+ // G3.22: signed DC biases cannot transform a detached note into
+ // ringing renewed excitation. Test the identical acoustic thresholds
+ // across all supported sample rates and the original pitch matrix.
+ int dcPositive=0,dcNegative=0;
+ for(int rate:{44100,48000,96000,192000})for(int pitch:{23,24,25,26,27,28,40,52,64})
+ for(double dc:{-.12,-.06,.06,.12})for(Fixture mode:{repeat,phaseRepeat,softRepeat,steady,fade,tremolo,vibrato,click,differentPitch,silence,noise,detached}){
+  auto pcm=make(rate,pitch,mode,.22,.20);
+  for(auto& x:pcm)x+=float(dc);
+  const auto saved=pcm;
+  auto r=analyseReattacks(pcm.data(),pcm.size(),rate,pitch,rate*17/100,rate*27/100);
+  const bool expected=mode==repeat||mode==phaseRepeat||mode==softRepeat;
+  if(!r||!r->searchable||r->truncated||r->events.size()!=std::size_t(expected)||pcm!=saved||
+     (expected&&std::abs(double(r->events[0].sample)/rate-.22)>.025)){
+   std::cerr<<"DC mismatch "<<rate<<" "<<pitch<<" "<<dc<<" fixture="<<mode<<"\n";return 40;
+  }
+  if(expected)++dcPositive;else ++dcNegative;
+ }
+ std::cout<<"G3.22 DC matrix: "<<dcPositive<<" renewals, "<<dcNegative<<" controls\n";
  for(int rate:{44100,48000,96000,192000}){
   auto pcm=make(rate,40,repeat);
   const Tick end=Tick(pcm.size())*256,middle=Tick(rate)*256*22/100;
@@ -174,6 +192,27 @@ int main(){
     std::cerr<<"Low B gap FP "<<rate<<" "<<pitch<<" variant="<<variant<<"\n";return 33;
    }
   }
+  // DC-filled gap is still a gap; preserve the 10 ms point gate for
+  // a ringing string with the same bias and immutable source geometry.
+  for(float dc:{-.12f,.12f}){
+   auto biased=samples;for(auto& x:biased)x+=dc;
+   const auto saved=biased;
+   auto found=scanSourceReattacks(t,biased.data(),biased.size(),rate);
+   if(!found||found->candidates.size()!=1||biased!=saved||t.save()!=original||
+      std::abs(found->candidates[0].eventTick-tick(.22))>tick(.010)){
+    std::cerr<<"DC gap miss "<<rate<<" "<<pitch<<" "<<dc<<"\n";return 41;
+   }
+   for(int variant=0;variant<3;++variant){
+    auto disconnected=biased;
+    auto a=std::size_t(left/256),b=std::size_t(right/256);
+    if(variant==1){a+=(b-a)/3;b=a+std::size_t(rate)*9/1000;}
+    for(auto i=a;i<b;++i)disconnected[i]=dc+(variant==2?(i%2?.0001f:-.0001f):0.f);
+    auto skipped=scanSourceReattacks(t,disconnected.data(),disconnected.size(),rate);
+    if(!skipped||!skipped->candidates.empty()){
+     std::cerr<<"DC gap FP "<<rate<<" "<<pitch<<" "<<dc<<" variant="<<variant<<"\n";return 42;
+    }
+   }
+  }
   auto tooWide=pair;tooWide[0].end=tick(.17);tooWide[1].start=tick(.27);
   if(!t.reset(end,tooWide,rate))return 34;
   auto wide=scanSourceReattacks(t,pcm.data(),pcm.size(),rate);
@@ -183,6 +222,7 @@ int main(){
   auto skipped=scanSourceReattacks(t,pcm.data(),pcm.size(),rate);
   if(!skipped||!skipped->candidates.empty())return 37;
  }
+ std::cout<<"G3.22 DC gap: 40 renewals, 120 negative controls; 10 ms point gate\n";
  std::cout<<"G3.18 low B gap: 20 renewals, 180 negative controls; 10 ms point gate\n";
  // Long dense import proves the cap is explicit and the scan terminates.
  {
