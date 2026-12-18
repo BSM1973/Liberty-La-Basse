@@ -31,7 +31,7 @@ static std::vector<float> make(int rate,int from,int to,Fixture mode,double at=.
 }
 int main(){
  int positive=0,negative=0;
- for(int rate:{44100,48000,96000,192000})for(int low:{28,40,52})for(int interval:{1,3,5})for(int direction:{1,-1}){
+ for(int rate:{44100,48000,96000,192000})for(int low:{23,24,25,26,27,28,40,52})for(int interval:{1,3,5})for(int direction:{1,-1}){
   const int from=direction>0?low:low+interval,to=direction>0?low+interval:low;
   for(Fixture mode:{linked,plucked,detached,slide,steady,vibrato,noise,silence,transientOnly}){
    auto pcm=make(rate,from,to,mode);
@@ -46,7 +46,7 @@ int main(){
  }
  // Boundary estimates are not exact: shift the generated transition
  // by 10 ms in each direction and change the amplitude on the whole clip.
- for(int rate:{44100,48000,96000,192000})for(int low:{28,40,52})for(int interval:{1,3,5})for(int direction:{1,-1}){
+ for(int rate:{44100,48000,96000,192000})for(int low:{23,24,25,26,27,28,40,52})for(int interval:{1,3,5})for(int direction:{1,-1}){
   const int from=direction>0?low:low+interval,to=direction>0?low+interval:low;
   for(double at:{.18,.20})for(Fixture mode:{linked,plucked,transientOnly,detached,slide}){
    auto pcm=make(rate,from,to,mode,at);
@@ -59,19 +59,19 @@ int main(){
    }
   }
  }
- for(int rate:{44100,48000,96000,192000}){
-  auto pcm=make(rate,40,43,linked);
+ for(int rate:{44100,48000,96000,192000})for(int low:{23,24,25,26,27,40}){
+  auto pcm=make(rate,low,low+3,linked);
   const Tick end=Tick(pcm.size())*256,middle=Tick(rate)*256*19/100;
-  const Notes notes{{0,middle,40,88,1,false},{middle,end,43,80,2,false}};
+  const Notes notes{{0,middle,low,88,1,false},{middle,end,low+3,80,2,false}};
   Timeline t;if(!t.reset(end,notes,rate))return 2;
   const auto state=t.save();const auto samples=pcm;
   const auto scan=scanSourceLegato(t,pcm.data(),pcm.size(),rate);
   if(!scan||scan->truncated||scan->candidates.size()!=1||t.save()!=state||samples!=pcm)return 3;
   const auto& entry=scan->candidates.front();
-  if(entry.firstOrigin!=1||entry.lastOrigin!=2||entry.fromPitch!=40||entry.toPitch!=43||
+  if(entry.firstOrigin!=1||entry.lastOrigin!=2||entry.fromPitch!=low||entry.toPitch!=low+3||
      entry.evidence.kind!=LegatoKind::ascendingLink)return 4;
   SlideScan competing;
-  competing.candidates.push_back({1,2,40,43,0,end,{SlideKind::ascending,300.,200.,1.,40}});
+  competing.candidates.push_back({1,2,low,low+3,0,end,{SlideKind::ascending,300.,200.,1.,40}});
   const auto arbitration=scanSourceLegato(t,pcm.data(),pcm.size(),rate,&competing);
   if(!arbitration||arbitration->candidates.size()!=1||
      arbitration->candidates[0].evidence.kind!=LegatoKind::noLinkEvidence||
@@ -79,7 +79,7 @@ int main(){
   if(!t.setNoteProperties(1,44,90,8))return 5;
   const auto changed=t.save();
   const auto edited=scanSourceLegato(t,pcm.data(),pcm.size(),rate);
-  if(!edited||edited->candidates.size()!=1||edited->candidates[0].toPitch!=43||
+  if(!edited||edited->candidates.size()!=1||edited->candidates[0].toPitch!=low+3||
      edited->candidates[0].evidence.kind!=entry.evidence.kind||t.save()!=changed||
      t.current()[1].manualArt!=8||t.source()!=notes)return 6;
   auto ambiguous=notes;ambiguous[1].ambiguous=true;
@@ -92,8 +92,8 @@ int main(){
      analyseLegato(samples.data(),samples.size(),rate,40,40,std::size_t(rate)*19/100).kind!=LegatoKind::unavailable)return 9;
  }
  // Long fixture shaped like the native import, with boundary jitter.
- for(int rate:{44100,48000,96000,192000})for(int sign:{1,-1})for(int shift:{-10,0,10}){
-  const int from=sign>0?40:44,to=sign>0?44:40;
+ for(int rate:{44100,48000,96000,192000})for(int low:{23,24,25,26,27,40})for(int sign:{1,-1})for(int shift:{-10,0,10}){
+  const int from=sign>0?low:low+4,to=sign>0?low+4:low;
   std::vector<float> pcm(std::size_t(rate)*109/100,0);
   double phase=0;
   for(std::size_t i=std::size_t(rate)*12/100;i<std::size_t(rate)*97/100;++i){
@@ -109,6 +109,6 @@ int main(){
   if(!evidence||evidence->candidates.size()!=1||
      evidence->candidates[0].evidence.kind!=(sign>0?LegatoKind::ascendingLink:LegatoKind::descendingLink))return 13;
  }
- std::cout<<"24 long-fixture and shifted boundary checks passed\n";
+ std::cout<<"144 long-fixture and shifted boundary checks passed\n";
  std::cout<<"G3.4 generated PCM: "<<positive+negative<<" cases, "<<positive<<" low-attack links, "<<negative<<" controls; source provenance at four rates\n";
 }

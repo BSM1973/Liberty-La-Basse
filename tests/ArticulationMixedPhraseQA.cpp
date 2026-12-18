@@ -244,6 +244,17 @@ bool continuous(int rate,int direction){
 }
 }
 int main(int argc,char** argv){
+ if(argc==2&&std::string(argv[1])=="--low-legato"){
+  for(int rate:{44100,48000,96000,192000}){
+   int variant=0;
+   for(int shift:{-17,-16,-15,-14,-13}){
+    if(!run(rate,variant%3,true,1.f,0,nullptr,shift))return 11;
+    ++variant;
+   }
+  }
+  std::cout<<"G3.20 LOW REGISTER LEGATO SOURCE PASS: 200 reference gestures, 140/140 points within 10 ms; generated only\n";
+  return 0;
+ }
  if(argc==2&&std::string(argv[1])=="--low-slides"){
   for(int rate:{44100,48000,96000,192000}){
    int variant=0;

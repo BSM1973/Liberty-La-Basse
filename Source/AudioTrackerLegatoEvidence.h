@@ -8,6 +8,8 @@
 
 // G3.4 offline descriptors for abrupt, voiced, low-attack pitch links.
 // They are compatible with hammer-on/pull-off, not proof of fingering.
+// G3.20 extends the bounded period-adaptive analysis to MIDI 23–27.
+// All acoustic thresholds and original source-boundary rules stay intact.
 namespace at_evidence {
 enum class LegatoKind { unavailable, noLinkEvidence, ascendingLink, descendingLink };
 enum class LegatoReason { insufficientEvidence, smoothGlide, separated, newAttack, unstablePitch, linked, slideOverlap };
@@ -20,7 +22,7 @@ struct LegatoResult {
 
 inline LegatoResult analyseLegato(const float* pcm,std::size_t count,int rate,int fromPitch,int toPitch,std::size_t boundary){
  LegatoResult out;
- if(!pcm||rate<44100||rate>192000||fromPitch<28||fromPitch>71||toPitch<28||toPitch>71||
+ if(!pcm||rate<44100||rate>192000||fromPitch<23||fromPitch>71||toPitch<23||toPitch>71||
     fromPitch==toPitch||std::abs(toPitch-fromPitch)>5||
     count<std::size_t(rate)*18/100||count>std::size_t(rate)*48/100||
     boundary<std::size_t(rate)*7/100||boundary>count||count-boundary<std::size_t(rate)*7/100)return out;
@@ -164,7 +166,7 @@ inline std::optional<LegatoScan> scanSourceLegato(const at_timeline::Timeline& t
  for(std::size_t i=1;i<src.size();++i){
   const auto& a=src[i-1];const auto& b=src[i];
   const int delta=std::abs(b.pitch-a.pitch);
-  if(a.ambiguous||b.ambiguous||a.pitch<28||a.pitch>71||b.pitch<28||b.pitch>71||
+  if(a.ambiguous||b.ambiguous||a.pitch<23||a.pitch>71||b.pitch<23||b.pitch>71||
      delta<1||delta>5||b.start-a.end>second*6/100)continue;
   const Tick midpoint=a.end+(b.start-a.end)/2;
   const auto lo=std::size_t((std::max(a.start,midpoint-second*20/100)+255)/256);

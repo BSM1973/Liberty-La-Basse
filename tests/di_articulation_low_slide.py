@@ -19,6 +19,12 @@ KINDS = ("slide_up", "slide_down", "jump")
 EXPECTED = {f"{rate}-{pitch}-{kind}": (rate, (kind,)) for rate in RATES for pitch in PITCHES for kind in KINDS}
 
 
+# G3.20 recognizes the already existing continuous low-attack jump as
+# a link; it remains a strict negative for slide. WAV bytes are unchanged.
+GATE_EXPECTED = {ident: (rate, ("link_up",) if kinds == ("jump",) else kinds)
+                 for ident, (rate, kinds) in EXPECTED.items()}
+
+
 def pitch_for(ident):
     return int(ident.split("-")[1])
 
@@ -35,7 +41,7 @@ def build_manifest(folder):
         source, target = pitch_pair(ident)
         glide = kind != "jump"
         make_slide(path, rate, source, target, glide=glide)
-        labels = [{"kind": kind, "start_sample": round(.36*rate), "end_sample": round(.68*rate)}] if glide else []
+        labels = [{"kind": kind, "start_sample": round(.36*rate), "end_sample": round(.68*rate)}] if glide else [{"kind": "link_up", "event_sample": round(.52*rate)}]
         clips.append({"id": ident, "file": path.name, "sha256": sha256(path), "authorized": True,
                       "complete_annotations": True, "pitch": pitch_for(ident),
                       "source_pitches": [source, target],
@@ -49,7 +55,7 @@ def build_manifest(folder):
 
 def strict_gate(report):
     require(report.get("suite") == SUITE, "wrong register suite")
-    clips = checked(report, EXPECTED, positives=40, points=0)
+    clips = checked(report, GATE_EXPECTED, positives=60, points=20)
     for ident, c in clips.items():
         expected = list(pitch_pair(ident))
         require(c.get("pitch") == pitch_for(ident) and c.get("source_pitches") == expected,
@@ -59,9 +65,9 @@ def strict_gate(report):
         require(len(by_id) == len(origins), "duplicate origin IDs: " + ident)
         _, (kind,) = EXPECTED[ident]
         if kind == "jump":
-            require(not c["fusion_audit"] and all(p in by_id.values() for p in expected),
-                    "jump control must have both audible pitches and no raw positives: " + ident)
-            continue
+            require(len(c["fusion_audit"]) == 1 and c["fusion_audit"][0]["kind"] == "link_up" and
+                    c["fusion_audit"][0]["detector"] == "legato",
+                    "jump must have exactly one link and no raw slide or other evidence: " + ident)
         row = next(r for r in c["fusion_audit"] if r["retained"])
         actual = [by_id.get(row["first_origin"]), by_id.get(row["last_origin"])]
         require(actual == expected, "retained event bound to wrong pitch origins: " + ident + " " + str(actual))
@@ -71,7 +77,7 @@ def strict_gate(report):
 def concordance(mac, windows):
     strict_gate(mac)
     strict_gate(windows)
-    return {**compare(mac, windows, EXPECTED, positives=40, points=0),
+    return {**compare(mac, windows, GATE_EXPECTED, positives=60, points=20),
             "suite": SUITE, "pitches_midi": list(PITCHES)}
 
 
@@ -121,7 +127,7 @@ def self_test():
                 event = label.get("event_sample", 0)*256
                 start = label.get("start_sample", max(0, event//256-1))*256
                 end = label.get("end_sample", event//256+1)*256
-                rows.append({"kind": kind, "detector": detectors[kind], "source_index": 0,
+                rows.append({"kind": label["kind"], "detector": detectors[label["kind"]], "source_index": 0,
                              "first_origin": 1, "last_origin": len(origins),
                              "start_tick": start, "end_tick": end, "event_tick": event,
                              "strength": 80, "retained": True, "reason": "retained"})

@@ -297,3 +297,13 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(TrackerArticulationLowSlideNativeSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 180)
   set_tests_properties(TrackerArticulationLowSlideNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
 endif()
+
+# G3.20: low-register hammer-on/pull-off compatible acoustic links.
+add_test(NAME TrackerArticulationLowLegatoSourceUnit COMMAND ArticulationMixedPhraseQA --low-legato)
+set_tests_properties(TrackerArticulationLowLegatoSourceUnit PROPERTIES TIMEOUT 240)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerArticulationLowLegatoNativeSelfTest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_low_legato.py" --self-test)
+  add_test(NAME TrackerArticulationLowLegatoNativeBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_low_legato.py" --exe "$<TARGET_FILE:StyleUIQA>" --report "${CMAKE_SOURCE_DIR}/style-ui-qa/di-articulation-low-legato-native-generated.json")
+  set_tests_properties(TrackerArticulationLowLegatoNativeSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 180)
+  set_tests_properties(TrackerArticulationLowLegatoNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
+endif()
