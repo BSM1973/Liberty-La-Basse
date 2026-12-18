@@ -95,6 +95,48 @@ int main(){
      analyseReattacks(samples.data(),samples.size(),rate,12,0,10)||
      analyseReattacks(samples.data(),samples.size(),rate,40,10,5))return 11;
  }
+ // G3.17: native low-E recovery can leave a ~26 ms MIDI gap over
+ // audible PCM. Reproduce the observed relative boundaries at all rates.
+ for(int rate:{44100,48000,96000,192000}){
+  auto tick=[&](double s){return Tick(std::llround(s*rate))*256;};
+  for(int pitch:{28,40}){
+   auto pcm=make(rate,pitch,repeat);
+   const Tick end=Tick(pcm.size())*256,left=tick(.202421875),right=tick(.22796875);
+   const Notes pair{{0,left,pitch,88,1,false},{right,end,pitch,80,2,false}};
+   Timeline t;if(!t.reset(end,pair,rate))return 20;
+   const auto before=t.save();const auto samples=pcm;
+   auto r=scanSourceReattacks(t,pcm.data(),pcm.size(),rate);
+   if(!r||r->truncated||r->candidates.size()!=std::size_t(pitch==28)||
+      t.save()!=before||pcm!=samples)return 21;
+   if(pitch==28){
+    const auto& hit=r->candidates[0];
+    if(hit.firstOrigin!=1||hit.lastOrigin!=2||hit.pitch!=28||
+       std::abs(hit.eventTick-tick(.22))>tick(.010))return 22;
+    // Exactly the same timeline and attack, but acoustic silence in the
+    // widened gap must not acquire a positive. A short silent subsection
+    // also vetoes the extension even if the rest of the gap is loud.
+    for(int variant=0;variant<3;++variant){
+     auto disconnected=samples;
+     auto a=std::size_t(left/256),b=std::size_t(right/256);
+     if(variant==1){a+=std::size_t(rate)*8/1000;b=a+std::size_t(rate)*9/1000;}
+     for(auto i=a;i<b;++i)disconnected[i]=variant==2?(i%2?.0001f:-.0001f):0.f;
+     const auto silent=scanSourceReattacks(t,disconnected.data(),disconnected.size(),rate);
+     if(!silent||!silent->candidates.empty())return 23;
+    }
+    // Even completely ringing audio cannot bridge a gap beyond the
+    // low-E period-derived bound. Ambiguous source notes remain ineligible.
+    auto tooWide=pair;tooWide[0].end=tick(.19);tooWide[1].start=tick(.23);
+    if(!t.reset(end,tooWide,rate))return 24;
+    auto wide=scanSourceReattacks(t,samples.data(),samples.size(),rate);
+    if(!wide||!wide->candidates.empty())return 25;
+    auto ambiguous=pair;ambiguous[1].ambiguous=true;
+    if(!t.reset(end,ambiguous,rate))return 26;
+    auto skipped=scanSourceReattacks(t,samples.data(),samples.size(),rate);
+    if(!skipped||!skipped->candidates.empty())return 27;
+   }
+  }
+ }
+ std::cout<<"G3.17 low register gap: 4 ringing renewals, 24 negative controls; 10 ms point gate\n";
  // Long dense import proves the cap is explicit and the scan terminates.
  {
   constexpr int rate=44100,pitch=64;

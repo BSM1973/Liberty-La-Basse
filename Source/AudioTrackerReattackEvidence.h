@@ -149,7 +149,37 @@ inline std::optional<ReattackScan> scanSourceReattacks(const at_timeline::Timeli
   if(n.end-n.start>2*margin)scan(n,n,n.start,n.end,n.start+margin,n.end-margin);
   if(i+1==src.size()||out.truncated)continue;
   const auto& b=src[i+1];
-  if(!eligible(b)||n.pitch!=b.pitch||b.start-n.end>second*18/1000)continue;
+  if(!eligible(b)||n.pitch!=b.pitch)continue;
+  const Tick gap=b.start-n.end;
+  if(gap>second*18/1000){
+   // G3.17: a low-E cycle lasts about 24 ms. Dense note recovery can
+   // leave a full-cycle bookkeeping gap even though PCM is continuously
+   // ringing. Only consider these wider gaps in the low register, bounded
+   // by one fundamental period + 4 ms and an absolute 32 ms cap.
+   // Do not reinterpret a genuinely silent gap as renewed excitation.
+   if(n.pitch>33)continue;
+   const double hz=440.*std::pow(2.,(n.pitch-69.)/12.);
+   const Tick maxGap=std::min(second*32/1000,Tick(std::llround(second/hz))+second*4/1000);
+   if(gap>maxGap)continue;
+   const auto a=std::size_t(n.end/256),z=std::size_t((b.start+255)/256);
+   const auto flank=std::size_t(rate)*20/1000,window=std::size_t(rate)*5/1000;
+   if(a<flank||z+flank>count||z<=a||z-a<window||
+      n.start>Tick(a-flank)*256||b.end<Tick(z+flank)*256)continue;
+   const auto power=[&](std::size_t lo,std::size_t hi){
+    double p=0.;for(auto i=lo;i<hi;++i){const double x=pcm[i];p+=x*x;}
+    return p/double(hi-lo);
+   };
+   const double reference=std::min(power(a-flank,a),power(z,z+flank));
+   if(reference<.000025)continue;
+   bool continuous=true;
+   // Overlapping 5 ms windows, including the final one, must all have
+   // non-negligible power relative to both adjoining voiced regions.
+   for(auto i=a;;i=std::min(i+window/2,z-window)){
+    if(power(i,i+window)<reference*.05){continuous=false;break;}
+    if(i==z-window)break;
+   }
+   if(!continuous)continue;
+  }
   // Same-pitch, adjacent original notes only. A short gap may still contain
   // a ringing string; long separated notes do not count as a reattack.
   const Tick mid=n.end+(b.start-n.end)/2;
