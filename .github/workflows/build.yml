@@ -128,6 +128,14 @@ jobs:
           name: La-Basse-Articulation-Register-Audit-${{ matrix.arch }}
           path: style-ui-qa/di-articulation-register-native-generated.json
           if-no-files-found: error
+      - name: G3.18 low register vibrato and reattack (generated only)
+        run: ctest --test-dir build -C Release -R TrackerArticulationLowRegister --verbose --no-tests=error
+      - name: Archive G3.18 low register native audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Low-Register-Audit-${{ matrix.arch }}
+          path: style-ui-qa/di-articulation-low-register-native-generated.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -309,4 +317,24 @@ jobs:
         with:
           name: La-Basse-Articulation-Cross-Platform-G317
           path: register-audit/di-articulation-register-cross-platform.json
+          if-no-files-found: error
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Low-Register-Audit-macOS-ARM64
+          path: low-register-audit/mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Low-Register-Audit-Windows-x64
+          path: low-register-audit/windows
+      - name: G3.18 strict low register cross-platform concordance
+        run: >-
+          python tests/di_articulation_low_register.py
+          --mac low-register-audit/mac/di-articulation-low-register-native-generated.json
+          --windows low-register-audit/windows/di-articulation-low-register-native-generated.json
+          --report low-register-audit/di-articulation-low-register-cross-platform.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Cross-Platform-G318
+          path: low-register-audit/di-articulation-low-register-cross-platform.json
           if-no-files-found: error

@@ -35,7 +35,7 @@ static std::vector<float> make(int rate,int pitch,Fixture mode,double at=.22,dou
 }
 int main(){
  int positive=0,negative=0;
- for(int rate:{44100,48000,96000,192000})for(int pitch:{28,40,52,64})for(double level:{.08,.24})for(double at:{.21,.23}){
+ for(int rate:{44100,48000,96000,192000})for(int pitch:{23,24,25,26,27,28,40,52,64})for(double level:{.08,.24})for(double at:{.21,.23}){
   for(Fixture mode:{repeat,phaseRepeat,softRepeat,steady,fade,tremolo,vibrato,click,differentPitch,silence,noise,detached}){
    auto pcm=make(rate,pitch,mode,at,level);
    auto r=analyseReattacks(pcm.data(),pcm.size(),rate,pitch,std::size_t(rate)*17/100,std::size_t(rate)*27/100);
@@ -93,6 +93,7 @@ int main(){
   if(scanSourceReattacks(t,pcm.data(),pcm.size(),rate)||scanSourceReattacks(t,nullptr,pcm.size(),rate)||
      scanSourceReattacks(t,samples.data(),samples.size()-1,rate)||scanSourceReattacks(t,samples.data(),samples.size(),rate/2)||
      analyseReattacks(samples.data(),samples.size(),rate,12,0,10)||
+     analyseReattacks(samples.data(),samples.size(),rate,22,0,10)||
      analyseReattacks(samples.data(),samples.size(),rate,40,10,5))return 11;
  }
  // G3.17: native low-E recovery can leave a ~26 ms MIDI gap over

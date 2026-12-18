@@ -58,7 +58,7 @@ inline Result classifyVibrato(const std::vector<Frame>& frames,double hopSeconds
 // Mono PCM float, native rate; the region must lie entirely inside the note.
 // Restrict lag search around its known pitch (no octave inference).
 inline Result analyseVibrato(const float* pcm,std::size_t count,int rate,int midiPitch) {
- if(!pcm||rate<44100||rate>192000||midiPitch<28||midiPitch>71||
+ if(!pcm||rate<44100||rate>192000||midiPitch<23||midiPitch>71||
     count>std::size_t(rate)*30||count<std::size_t(rate)*45/100)return {};
  const int dec=std::max(1,rate/12000);
  const double sr=double(rate)/dec, hz=440*std::pow(2.,(midiPitch-69)/12.);

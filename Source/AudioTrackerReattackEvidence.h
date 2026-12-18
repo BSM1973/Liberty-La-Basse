@@ -25,7 +25,7 @@ inline double mean(const std::vector<double>& prefix,int a,int b){
 // source region. Period residual compares a sample to its previous cycle.
 inline std::optional<ReattackWindow> analyse(const float* pcm,std::size_t count,int rate,int pitch,
                                              std::size_t searchStart,std::size_t searchEnd){
- if(!pcm||rate<44100||rate>192000||pitch<28||pitch>71||
+ if(!pcm||rate<44100||rate>192000||pitch<23||pitch>71||
     count==0||count>std::size_t(rate)*30||searchStart>searchEnd||searchEnd>=count)return std::nullopt;
  const int dec=std::max(1,rate/12000);
  const double sr=double(rate)/dec;
@@ -139,7 +139,7 @@ inline std::optional<ReattackScan> scanSourceReattacks(const at_timeline::Timeli
   }
   out.truncated=out.truncated||result->truncated;
  };
- auto eligible=[](const at_timeline::Note& n){return !n.ambiguous&&n.pitch>=28&&n.pitch<=71;};
+ auto eligible=[](const at_timeline::Note& n){return !n.ambiguous&&n.pitch>=23&&n.pitch<=71;};
  for(std::size_t i=0;i<src.size()&&!out.truncated;++i){
   const auto& n=src[i];
   if(!eligible(n))continue;

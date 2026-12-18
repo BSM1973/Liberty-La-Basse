@@ -77,7 +77,7 @@ def inspect(exe, path, rate, mode, channels=1):
                 c["kind"] == "renewed_attack", "invalid candidate type")
         first, last = entries[a-1], entries[b-1]
         require(not first["ambiguous"] and not last["ambiguous"] and
-                c["pitch"] == first["pitch"] == last["pitch"] and 28 <= c["pitch"] <= 71,
+                c["pitch"] == first["pitch"] == last["pitch"] and 23 <= c["pitch"] <= 71,
                 "candidate source mismatch")
         start, event, end = (c[key] for key in ("start_tick", "event_tick", "end_tick"))
         require(all(type(x) is int and x % 256 == 0 for x in (start, event, end)) and

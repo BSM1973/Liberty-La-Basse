@@ -104,10 +104,11 @@ struct Phrase {
  }
 };
 
-bool run(int rate,int variant,bool robust=false,float globalGain=1.f, std::size_t offset=0, std::vector<FusionItem>* audit=nullptr,int pitchShift=0){
+bool run(int rate,int variant,bool robust=false,float globalGain=1.f, std::size_t offset=0, std::vector<FusionItem>* audit=nullptr,int pitchShift=0,bool lowBass=false){
  Phrase p{rate,pitchShift};p.rest(.20+variant*.037);
  std::vector<Gesture> order{Gesture::vibrato,Gesture::slideUp,Gesture::click,Gesture::linkDown,Gesture::reattack,
    Gesture::ghost,Gesture::steady,Gesture::slideDown,Gesture::linkUp,Gesture::dead,Gesture::percussive,Gesture::reattack};
+ if(lowBass)order={Gesture::vibrato,Gesture::reattack,Gesture::click,Gesture::steady,Gesture::ghost,Gesture::dead,Gesture::percussive,Gesture::reattack};
  if(variant==1)std::reverse(order.begin(),order.end());
  if(variant==2)std::rotate(order.begin(),order.begin()+4,order.end());
  for(std::size_t i=0;i<order.size();++i){
@@ -119,7 +120,7 @@ bool run(int rate,int variant,bool robust=false,float globalGain=1.f, std::size_
   for(auto& x:p.pcm){seed=1664525u*seed+1013904223u;x+=.00015f*(float(seed>>16)/32767.5f-1.f);}
  }
  if(globalGain!=1.f)for(auto& x:p.pcm){x*=globalGain;if(!std::isfinite(x)||std::abs(x)>1.f)return false;}
- if(p.expected.size()!=10)return false;
+ if(p.expected.size()!=std::size_t(lowBass?6:10))return false;
  for(auto& e:p.expected){
   if(e.kind!=FusionKind::ghostLike&&e.kind!=FusionKind::deadLike&&e.kind!=FusionKind::percussive)continue;
   for(auto& n:p.notes){
@@ -180,7 +181,7 @@ bool run(int rate,int variant,bool robust=false,float globalGain=1.f, std::size_
  }
  // A truncated contributing detector must fail closed even when other
  // detectors found independent true gestures. Check every truncation flag.
- if(suppressed==0||localized!=7)return false; // complete slide hypotheses must suppress partials
+ if((!lowBass&&suppressed==0)||localized!=std::size_t(lowBass?5:7))return false; // complete slide hypotheses must suppress partials
  auto ts=*s;auto tl=*l;auto tr=*r;auto tu=*u;
  for(int detector=0;detector<4;++detector){
   ts.truncated=detector==0;tl.truncated=detector==1;tr.truncated=detector==2;tu.truncated=detector==3;
@@ -195,7 +196,7 @@ bool run(int rate,int variant,bool robust=false,float globalGain=1.f, std::size_
  auto after=fuseSourceArticulations(t,session,*o,*s,*l,*r,*u);
  if(!after||after->items!=f->items||t.save()!=edited||t.source()!=p.notes)return false;
  if(audit)*audit=f->items;
- std::cout<<(pitchShift?"G3.17 ":offset?"G3.16 ":globalGain!=1.f?"G3.15 ":robust?"G3.12 ":"G3.10 ")<<rate<<" variant="<<variant<<" pitch_shift="<<pitchShift<<" gain="<<globalGain<<": "<<p.expected.size()<<" matched; 0 FP, 0 FN; "<<f->items.size()<<" audit rows; "<<suppressed<<" suppressed; "<<localized<<"/7 localized within 10 ms; max reference point error="
+ std::cout<<(lowBass?"G3.18 ":pitchShift?"G3.17 ":offset?"G3.16 ":globalGain!=1.f?"G3.15 ":robust?"G3.12 ":"G3.10 ")<<rate<<" variant="<<variant<<" pitch_shift="<<pitchShift<<" gain="<<globalGain<<": "<<p.expected.size()<<" matched; 0 FP, 0 FN; "<<f->items.size()<<" audit rows; "<<suppressed<<" suppressed; "<<localized<<"/"<<(lowBass?5:7)<<" localized within 10 ms; max reference point error="
           <<double(maxPointError)*1000/(rate*256.)<<" ms\n";
  return true;
 }
@@ -242,6 +243,17 @@ bool continuous(int rate,int direction){
 }
 }
 int main(int argc,char** argv){
+ if(argc==2&&std::string(argv[1])=="--low-b"){
+  for(int rate:{44100,48000,96000,192000}){
+   int variant=0;
+   for(int shift:{-17,-16,-15,-14,-13}){
+    if(!run(rate,variant%3,true,1.f,0,nullptr,shift,true))return 9;
+    ++variant;
+   }
+  }
+  std::cout<<"G3.18 LOW REGISTER SOURCE PASS: 120 reference gestures, 100/100 points within 10 ms; generated only\n";
+  return 0;
+ }
  if(argc==2&&std::string(argv[1])=="--register"){
   for(int rate:{44100,48000,96000,192000}){
    int variant=0;

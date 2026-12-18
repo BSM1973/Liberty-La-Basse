@@ -9,7 +9,7 @@ int main(){
  constexpr double pi=3.14159265358979323846;
  enum Mode{steady,modulated,drift,oneBend,silence,noiseOnly,interrupted,slowMod,fastMod,detuned};
  int cases=0,positives=0,negatives=0;
- for(int rate:{44100,48000,96000,192000})for(int pitch:{28,40,52}){
+ for(int rate:{44100,48000,96000,192000})for(int pitch:{23,24,25,26,27,28,40,52}){
   for(Mode mode:{steady,modulated,drift,oneBend,silence,noiseOnly,interrupted,slowMod,fastMod,detuned}){
    for(double vibration:{4.,6.,8.}){
     if(mode!=modulated&&vibration!=4.)continue;
@@ -44,7 +44,8 @@ int main(){
  if(analyseVibrato(invalid.data(),invalid.size(),48000,40).kind!=Kind::unavailable||
     analyseVibrato(nullptr,48000,48000,40).kind!=Kind::unavailable||
     analyseVibrato(invalid.data(),100,48000,40).kind!=Kind::unavailable||
-    analyseVibrato(invalid.data(),invalid.size(),48000,0).kind!=Kind::unavailable)return 2;
+    analyseVibrato(invalid.data(),invalid.size(),48000,0).kind!=Kind::unavailable||
+    analyseVibrato(invalid.data(),invalid.size(),48000,22).kind!=Kind::unavailable)return 2;
  std::vector<Frame> gap(101);
  for(int i=0;i<101;++i)gap[std::size_t(i)]={40*std::sin(2*pi*5*i*.01),i<20||i>80};
  if(classifyVibrato(gap,.01).kind!=Kind::unavailable)return 3;

@@ -277,3 +277,13 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(TrackerArticulationRegisterNativeSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 180)
   set_tests_properties(TrackerArticulationRegisterNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
 endif()
+
+# G3.18: low-B string coverage for vibrato and reattack only.
+add_test(NAME TrackerArticulationLowRegisterSourceUnit COMMAND ArticulationMixedPhraseQA --low-b)
+set_tests_properties(TrackerArticulationLowRegisterSourceUnit PROPERTIES TIMEOUT 240)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerArticulationLowRegisterNativeSelfTest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_low_register.py" --self-test)
+  add_test(NAME TrackerArticulationLowRegisterNativeBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_low_register.py" --exe "$<TARGET_FILE:StyleUIQA>" --report "${CMAKE_SOURCE_DIR}/style-ui-qa/di-articulation-low-register-native-generated.json")
+  set_tests_properties(TrackerArticulationLowRegisterNativeSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 180)
+  set_tests_properties(TrackerArticulationLowRegisterNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
+endif()

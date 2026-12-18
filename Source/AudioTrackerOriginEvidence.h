@@ -44,7 +44,7 @@ public:
    // Round inwards: never read PCM beyond the detected note window.
    const auto a=std::size_t((n.start+255)/256),b=std::size_t(n.end/256);
    if(n.ambiguous)entry.reason=Reason::ambiguousBoundary;
-   else if(n.pitch<28||n.pitch>71)entry.reason=Reason::unsupportedPitch;
+   else if(n.pitch<23||n.pitch>71)entry.reason=Reason::unsupportedPitch;
    else if(b<=a||b-a<std::size_t(pcmRate)*45/100)entry.reason=Reason::shortRegion;
    else {entry.reason=Reason::analysed;entry.vibrato=analyseVibrato(pcm+a,b-a,pcmRate,n.pitch);}
    fresh.rows.push_back(entry);
