@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <optional>
 #include <vector>
+#include <utility>
 
 // G3.3 conservative offline acoustic slide evidence. A continuous glide
 // does not prove a left-hand technique, and cannot assign a MIDI keyswitch.
@@ -64,13 +65,18 @@ inline SlideResult classifySlide(const std::vector<SlideFrame>& frames,double ho
  if(backtrack>range*.08)return result;
  const double meanStep=(progress[std::size_t(hi)]-progress[std::size_t(lo)])/(hi-lo);
  // Compare two-hop slopes (three at lower fundamentals) to suppress
- // estimator phase ripple. Low slides also require an independent cycle
- // contour check on PCM to reject stepped trajectories.
- double stepSquared=0.;
- const int span=std::min(fromPitch,toPitch)<28?3:2;
- if(hi-lo<span)return result;
- for(int i=lo+span;i<=hi;++i){const double d=(progress[std::size_t(i)]-progress[std::size_t(i-span)])/span-meanStep;stepSquared+=d*d;}
- if(meanStep<=0||std::sqrt(stepSquared/(hi-lo-span+1))>meanStep*.17)return result;
+ // estimator phase ripple. In the low register a longer four-hop
+ // estimate, or five hops for a two-semitone sweep, can resolve phase
+ // ripple; the independent PCM cycle contour still has veto authority.
+ const auto stableSlope=[&](int span){
+  if(hi-lo<span||meanStep<=0)return false;
+  double stepSquared=0.;
+  for(int i=lo+span;i<=hi;++i){const double d=(progress[std::size_t(i)]-progress[std::size_t(i-span)])/span-meanStep;stepSquared+=d*d;}
+  return std::sqrt(stepSquared/(hi-lo-span+1))<=meanStep*.17;
+ };
+ const bool lowRegister=std::min(fromPitch,toPitch)<28;
+ if(!stableSlope(lowRegister?3:2)&&
+    !(lowRegister&&(stableSlope(4)||(distance==2&&stableSlope(5)))))return result;
  // Require intermediate pitches across all four interior bands and
  // disallow long flat plateaus characteristic of chromatic staircases.
  int bands[4]={};const int plateauFrames=std::max(3,int(std::ceil(.028/hopSeconds)));
@@ -150,6 +156,28 @@ inline SlideResult analyseSlide(const float* pcm,std::size_t count,int rate,int 
   signal.push_back(value/dec);
  }
  if(signal.size()<std::size_t(width))return {};
+ // G3.21: a stable DI offset can move or eliminate zero crossings and
+ // hide a real envelope dip. Estimate it from two complete fundamental
+ // cycles at each independently supplied endpoint; only subtract when
+ // the two estimates agree, both centered flanks are voiced, and the
+ // offset is significant. This is local evidence only, not audio DSP.
+ if(std::min(fromPitch,toPitch)<28){
+  const auto left=std::size_t(std::llround(2.*lagFor(fromPitch)));
+  const auto right=std::size_t(std::llround(2.*lagFor(toPitch)));
+  if(left>0&&right>0&&left+right<=signal.size()){
+   const auto flank=[&](std::size_t begin,std::size_t count){
+    double mean=0.,power=0.;
+    for(std::size_t i=begin;i<begin+count;++i){const double x=signal[i];mean+=x;power+=x*x;}
+    mean/=count;power=std::max(0.,power/count-mean*mean);
+    return std::pair<double,double>{mean,std::sqrt(power)};
+   };
+   const auto a=flank(0,left),b=flank(signal.size()-right,right);
+   const double rms=std::min(a.second,b.second),offset=(a.first+b.first)*.5;
+   if(rms>=.005&&std::abs(a.first-b.first)<=rms*.05&&
+      std::abs(offset)>=rms*.10&&std::abs(offset)<=2.*rms)
+    for(auto& x:signal)x-=offset;
+  }
+ }
  // A deep local envelope dip may indicate a separated attack even if the
  // pitch estimate spans both sides of that gap.
  const int energyHop=std::max(1,int(std::lround(sr*.005)));

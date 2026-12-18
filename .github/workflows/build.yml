@@ -152,6 +152,14 @@ jobs:
           name: La-Basse-Articulation-Low-Legato-Audit-${{ matrix.arch }}
           path: style-ui-qa/di-articulation-low-legato-native-generated.json
           if-no-files-found: error
+      - name: G3.21 low register timbre robustness (generated only)
+        run: ctest --test-dir build -C Release -R TrackerArticulationTimbre --verbose --no-tests=error
+      - name: Archive G3.21 native timbre audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Timbre-Audit-${{ matrix.arch }}
+          path: style-ui-qa/di-articulation-timbre-native-generated.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -393,4 +401,24 @@ jobs:
         with:
           name: La-Basse-Articulation-Cross-Platform-G320
           path: low-legato-audit/di-articulation-low-legato-cross-platform.json
+          if-no-files-found: error
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Timbre-Audit-macOS-ARM64
+          path: timbre-audit/mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Timbre-Audit-Windows-x64
+          path: timbre-audit/windows
+      - name: G3.21 strict timbre cross-platform concordance
+        run: >-
+          python tests/di_articulation_timbre.py
+          --mac timbre-audit/mac/di-articulation-timbre-native-generated.json
+          --windows timbre-audit/windows/di-articulation-timbre-native-generated.json
+          --report timbre-audit/di-articulation-timbre-cross-platform.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Cross-Platform-G321
+          path: timbre-audit/di-articulation-timbre-cross-platform.json
           if-no-files-found: error
