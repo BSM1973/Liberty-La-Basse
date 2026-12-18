@@ -224,6 +224,40 @@ int main(){
  }
  std::cout<<"G3.22 DC gap: 40 renewals, 120 negative controls; 10 ms point gate\n";
  std::cout<<"G3.18 low B gap: 20 renewals, 180 negative controls; 10 ms point gate\n";
+ // G3.22 correction: the archived native MIDI 26 source pair spans
+ // 476.875–545.000 ms over a continuously ringing string. Its 68.125
+ // ms gap exceeds 2.5 nominal periods by only 0.020133 ms.
+ for(int rate:{44100,48000,96000,192000})for(float dc:{-.06f,.06f}){
+  constexpr int pitch=26;
+  const auto tick=[&](double s){return Tick(std::llround(s*rate*256.));};
+  auto pcm=make(rate,pitch,repeat);
+  for(auto& x:pcm)x+=dc;
+  const auto saved=pcm;
+  const Tick end=Tick(pcm.size())*256,left=tick(.176875),right=tick(.245);
+  const Notes pair{{0,left,pitch,88,1,false},{right,end,pitch,80,2,false}};
+  Timeline t;if(!t.reset(end,pair,rate))return 43;
+  const auto original=t.save();
+  auto found=scanSourceReattacks(t,pcm.data(),pcm.size(),rate);
+  if(!found||found->candidates.size()!=1||found->truncated||
+     found->candidates[0].firstOrigin!=1||found->candidates[0].lastOrigin!=2||
+     std::abs(found->candidates[0].eventTick-tick(.22))>tick(.010)||
+     pcm!=saved||t.save()!=original){
+   std::cerr<<"Discretized gap miss "<<rate<<" "<<dc<<"\n";return 44;
+  }
+  for(int variant=0;variant<3;++variant){
+   auto negative=saved;auto a=std::size_t(left/256),b=std::size_t((right+255)/256);
+   if(variant==1){a+=(b-a)/3;b=a+std::size_t(rate)*9/1000;}
+   for(auto i=a;i<b;++i)negative[i]=dc+(variant==2?(i%2?.0001f:-.0001f):0.f);
+   auto rejected=scanSourceReattacks(t,negative.data(),negative.size(),rate);
+   if(!rejected||!rejected->candidates.empty())return 45;
+  }
+  // 0.1 ms allowance is bounded; do not extend the wider gap rule.
+  auto beyond=pair;beyond[1].start+=tick(.0002);
+  if(!t.reset(end,beyond,rate))return 46;
+  auto rejected=scanSourceReattacks(t,pcm.data(),pcm.size(),rate);
+  if(!rejected||!rejected->candidates.empty())return 47;
+ }
+ std::cout<<"G3.22 discretized gap: 8 renewals and 32 controls; 10 ms point gate\n";
  // Long dense import proves the cap is explicit and the scan terminates.
  {
   constexpr int rate=44100,pitch=64;

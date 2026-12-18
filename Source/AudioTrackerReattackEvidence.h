@@ -180,10 +180,12 @@ inline std::optional<ReattackScan> scanSourceReattacks(const at_timeline::Timeli
    // Preserve the G3.17 one-period + 4 ms (32 ms cap) rule for MIDI 28–33.
    // G3.18 native B0–D#1 imports can omit more than two cycles; only
    // those pitches may bridge up to 2.5 periods, capped at 80 ms.
+   // G3.22: allow 0.1 ms of boundary discretization at this period
+   // limit (native note bins can slightly overshoot the ideal period).
    // Continuous acoustic power and the full reattack detector are required.
    if(n.pitch>33)continue;
    const double hz=440.*std::pow(2.,(n.pitch-69.)/12.);
-   const Tick maxGap=n.pitch<28?std::min(second*80/1000,Tick(std::llround(2.5*second/hz))):
+   const Tick maxGap=n.pitch<28?std::min(second*80/1000,Tick(std::llround(2.5*second/hz))+second/10000):
                      std::min(second*32/1000,Tick(std::llround(second/hz))+second*4/1000);
    if(gap>maxGap)continue;
    const auto a=std::size_t(n.end/256),z=std::size_t((b.start+255)/256);
