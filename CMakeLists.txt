@@ -287,3 +287,13 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(TrackerArticulationLowRegisterNativeSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 180)
   set_tests_properties(TrackerArticulationLowRegisterNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
 endif()
+
+# G3.19: low-register slide recognition and independent cycle contour veto.
+add_test(NAME TrackerArticulationLowSlideSourceUnit COMMAND ArticulationMixedPhraseQA --low-slides)
+set_tests_properties(TrackerArticulationLowSlideSourceUnit PROPERTIES TIMEOUT 240)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerArticulationLowSlideNativeSelfTest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_low_slide.py" --self-test)
+  add_test(NAME TrackerArticulationLowSlideNativeBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_low_slide.py" --exe "$<TARGET_FILE:StyleUIQA>" --report "${CMAKE_SOURCE_DIR}/style-ui-qa/di-articulation-low-slide-native-generated.json")
+  set_tests_properties(TrackerArticulationLowSlideNativeSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 180)
+  set_tests_properties(TrackerArticulationLowSlideNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
+endif()

@@ -20,7 +20,7 @@ struct SlideFrame { double cents=0; bool voiced=false; };
 inline SlideResult classifySlide(const std::vector<SlideFrame>& frames,double hopSeconds,
                                  double windowSeconds,int fromPitch,int toPitch){
  SlideResult result;
- if(fromPitch<28||fromPitch>71||toPitch<28||toPitch>71)return result;
+ if(fromPitch<23||fromPitch>71||toPitch<23||toPitch>71)return result;
  const int distance=std::abs(toPitch-fromPitch);
  if(distance<2||distance>7||
     !std::isfinite(hopSeconds)||hopSeconds<.005||hopSeconds>.020||
@@ -63,11 +63,14 @@ inline SlideResult classifySlide(const std::vector<SlideFrame>& frames,double ho
  }
  if(backtrack>range*.08)return result;
  const double meanStep=(progress[std::size_t(hi)]-progress[std::size_t(lo)])/(hi-lo);
- // Compare two-hop slopes to suppress estimator phase ripple while
- // rejecting the fast/flat alternation of a stepped pitch trajectory.
+ // Compare two-hop slopes (three at lower fundamentals) to suppress
+ // estimator phase ripple. Low slides also require an independent cycle
+ // contour check on PCM to reject stepped trajectories.
  double stepSquared=0.;
- for(int i=lo+2;i<=hi;++i){const double d=(progress[std::size_t(i)]-progress[std::size_t(i-2)])*.5-meanStep;stepSquared+=d*d;}
- if(meanStep<=0||std::sqrt(stepSquared/(hi-lo-1))>meanStep*.17)return result;
+ const int span=std::min(fromPitch,toPitch)<28?3:2;
+ if(hi-lo<span)return result;
+ for(int i=lo+span;i<=hi;++i){const double d=(progress[std::size_t(i)]-progress[std::size_t(i-span)])/span-meanStep;stepSquared+=d*d;}
+ if(meanStep<=0||std::sqrt(stepSquared/(hi-lo-span+1))>meanStep*.17)return result;
  // Require intermediate pitches across all four interior bands and
  // disallow long flat plateaus characteristic of chromatic staircases.
  int bands[4]={};const int plateauFrames=std::max(3,int(std::ceil(.028/hopSeconds)));
@@ -84,9 +87,52 @@ inline SlideResult classifySlide(const std::vector<SlideFrame>& frames,double ho
  return result;
 }
 
+// A short correlation window can smooth a low-register chromatic staircase.
+// Independently check full-cycle intervals between same-direction zero
+// crossings. Modest averaging removes random crossing jitter; two distinct
+// crossing polarities must each trace a nearly linear pitch ramp.
+inline bool lowSlideCycleContour(const std::vector<double>& signal,double sr,int fromPitch,int toPitch){
+ if(!std::isfinite(sr)||sr<12000||sr>16000||fromPitch<23||fromPitch>71||toPitch<23||toPitch>71||
+    std::abs(toPitch-fromPitch)<2||std::abs(toPitch-fromPitch)>7)return false;
+ const int smooth=std::max(1,int(std::lround(sr*.001)));
+ std::vector<double> filtered;filtered.reserve(signal.size());
+ double sum=0.;
+ for(std::size_t i=0;i<signal.size();++i){
+  sum+=signal[i];if(i>=std::size_t(smooth))sum-=signal[i-std::size_t(smooth)];
+  if(i+1>=std::size_t(smooth))filtered.push_back(sum/smooth);
+ }
+ std::vector<double> crosses[2];
+ for(std::size_t i=1;i<filtered.size();++i){
+  const double a=filtered[i-1],b=filtered[i];
+  if((a<=0&&b>0)||(a>=0&&b<0)){
+   crosses[b>0?1:0].push_back((double(i-1)-a/(b-a))/sr);
+  }
+ }
+ const double direction=toPitch>fromPitch?1.:-1.,range=100.*std::abs(toPitch-fromPitch);
+ for(const auto& points:crosses){
+  std::vector<double> time,pitch;
+  for(std::size_t i=1;i<points.size();++i){
+   const double period=points[i]-points[i-1];
+   if(period<=0)return false;
+   const double p=direction*(100.*(69.+12.*std::log2(1./(440.*period)))-100.*fromPitch);
+   if(p< -50||p>range+50)return false;
+   if(p>range*.15&&p<range*.85){time.push_back((points[i]+points[i-1])*.5);pitch.push_back(p);}
+  }
+  if(time.size()<4)return false;
+  double mt=0.,mp=0.;for(std::size_t i=0;i<time.size();++i){mt+=time[i];mp+=pitch[i];}
+  mt/=time.size();mp/=time.size();
+  double xy=0.,xx=0.;for(std::size_t i=0;i<time.size();++i){const double dt=time[i]-mt;xy+=dt*(pitch[i]-mp);xx+=dt*dt;}
+  if(xx<=0||xy<=0)return false;
+  const double slope=xy/xx,increment=slope*(time.back()-time.front())/(time.size()-1);
+  double squared=0.;for(std::size_t i=0;i<time.size();++i){const double d=pitch[i]-mp-slope*(time[i]-mt);squared+=d*d;}
+  if(increment<=0||std::sqrt(squared/time.size())>increment*.09)return false;
+ }
+ return true;
+}
+
 // The input is a bounded mono PCM region with known endpoint pitches.
 inline SlideResult analyseSlide(const float* pcm,std::size_t count,int rate,int fromPitch,int toPitch){
- if(!pcm||rate<44100||rate>192000||fromPitch<28||fromPitch>71||toPitch<28||toPitch>71||
+ if(!pcm||rate<44100||rate>192000||fromPitch<23||fromPitch>71||toPitch<23||toPitch>71||
     std::abs(toPitch-fromPitch)<2||std::abs(toPitch-fromPitch)>7||
     count<std::size_t(rate)*25/100||count>std::size_t(rate)*12/10)return {};
  const int dec=std::max(1,rate/12000);
@@ -145,7 +191,10 @@ inline SlideResult analyseSlide(const float* pcm,std::size_t count,int rate,int 
   }
   frames.push_back(frame);
  }
- return classifySlide(frames,hop/sr,width/sr,fromPitch,toPitch);
+ auto result=classifySlide(frames,hop/sr,width/sr,fromPitch,toPitch);
+ if(std::min(fromPitch,toPitch)<28&&(result.kind==SlideKind::ascending||result.kind==SlideKind::descending)&&
+    !lowSlideCycleContour(signal,sr,fromPitch,toPitch))result.kind=SlideKind::noSlideEvidence;
+ return result;
 }
 
 struct SlideCandidate {
@@ -169,11 +218,11 @@ inline std::optional<SlideScan> scanSourceSlides(const at_timeline::Timeline& ti
  const auto& src=timeline.source();
  for(std::size_t i=0;i<src.size();++i){
   const auto& first=src[i];
-  if(first.ambiguous||first.pitch<28||first.pitch>71||first.end-first.start<second*8/100)continue;
+  if(first.ambiguous||first.pitch<23||first.pitch>71||first.end-first.start<second*8/100)continue;
   for(std::size_t j=i+1;j<src.size()&&j-i<=7;++j){
    const auto& prior=src[j-1];const auto& last=src[j];
    const int delta=last.pitch-first.pitch,step=last.pitch-prior.pitch;
-   if(last.ambiguous||last.pitch<28||last.pitch>71||last.start-prior.end>second*8/100||
+   if(last.ambiguous||last.pitch<23||last.pitch>71||last.start-prior.end>second*8/100||
       step==0||std::abs(delta)>7||(delta>0)!=(step>0)||
       (j>i+1&&(prior.pitch>first.pitch)!=(step>0)))break;
    if(last.start-first.end>second*6/10)break;

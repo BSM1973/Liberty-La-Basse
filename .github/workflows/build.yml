@@ -136,6 +136,14 @@ jobs:
           name: La-Basse-Articulation-Low-Register-Audit-${{ matrix.arch }}
           path: style-ui-qa/di-articulation-low-register-native-generated.json
           if-no-files-found: error
+      - name: G3.19 low register slides (generated only)
+        run: ctest --test-dir build -C Release -R TrackerArticulationLowSlide --verbose --no-tests=error
+      - name: Archive G3.19 low register slide native audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Low-Slide-Audit-${{ matrix.arch }}
+          path: style-ui-qa/di-articulation-low-slide-native-generated.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -337,4 +345,24 @@ jobs:
         with:
           name: La-Basse-Articulation-Cross-Platform-G318
           path: low-register-audit/di-articulation-low-register-cross-platform.json
+          if-no-files-found: error
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Low-Slide-Audit-macOS-ARM64
+          path: low-slide-audit/mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Low-Slide-Audit-Windows-x64
+          path: low-slide-audit/windows
+      - name: G3.19 strict low register slide cross-platform concordance
+        run: >-
+          python tests/di_articulation_low_slide.py
+          --mac low-slide-audit/mac/di-articulation-low-slide-native-generated.json
+          --windows low-slide-audit/windows/di-articulation-low-slide-native-generated.json
+          --report low-slide-audit/di-articulation-low-slide-cross-platform.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Cross-Platform-G319
+          path: low-slide-audit/di-articulation-low-slide-cross-platform.json
           if-no-files-found: error

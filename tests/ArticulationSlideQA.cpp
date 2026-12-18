@@ -33,7 +33,7 @@ static std::vector<float> make(int rate,int from,int to,Fixture mode,double glid
 }
 int main(){
  int positive=0,negative=0;
- for(int rate:{44100,48000,96000,192000})for(int low:{28,40,52})for(int distance:{2,4,7})for(int sign:{1,-1}){
+ for(int rate:{44100,48000,96000,192000})for(int low:{23,24,25,26,27,28,40,52})for(int distance:{2,4,7})for(int sign:{1,-1}){
   const int from=sign>0?low:low+distance,to=sign>0?low+distance:low;
   for(Fixture mode:{glide,jump,rest,staircase,vibrato,reversal,silence,noise}){
    auto pcm=make(rate,from,to,mode,.32);
@@ -49,7 +49,7 @@ int main(){
   }
  }
  // Distinct durations and amplitude envelopes; controlled regression fixtures.
- for(int rate:{44100,48000,96000,192000})for(int low:{28,40,52})for(int distance:{2,4,7})for(int sign:{1,-1}){
+ for(int rate:{44100,48000,96000,192000})for(int low:{23,24,25,26,27,28,40,52})for(int distance:{2,4,7})for(int sign:{1,-1}){
   const int from=sign>0?low:low+distance,to=sign>0?low+distance:low;
   for(double duration:{.27,.40})for(Fixture mode:{glide,jump,staircase}){
    auto pcm=make(rate,from,to,mode,duration);
