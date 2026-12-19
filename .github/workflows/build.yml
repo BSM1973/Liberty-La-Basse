@@ -184,6 +184,14 @@ jobs:
           name: La-Basse-Articulation-Vibrato-Timbre-Audit-${{ matrix.arch }}
           path: style-ui-qa/di-articulation-vibrato-timbre-native-generated.json
           if-no-files-found: error
+      - name: G3.25 unpitched DC robustness (generated only)
+        run: ctest --test-dir build -C Release -R TrackerArticulationDCTransient --verbose --no-tests=error
+      - name: Archive G3.25 native unpitched DC audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Unpitched-DC-Audit-${{ matrix.arch }}
+          path: style-ui-qa/di-articulation-unpitched-dc-native-generated.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -505,4 +513,24 @@ jobs:
         with:
           name: La-Basse-Articulation-Cross-Platform-G324
           path: vibrato-timbre-audit/di-articulation-vibrato-timbre-cross-platform.json
+          if-no-files-found: error
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Unpitched-DC-Audit-macOS-ARM64
+          path: unpitched-dc-audit/mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Unpitched-DC-Audit-Windows-x64
+          path: unpitched-dc-audit/windows
+      - name: G3.25 strict unpitched DC cross-platform concordance
+        run: >-
+          python tests/di_articulation_unpitched_dc.py
+          --mac unpitched-dc-audit/mac/di-articulation-unpitched-dc-native-generated.json
+          --windows unpitched-dc-audit/windows/di-articulation-unpitched-dc-native-generated.json
+          --report unpitched-dc-audit/di-articulation-unpitched-dc-cross-platform.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Cross-Platform-G325
+          path: unpitched-dc-audit/di-articulation-unpitched-dc-cross-platform.json
           if-no-files-found: error

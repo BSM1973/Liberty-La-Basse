@@ -7,6 +7,7 @@
 #include <iostream>
 #include <limits>
 #include <random>
+#include <string_view>
 using namespace at_evidence;
 using namespace at_timeline;
 enum Fixture { ghost,dead,percussive,steady,shortPitch,lowPitch,vibrato,click,silence,noise,slowRub,release,dc,brightPitch };
@@ -47,7 +48,37 @@ static std::vector<float> make(int rate,Fixture mode,double at,double level,bool
  }
  return pcm;
 }
-int main(){
+static int dcMatrix(){
+ int pos=0,neg=0;
+ for(int rate:{44100,48000,96000,192000})for(double level:{.18,.28,.38})for(double at:{.36,.40,.44})for(float dcOffset:{-.06f,-.015f,.015f,.06f})
+ for(Fixture mode:{ghost,dead,percussive,steady,shortPitch,lowPitch,vibrato,click,silence,noise,slowRub,release,dc,brightPitch}){
+  bool ctx=mode==ghost;auto pcm=make(rate,mode,at,level,ctx);for(auto& x:pcm)x+=dcOffset;
+  Timeline t;auto tick=[&](double s){return Tick(std::llround(s*rate*256));};Notes notes;if(ctx)notes.push_back({tick(.05),tick(.22),45,90,1,false});if(!t.reset(Tick(pcm.size())*256,notes,rate))return 2;
+  const auto saved=pcm;const auto state=t.save();
+  auto r=scanSourceUnpitched(t,pcm.data(),pcm.size(),rate);bool expected=mode==ghost||mode==dead||mode==percussive;if(expected)++pos;else ++neg;
+  if(!r||r->truncated||pcm!=saved||t.save()!=state||r->candidates.size()!=std::size_t(expected)||(expected&&(r->candidates[0].kind!=(mode==ghost?UnpitchedKind::ghostLike:mode==dead?UnpitchedKind::deadLike:UnpitchedKind::percussiveCandidate)||std::abs(double(r->candidates[0].peakTick)/(rate*256.)-at)>.025))){
+   std::cerr<<rate<<" "<<level<<" "<<at<<" "<<dcOffset<<" "<<mode<<" "<<(r?r->candidates.size():999)<<"\n";return 16;
+  }
+ }
+ // Offset-only steps, pulses, drift and alternating plateaus are not
+ // acoustic ghost/dead notes. A nonstationary baseline cannot be centered.
+ for(int rate:{44100,48000,96000,192000})for(float dcOffset:{-.06f,.06f})for(int mode=0;mode<4;++mode){
+  std::vector<float> pcm(std::size_t(rate)*8/10);
+  for(std::size_t i=0;i<pcm.size();++i){
+   const double t=double(i)/rate;
+   pcm[i]=dcOffset*float(mode==0?(t>.4):mode==1?(t>.4&&t<.45):mode==2?t/.8:((int(t/.1)%2)==0));
+  }
+  Timeline t;if(!t.reset(Tick(pcm.size())*256,{},rate))return 17;
+  const auto r=scanSourceUnpitched(t,pcm.data(),pcm.size(),rate);
+  if(!r||!r->candidates.empty())return 18;
+ }
+ std::cout<<"G3.25 DC robustness: "<<pos<<" positives, "<<neg<<" controls, 32 offset-only controls; immutable PCM\n";
+ return 0;
+}
+
+int main(int argc,char** argv){
+ if(argc==2&&std::string_view(argv[1])=="--dc")return dcMatrix();
+ if(argc!=1)return 19;
  int positive=0,negative=0;
  for(int rate:{44100,48000,96000,192000})for(double level:{.18,.28,.38})for(double at:{.36,.40,.44}){
   for(Fixture mode:{ghost,dead,percussive,steady,shortPitch,lowPitch,vibrato,click,silence,noise,slowRub,release,dc,brightPitch}){

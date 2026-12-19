@@ -64,7 +64,30 @@ inline std::optional<UnpitchedScan> scanSourceUnpitched(const at_timeline::Timel
   auto& v=x[std::size_t(i)];
   for(int j=0;j<dec;++j)v+=pcm[std::size_t(i)*dec+j];
   v/=dec;
-  const double d=i?v-x[std::size_t(i-1)]:0.;
+ }
+ // G3.25: estimate stable DI bias from quiet, non-overlapping 10 ms
+ // blocks, independent of the source note segmentation. Do not treat
+ // high-energy voiced blocks as baseline evidence or high-pass the PCM.
+ const int block=std::max(1,int(std::lround(sr*.010)));
+ std::vector<double> quietMeans;
+ int firstQuiet=-1,lastQuiet=-1;
+ for(int a=0;a+block<=n;a+=block){
+  double mean=0.,square=0.;
+  for(int j=a;j<a+block;++j){const double v=x[std::size_t(j)];mean+=v;square+=v*v;}
+  mean/=block;
+  if(std::max(0.,square/block-mean*mean)<=.0015*.0015){
+   quietMeans.push_back(mean);if(firstQuiet<0)firstQuiet=a;lastQuiet=a;
+  }
+ }
+ if(quietMeans.size()>=3&&lastQuiet-firstQuiet>=int(sr*.050)){
+  const double bias=unpitched_detail::quantile(quietMeans,.50);
+  // A changing baseline must not be interpreted as a constant offset.
+  const auto agreeing=std::count_if(quietMeans.begin(),quietMeans.end(),[&](double v){return std::abs(v-bias)<=.0005;});
+  if(std::abs(bias)>=.0025&&std::abs(bias)<=.5&&double(agreeing)>=.95*quietMeans.size())
+   for(auto& v:x)v-=bias;
+ }
+ for(int i=0;i<n;++i){
+  const double v=x[std::size_t(i)],d=i?v-x[std::size_t(i-1)]:0.;
   power[std::size_t(i+1)]=power[std::size_t(i)]+v*v;
   diff[std::size_t(i+1)]=diff[std::size_t(i)]+d*d;
  }

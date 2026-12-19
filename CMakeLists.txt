@@ -346,3 +346,13 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(TrackerArticulationFundamentalSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 180)
   set_tests_properties(TrackerArticulationFundamentalNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
 endif()
+
+# G3.25: stable DI bias robustness of offline unpitched transients.
+add_test(NAME TrackerArticulationDCTransientUnit COMMAND ArticulationUnpitchedQA --dc)
+set_tests_properties(TrackerArticulationDCTransientUnit PROPERTIES TIMEOUT 240)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerArticulationDCTransientSelfTest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_unpitched_dc.py" --self-test)
+  add_test(NAME TrackerArticulationDCTransientNativeBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_unpitched_dc.py" --exe "$<TARGET_FILE:StyleUIQA>" --report "${CMAKE_SOURCE_DIR}/style-ui-qa/di-articulation-unpitched-dc-native-generated.json")
+  set_tests_properties(TrackerArticulationDCTransientSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 180)
+  set_tests_properties(TrackerArticulationDCTransientNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
+endif()
