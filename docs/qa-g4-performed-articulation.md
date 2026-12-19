@@ -274,3 +274,39 @@ diagnostic sur les deux OS. Les 12 variantes n'ont pas de résultat
 natif revendiqué. La qualification physique indépendante sur une
 performance DI continue, plusieurs bassistes et instruments reste
 bloquée. Les fichiers G3.26, MAIN, DSP et SUB-10 restent inchangés.
+
+## G4.1 — Advanced Spectral Robustness & Adaptive Confidence
+
+Le run 50505654341 est vert ; la concordance confirme la collision
+sous filtre global ~250 Hz. Deux notes tenues Swagbass CC0 originales
+complètent le corpus (22 WAV dont 18 documentés DI), sans nouvelle
+annotation humaine. Le moteur expérimental calcule un indice de
+disponibilité spectrale sur les attaques et corps des deux notes
+périodiques voisines identifiées par le diagnostic. Il exige des
+fenêtres valides, une présence haute fréquence et une marge par rapport
+aux seuils spectraux. L'indice 0–1 est une marge heuristique et une
+mesure d'observabilité, jamais une probabilité ni un score de précision.
+Une faible bande passante, des marges faibles, ou une source ambiguë
+font abstention. Aucun veto des étapes précédentes n'est levé.
+
+51 cas de développement : 41 précédents et 10 nouveaux assemblages
+de stress. Les nouveaux voisins sont deux notes sombres, deux notes
+brillantes, ou les nouvelles références Swagbass ; deux filtrages
+(~740 et ~250 Hz) sont également appliqués au transitoire seul, pas
+aux voisins. Les modifications et empreintes sont explicites, le
+diagnostic ne reçoit ni les positions de montage ni les labels.
+
+Le cas doigté rr5 à filtre global sévère devient une abstention de
+bande passante, tout comme une vraie corde étouffée sous ce filtre :
+la prudence réduit aussi la couverture. Les références sombres
+font abstention ; les paires brillantes préservent les revues
+conditionnelles. Les nouveaux voisins Swagbass n'établissent pas
+la revue contextuelle initiale. Un filtre appliqué au seul doigté,
+avec des voisins brillants, recrée encore une revue conditionnelle
+étouffée : ce contre-exemple est archivé et attendu par les tests.
+Les seuils sont exploratoires et aucune séparation universelle ni
+latence physique ne peut être extrapolée. Les variations de micros
+physiques restent à documenter sur plusieurs instruments/bassistes.
+Les 29 montages initiaux conservent leurs décisions natives archivées ;
+les variantes n'ont pas de résultat natif revendiqué. La CI compare les
+deux plateformes. MAIN, DSP, G3.26 et SUB-10 restent intacts.

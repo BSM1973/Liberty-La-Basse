@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "corpus_kind": "direct_context_reference_exploratory",
+  "complete_annotations": false,
+  "clips": [
+    {
+      "file": "a1_f_rr1.wav",
+      "source_path": "notes/a1_f_rr1.wav",
+      "repository": "sfzinstruments/karoryfer.swagbass",
+      "revision": "9d10fcae71af1975988ddecd5af1c95d372c7355",
+      "git_blob_sha1": "2e579dd397f50c6714e3b658339f126e63753de6",
+      "sha256": "55dd5b42a0546bba5e0a4631f6a138185e2318052fdaf01bd9ada4e7c3429b00",
+      "sample_rate": 44100,
+      "frames": 248064,
+      "sample_width": 3,
+      "id": "context-a1_f_rr1",
+      "license": "CC0-1.0",
+      "source_label": "sustained",
+      "confirmed_direct": true
+    },
+    {
+      "file": "c2_fff_rr2.wav",
+      "source_path": "notes/c2_fff_rr2.wav",
+      "repository": "sfzinstruments/karoryfer.swagbass",
+      "revision": "9d10fcae71af1975988ddecd5af1c95d372c7355",
+      "git_blob_sha1": "8779bd309b7306a34c0d9b4cc968d3aa87b00e31",
+      "sha256": "bd51235af4f608f689b1eade784299a812e3f44560b770a089b9aa7f5c4ef34f",
+      "sample_rate": 44100,
+      "frames": 248064,
+      "sample_width": 3,
+      "id": "context-c2_fff_rr2",
+      "license": "CC0-1.0",
+      "source_label": "sustained",
+      "confirmed_direct": true
+    }
+  ]
+}
