@@ -236,3 +236,41 @@ universelle ni latence de 10 ms ; aucune activation de production.
 La CI archive les décisions natives et expérimentales sur les deux OS,
 en réutilisant le rapport contextuel du même exécutable pour les 16
 montages précédents. MAIN, G3.26, DSP et SUB-10 restent intacts.
+
+## G4.1 — Advanced Spectral & Temporal Ghost Note Discrimination
+
+Le run 50500639715 est vert et son artifact de concordance confirme
+la même collision doigté rr5 sur les deux OS. Le corpus physique public
+reste inchangé : 20 enregistrements (16 de provenance directe documentée).
+Le diagnostic ajoute 12 variantes de stress aux 29 assemblages antérieurs,
+soit 41 montages/variantes. Les variantes sont des transformations
+numériques (demi-gain, filtre passe-bas entier de premier ordre
+approximativement 740 Hz et 250 Hz), pas de nouvelles prises réelles.
+Le DSP du plugin n'est pas modifié.
+
+Calcul spectral indépendant de la catégorie : fenêtre de Hann de 1024
+échantillons, FFT radix-2 de 2048 points (zéro-remplissage), après retrait
+de la moyenne. Mesures à 0, 15, 35 et 60 ms après le pic ; fractions
+d'énergie par bande, énergie normalisée au-dessus de 800 Hz, centroïde
+et décroissance. Fenêtres limitées avant la zone détectée suivante,
+abstention lorsque l'énergie ou les fenêtres sont insuffisantes.
+Aucun veto contextuel ou morphologique n'est levé. Le tri est une revue
+acoustique hors production et non un classifieur de jeu humain.
+
+Sur les 8 cordes étouffées de développement, la revue impulsive à
+décroissance basse fréquence est préservée. Le témoin doigté rr5 non
+filtré présente 12,37 % d'énergie au-dessus de 800 Hz à l'attaque et
+12,59 % à +35 ms ; il passe en revue large bande persistante, même à
+demi-gain. Le filtrage ~740 Hz fait réapparaître une ambiguïté spectrale
+(3,76 % puis 2,51 %, rebond après +15 ms). Le filtre sévère ~250 Hz
+efface suffisamment les indices pour recréer une collision avec la
+catégorie de décroissance basse fréquence. Ce contre-exemple est
+explicitement attendu par le test. Les seuils de revue sont réglés sur
+ces exemples de développement ; ils ne sont pas validés en général.
+
+La CI réutilise les origines/candidats natifs vérifiés du rapport
+finger du même build pour les 29 assemblages de base et compare le
+diagnostic sur les deux OS. Les 12 variantes n'ont pas de résultat
+natif revendiqué. La qualification physique indépendante sur une
+performance DI continue, plusieurs bassistes et instruments reste
+bloquée. Les fichiers G3.26, MAIN, DSP et SUB-10 restent inchangés.

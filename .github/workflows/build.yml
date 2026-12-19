@@ -84,6 +84,18 @@ jobs:
           name: La-Basse-G41-Ghost-Finger-${{ matrix.arch }}
           path: style-ui-qa/di-g41-ghost-finger.json
           if-no-files-found: error
+      - name: G4.1 spectral-temporal ghost review tests (assembled DI)
+        run: python tests/di_articulation_ghost_spectral.py --self-test
+      - name: G4.1 spectral-temporal review from native finger audit
+        run: >-
+          python tests/di_articulation_ghost_spectral.py
+          --prior style-ui-qa/di-g41-ghost-finger.json
+          --report style-ui-qa/di-g41-ghost-spectral.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-G41-Ghost-Spectral-${{ matrix.arch }}
+          path: style-ui-qa/di-g41-ghost-spectral.json
+          if-no-files-found: error
       - name: Native DI evaluator pipeline smoke (generated audio only)
         run: ctest --test-dir build -C Release -R TrackerPerformedPipelineSmoke --verbose --no-tests=error
       - name: G3.1 offline articulation evidence (generated mono PCM only)
@@ -677,4 +689,23 @@ jobs:
         with:
           name: La-Basse-G41-Ghost-Finger-Concordance
           path: ghost-finger/di-g41-ghost-finger-concordance.json
+          if-no-files-found: error
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-G41-Ghost-Spectral-macOS-ARM64
+          path: ghost-spectral/mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-G41-Ghost-Spectral-Windows-x64
+          path: ghost-spectral/windows
+      - name: G4.1 spectral-temporal ghost concordance (diagnostic)
+        run: >-
+          python tests/di_articulation_ghost_spectral.py
+          --compare ghost-spectral/mac/di-g41-ghost-spectral.json ghost-spectral/windows/di-g41-ghost-spectral.json
+          --report ghost-spectral/di-g41-ghost-spectral-concordance.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-G41-Ghost-Spectral-Concordance
+          path: ghost-spectral/di-g41-ghost-spectral-concordance.json
           if-no-files-found: error
