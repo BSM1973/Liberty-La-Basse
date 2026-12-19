@@ -310,3 +310,46 @@ physiques restent à documenter sur plusieurs instruments/bassistes.
 Les 29 montages initiaux conservent leurs décisions natives archivées ;
 les variantes n'ont pas de résultat natif revendiqué. La CI compare les
 deux plateformes. MAIN, DSP, G3.26 et SUB-10 restent intacts.
+
+## G4.1 — Advanced Multi-Evidence Ghost Note Validation
+
+Le run 50509546572 est vert, avec concordance des rapports. Huit nouveaux
+WAV CC0 Fashionbass (Killer KB-Simmony, cordes rondes, DI micro manche)
+complètent le corpus : 30 prises publiques, 26 de provenance directe
+documentée. Il s'agit d'un autre instrument que Swagbass mais du même
+bassiste documenté D. Smolken. Les fichiers originaux IEEE Float 32 bits
+sont conservés ; lecture RIFF vérifiée et conversion uniquement des
+montages en PCM24 après gain rationnel, sans écrêtage. Les extraits sont
+mis à niveau vers ~0,020 RMS de pic, sans assertion d'une vélocité réelle.
+
+Le nouveau contrôle conjoint exige le contexte, la morphologie
+impulsive, les indices spectraux et la marge adaptative. Ce sont des
+indices interdépendants, pas des modèles statistiques indépendants.
+Une origine tonale native qui contient le pic impose l'abstention en
+cas de consensus expérimental. L'absence de candidat natif ne vaut
+pas corroboration. Aucun cas n'autorise une activation en production.
+
+74 cas : 51 précédents, 19 nouveaux montages Fashionbass et 4 variantes
+numériques. Les 4 cordes étouffées et le strum sont testés complets
+(750 ms) puis en extrait de 250 ms pour éviter qu'une longue queue de
+silence repousse le contexte au-delà de sa fenêtre. Les doigtés sont
+testés complets, pré-pic et coupés au pic. Les seuils précédents ne sont
+pas modifiés à partir de ce second instrument.
+
+Résultats locaux hors exécutable natif : aucun consensus sur les 4
+cordes étouffées en montage complet ; en extrait court deux (G et D)
+sur quatre donnent un consensus expérimental, les autres s'abstiennent.
+Les 3 doigtés pré-pic restent graduels ; aucun montage doigté Fashionbass
+ne donne de consensus étouffé. Ce n'est pas une précision mesurée ni
+une garantie de zéro faux positif : les catégories de banque et
+l'absence de contexte physique ne sont pas des annotations de jeu.
+La collision précédente Swagbass rr5 avec filtrage local sévère reste
+explicitement ouverte. La CI analyse les 19 montages Fashionbass dans
+les deux modes natifs immuables, conserve les résultats des 29 montages
+antérieurs et compare les deux OS. Les variantes restent hors production.
+
+La suite nécessite des phrases DI continues indépendamment annotées
+avec plusieurs bassistes et instruments, y compris ghost/dead notes
+faibles, frottements, notes courtes et silence, sans filtrage puis avec
+variations de chaîne documentées. Ne pas modifier MAIN, DSP, G3.26
+ou SUB-10, ni extrapoler la latence humaine.
