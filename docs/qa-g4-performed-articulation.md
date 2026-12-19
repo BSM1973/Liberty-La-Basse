@@ -136,3 +136,36 @@ pas un nouveau run CI. Aucun candidat d'articulation retenu n'a été observé
 dans les six prises sur les deux plateformes ; cette observation, notamment
 pour les ghost notes, appelle une annotation indépendante, et ne constitue
 ni un taux de faux négatifs certifié ni une qualification humaine.
+
+## G4.1 — investigation des attaques étouffées DI
+
+Le build 50485113278 a validé le correctif inter-OS. Le nouveau corpus
+Swagbass CC0 contient sept WAV d'origine (quatre cordes étouffées, un slap
+étouffé, deux bruits de doigté) provenant d'une Ibanez BTB-400QM enregistrée
+directement selon le readme de l'auteur. Ils complètent les six WAV
+précédents : 13 prises publiques, dont neuf documentées directes. Voir
+tests/fixtures/g41-swagbass-di/NOTICE.md. Les deux ghost notes Black And Blue
+restent de provenance DI non confirmée. Swagbass est édité pour une banque
+de samples : une corde étouffée isolée n'est pas une ghost note
+contextualisée et les bruits de doigté ne sont pas des négatifs exhaustifs.
+
+Le diagnostic PCM indépendant de la segmentation examine la zone autour
+du pic même si une origine tonale la recouvre : enveloppe, durée relative,
+rugosité, périodicité précoce/tardive, rapport de décroissance et censure
+par les bords. La classification de tri expérimental ne modifie aucun
+événement natif. Elle signale uniquement une forme transitoire à examiner,
+pas une intention musicale. Les seuils de tri sont provisoires et leur
+sélectivité n'est pas validée. Les rapports natifs conservent les origines,
+décisions G3 et les descripteurs du signal.
+
+Résultats locaux sur les WAV : trois des cinq sons étouffés présentent une
+forme compacte (22,95–42,90 ms), deux environ 8,98 ms, et tous cinq touchent
+le bord initial du sample. Le rapport de queue sur pic est compris
+entre 0,01419 et 0,06291. Le bruit de doigté rr1 entre lui aussi dans la
+catégorie compacte ; rr3 est sous le seuil signal du diagnostic. Les deux
+ghost notes de la banque précédente ne sont pas compactes selon ces
+critères : l'une a une queue importante, l'autre présente une périodicité
+tardive de 0,96801. Ces mesures ne sont pas des durées de jeu annotées.
+Elles motivent l'étude future du contexte et des attaques brèves, sans
+abaisser le seuil de 12 ms ni lever les veto d'isolation/tonalité de G3.6.
+Aucun FP/FN, aucune latence réelle ni validation physique n'est déclaré.
