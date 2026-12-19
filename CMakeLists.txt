@@ -326,3 +326,13 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(TrackerArticulationDCRenewalSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 180)
   set_tests_properties(TrackerArticulationDCRenewalNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
 endif()
+
+# G3.23: signed DI bias robustness of offline legato pitch links.
+add_test(NAME TrackerArticulationDCLinkUnit COMMAND ArticulationLegatoQA --dc)
+set_tests_properties(TrackerArticulationDCLinkUnit PROPERTIES TIMEOUT 240)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerArticulationDCLinkSelfTest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_legato_dc.py" --self-test)
+  add_test(NAME TrackerArticulationDCLinkNativeBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_legato_dc.py" --exe "$<TARGET_FILE:StyleUIQA>" --report "${CMAKE_SOURCE_DIR}/style-ui-qa/di-articulation-legato-dc-native-generated.json")
+  set_tests_properties(TrackerArticulationDCLinkSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 180)
+  set_tests_properties(TrackerArticulationDCLinkNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
+endif()

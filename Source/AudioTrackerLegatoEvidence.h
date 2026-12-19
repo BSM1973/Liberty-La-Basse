@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <optional>
 #include <vector>
+#include <utility>
 
 // G3.4 offline descriptors for abrupt, voiced, low-attack pitch links.
 // They are compatible with hammer-on/pull-off, not proof of fingering.
@@ -41,6 +42,27 @@ inline LegatoResult analyseLegato(const float* pcm,std::size_t count,int rate,in
   signal.push_back(value/dec);
  }
  if(signal.size()<std::size_t(width))return out;
+ // G3.23: DC bias must not mask a picked transient or inflate the
+ // short-window energy ratio of a continuous low-attack pitch link.
+ // Estimate a coherent offset over two periods of each distinct
+ // endpoint pitch; center only the local diagnostic analysis buffer.
+ const auto left=std::size_t(std::llround(2.*lagFor(fromPitch)));
+ const auto right=std::size_t(std::llround(2.*lagFor(toPitch)));
+ if(left>0&&right>0&&left+right<=signal.size()&&
+    left<=boundary/std::size_t(dec)&&right<=(count-boundary)/std::size_t(dec)){
+  const auto flank=[&](std::size_t begin,std::size_t length){
+   double mean=0.,power=0.;
+   for(std::size_t i=begin;i<begin+length;++i){const double x=signal[i];mean+=x;power+=x*x;}
+   mean/=length;
+   return std::pair<double,double>{mean,std::sqrt(std::max(0.,power/length-mean*mean))};
+  };
+  const auto a=flank(0,left),b=flank(signal.size()-right,right);
+  const double rms=std::min(a.second,b.second),offset=(a.first+b.first)*.5;
+  if(rms>=.005&&std::abs(a.first-b.first)<=rms*.05&&
+     std::abs(offset)>=rms*.10&&std::abs(offset)<=2.*rms)
+   for(auto& x:signal)x-=offset;
+ }
+
  struct PitchFrame{double time=0,cents=0;bool voiced=false;};
  std::vector<PitchFrame> frames;
  std::vector<double> scores(std::size_t(high+2),0.);

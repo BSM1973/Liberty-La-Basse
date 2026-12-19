@@ -2,6 +2,7 @@
 #include <iostream>
 #include <random>
 #include <limits>
+#include <string_view>
 using namespace at_evidence;
 using namespace at_timeline;
 enum Fixture {linked,plucked,detached,slide,steady,vibrato,noise,silence,transientOnly};
@@ -29,7 +30,29 @@ static std::vector<float> make(int rate,int from,int to,Fixture mode,double at=.
  }
  return pcm;
 }
-int main(){
+static int dcMatrix(){
+ int positive=0,negative=0;
+ for(int rate:{44100,48000,96000,192000})for(int low:{23,24,25,26,27,28,40,52})
+ for(int interval:{1,3,5})for(int direction:{1,-1})for(float dc:{-.24f,.24f})
+ for(Fixture mode:{linked,plucked,detached,slide,steady,vibrato,noise,silence,transientOnly}){
+  const int from=direction>0?low:low+interval,to=direction>0?low+interval:low;
+  auto pcm=make(rate,from,to,mode);
+  for(auto& x:pcm)x+=dc;
+  const auto saved=pcm;
+  const auto r=analyseLegato(pcm.data(),pcm.size(),rate,from,to,std::size_t(rate)*19/100);
+  const bool found=r.kind==LegatoKind::ascendingLink||r.kind==LegatoKind::descendingLink,expected=mode==linked;
+  if(expected)++positive;else ++negative;
+  if(found!=expected||pcm!=saved||(expected&&r.kind!=(direction>0?LegatoKind::ascendingLink:LegatoKind::descendingLink))){
+   std::cerr<<"DC link mismatch "<<rate<<" "<<from<<" "<<to<<" "<<dc<<" fixture="<<mode<<" kind="<<int(r.kind)<<" reason="<<int(r.reason)<<"\n";
+   return 14;
+  }
+ }
+ std::cout<<"G3.23 signed DC matrix: "<<positive<<" links, "<<negative<<" controls; immutable PCM\n";
+ return 0;
+}
+int main(int argc,char** argv){
+ if(argc==2&&std::string_view(argv[1])=="--dc")return dcMatrix();
+ if(argc!=1)return 15;
  int positive=0,negative=0;
  for(int rate:{44100,48000,96000,192000})for(int low:{23,24,25,26,27,28,40,52})for(int interval:{1,3,5})for(int direction:{1,-1}){
   const int from=direction>0?low:low+interval,to=direction>0?low+interval:low;

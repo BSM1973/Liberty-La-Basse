@@ -168,6 +168,14 @@ jobs:
           name: La-Basse-Articulation-Reattack-DC-Audit-${{ matrix.arch }}
           path: style-ui-qa/di-articulation-reattack-dc-native-generated.json
           if-no-files-found: error
+      - name: G3.23 legato DC robustness (generated only)
+        run: ctest --test-dir build -C Release -R TrackerArticulationDCLink --verbose --no-tests=error
+      - name: Archive G3.23 native legato DC audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Legato-DC-Audit-${{ matrix.arch }}
+          path: style-ui-qa/di-articulation-legato-dc-native-generated.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -449,4 +457,24 @@ jobs:
         with:
           name: La-Basse-Articulation-Cross-Platform-G322
           path: reattack-dc-audit/di-articulation-reattack-dc-cross-platform.json
+          if-no-files-found: error
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Legato-DC-Audit-macOS-ARM64
+          path: legato-dc-audit/mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Legato-DC-Audit-Windows-x64
+          path: legato-dc-audit/windows
+      - name: G3.23 strict legato DC cross-platform concordance
+        run: >-
+          python tests/di_articulation_legato_dc.py
+          --mac legato-dc-audit/mac/di-articulation-legato-dc-native-generated.json
+          --windows legato-dc-audit/windows/di-articulation-legato-dc-native-generated.json
+          --report legato-dc-audit/di-articulation-legato-dc-cross-platform.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Cross-Platform-G323
+          path: legato-dc-audit/di-articulation-legato-dc-cross-platform.json
           if-no-files-found: error
