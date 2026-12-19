@@ -169,3 +169,36 @@ tardive de 0,96801. Ces mesures ne sont pas des durées de jeu annotées.
 Elles motivent l'étude future du contexte et des attaques brèves, sans
 abaisser le seuil de 12 ms ni lever les veto d'isolation/tonalité de G3.6.
 Aucun FP/FN, aucune latence réelle ni validation physique n'est déclaré.
+
+## G4.1 — Advanced Contextual Ghost Note Discrimination
+
+Le run 50488443477 est vert ; les deux rapports des 13 prises publiques
+concordent, aucun candidat natif retenu. Nouveau diagnostic contextuel
+hors production : 16 séquences de développement assemblées à partir des
+WAV DI documentés. Les formes d'onde réelles sont assemblées avec
+silences, gains rationnels, extraits de notes tenues et fondus de 15 ms
+aux fins des extraits coupés. Les coordonnées de montage et empreintes
+PCM sont renseignées à des fins d'audit uniquement ; le diagnostic
+parcourt le signal complet sans recevoir la position ni la catégorie
+du son inséré. Il exige deux voisins périodiques proches, compare les
+niveaux relatifs, la décroissance et la périodicité, et regroupe les
+fragments de décroissance dans les 35 ms (risque d'abstention en jeu rapide).
+Les décisions sont des catégories de revue, jamais des notes MIDI.
+
+Sur les 16 assemblages locaux, les quatre sons de cordes étouffées à
+1/8 du niveau d'origine donnent une hypothèse contextuelle, dont une
+courte. Le slap et le son étouffé fort restent des transitoires forts ;
+sans voisinage la décision est indisponible. Les deux courts extraits
+tonals (dont un atténué) sont écartés par le veto tonal. Le bruit de
+doigté amplifié et extrait sur 250 ms est classé long, mais sa version
+raccourcie à 90 ms produit une hypothèse contextuelle ambiguë. Ce
+contre-exemple est archivé expressément comme collision de revue sur
+un témoin, pas comme faux positif musical certifié. Aucun score de
+performance ne peut être extrapolé. Les données de développement ont
+servi à définir les seuils ; aucune généralisation n'est démontrée.
+
+La CI exécute aussi les deux modes natifs immuables sur ces montages,
+archive leurs origines et candidats ainsi que les mesures de revue,
+puis compare macOS et Windows. La qualification physique exige toujours
+des phrases DI continues annotées indépendamment. MAIN, DSP, G3.26
+et SUB-10 ne sont pas modifiés.

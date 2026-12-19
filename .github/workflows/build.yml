@@ -59,6 +59,18 @@ jobs:
           name: La-Basse-G41-Ghost-Investigation-${{ matrix.arch }}
           path: style-ui-qa/di-g41-ghost-investigation.json
           if-no-files-found: error
+      - name: G4.1 contextual ghost discrimination development tests (assembled DI)
+        run: python tests/di_articulation_ghost_context.py --self-test
+      - name: G4.1 contextual ghost discrimination native review (assembled DI)
+        run: >-
+          python tests/di_articulation_ghost_context.py
+          --exe build/StyleUIQA_artefacts/Release/${{ matrix.os == 'windows-2022' && 'StyleUIQA.exe' || 'StyleUIQA' }}
+          --report style-ui-qa/di-g41-ghost-context.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-G41-Ghost-Context-${{ matrix.arch }}
+          path: style-ui-qa/di-g41-ghost-context.json
+          if-no-files-found: error
       - name: Native DI evaluator pipeline smoke (generated audio only)
         run: ctest --test-dir build -C Release -R TrackerPerformedPipelineSmoke --verbose --no-tests=error
       - name: G3.1 offline articulation evidence (generated mono PCM only)
@@ -614,4 +626,23 @@ jobs:
         with:
           name: La-Basse-G41-Ghost-Investigation-Concordance
           path: ghost-audit/di-g41-ghost-investigation-concordance.json
+          if-no-files-found: error
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-G41-Ghost-Context-macOS-ARM64
+          path: ghost-context/mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-G41-Ghost-Context-Windows-x64
+          path: ghost-context/windows
+      - name: G4.1 contextual ghost concordance (diagnostic)
+        run: >-
+          python tests/di_articulation_ghost_context.py
+          --compare ghost-context/mac/di-g41-ghost-context.json ghost-context/windows/di-g41-ghost-context.json
+          --report ghost-context/di-g41-ghost-context-concordance.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-G41-Ghost-Context-Concordance
+          path: ghost-context/di-g41-ghost-context-concordance.json
           if-no-files-found: error
