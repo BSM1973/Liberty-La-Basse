@@ -202,6 +202,13 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(TrackerArticulationQualificationBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
 endif()
 
+# G4.1: local performed-DI evaluator tooling checks; CI never uses private recordings.
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerG41PerformedArticulationSelfTest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_performed.py" --self-test)
+  add_test(NAME TrackerG41PerformedArticulationNativeSmoke COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_performed.py" --native-smoke --exe "$<TARGET_FILE:StyleUIQA>")
+  set_tests_properties(TrackerG41PerformedArticulationSelfTest TrackerG41PerformedArticulationNativeSmoke PROPERTIES TIMEOUT 300)
+endif()
+
 # G3.10: real detector composition on generated PCM with independently
 # scheduled immutable source-note timelines (not a native-import benchmark).
 add_executable(ArticulationMixedPhraseQA tests/ArticulationMixedPhraseQA.cpp)

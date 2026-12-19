@@ -1,0 +1,101 @@
+# G4.1 — Qualification des articulations sur DI jouées
+
+G3.26 (build 50474312722) est vert sur macOS ARM64, Windows x64 et concordance.
+La qualification physique est **en attente de données DI humaines autorisées**.
+Le moteur G3 reste gelé, sans modification de DSP, MAIN, MIDI ou SUB-10.
+Le test CI vérifie exclusivement les outils sur données générées.
+
+## Préparer le corpus hors Git
+
+- Enregistrer la basse directement en mono WAV PCM entier 16/24 bits, sans ampli,
+  effet, normalisation, montage temporel, rééchantillonnage ni écrêtage.
+  44,1 / 48 / 96 / 192 kHz, extraits de 30 secondes maximum.
+- Prévoir notes isolées, phrases mixtes, jeu aux doigts, médiator, slap/pop,
+  vibratos, glissés, liés, réattaques, ghost/dead notes et percussions.
+  Inclure des négatifs audibles (notes stables, bruit de corde non musical) et du silence.
+- Séparer les sessions et bassistes de développement des bassistes réservés
+  (heldout). Ne pas consulter les prédictions pour constituer les références.
+  Un deuxième annotateur indique les événements acoustiques observables,
+  non la seule intention de jeu. Consigner l'incertitude et les désaccords.
+- Copier le modèle JSON dans un répertoire local privé. Ne jamais committer
+  les WAV, les autorisations, les identifiants réels ou les rapports privés.
+- Autorisation explicite pour évaluation commerciale et annotations complètes
+  indépendantes. Les déclarations sont contrôlées syntaxiquement, pas vérifiées
+  juridiquement par le programme. Conserver les preuves séparément.
+
+Un élément du tableau clips (exemple fictif, à remplacer intégralement) :
+
+```json
+{
+  "id": "clip001",
+  "file": "clip001.wav",
+  "sha256": "<empreinte SHA256 du WAV>",
+  "performer": "p01", "session": "s01", "instrument": "b01", "annotator": "a01",
+  "strings": 4, "sample_rate": 48000, "split": "heldout",
+  "source_type": "performed_di",
+  "permission": "<à confirmer>",
+  "annotation_independent": false, "complete_annotations": false,
+  "annotation_method": "<méthode indépendante>",
+  "annotations": [
+    {"kind": "reattack", "event_sample": 24960, "uncertainty_ms": 3,
+     "origins": [{"pitch": 40, "anchor_sample": 20000}, {"pitch": 40, "anchor_sample": 28000}]}
+  ]
+}
+```
+
+Calculer le SHA256 avec `shasum -a 256 fichier.wav` (Mac) ou
+`Get-FileHash fichier.wav -Algorithm SHA256` (PowerShell, convertir en minuscules).
+Une fois réellement autorisées, utiliser permission commercial_evaluation_authorized,
+et passer les deux déclarations d'annotation à true. Le manifeste ne peut être
+marqué reference_frozen_before_analysis: true qu'après gel des références.
+Les coordonnées sont en échantillons, à partir de zéro, du WAV original.
+Les neuf classes sont vibrato, slide_up, slide_down, link_up, link_down,
+reattack, ghost_like, dead_like, percussive_candidate. Les trois premières
+utilisent start_sample/end_sample au lieu de event_sample. Chaque événement
+possède deux ancres de notes (hauteur MIDI et échantillon à l'intérieur de la
+note), indépendantes des ID du moteur. Pour un événement non tonal, les ancres
+sont les notes voisines avant/après, ou null en l'absence de voisin. Pour un
+vibrato, la même ancre est répétée. Tableau annotations vide uniquement pour
+une référence négative complète.
+
+## Exécuter sur chaque plateforme
+
+Utiliser StyleUIQA issu du même code G4.1 (moteur G3.26 inchangé), build Release,
+sans preview hybride. Utiliser exactement les mêmes octets du corpus et
+du manifeste sur les deux plateformes. Conserver le SHA du commit de build
+et des binaires avec les résultats.
+
+```sh
+python tests/di_articulation_performed.py --manifest /chemin/prive/manifest.json --exe /chemin/StyleUIQA --platform macOS-ARM64 --report mac-report.json
+```
+
+Sur Windows, utiliser StyleUIQA.exe et --platform Windows-x64. Comparer localement :
+
+```sh
+python tests/di_articulation_performed.py --compare mac-report.json windows-report.json --report g41-concordance.json --require-pass
+```
+
+Diagnostic 35 ms (points), seuils G3 inchangés pour le recouvrement des
+intervalles; le comptage strict des points utilise une affectation indépendante
+avec erreur absolue + incertitude <= 10 ms. Vérifier les origines par hauteur
+et ancre, les suppressions, les abstentions explicites de la table d'origine,
+les faux positifs et les faux négatifs, séparément par split. Une abstention
+sur une référence positive reste une omission. Aucun résultat de précision
+n'est calculé lorsque le dénominateur est nul.
+
+Critères préliminaires de passage proposés pour le corpus heldout : au moins
+3 bassistes, 2 instruments, 4 et 5 cordes, les quatre fréquences, 12 extraits
+négatifs, 10 références par classe et 2 bassistes par classe. Zéro FP/FN,
+zéro positif brut sur les négatifs, tous les points dans la limite de 10 ms
+avec incertitude, incertitude <=5 ms pour les références. Ils ne constituent
+pas une preuve statistique générale. Le comparateur exige les mêmes
+références, empreintes, décisions et rattachements, écart inter-OS <=1 ms
+(points), <=2 ms (fenêtres), <=1 unité de force heuristique. Avec
+--require-pass, une couverture insuffisante ou un échec produit un code
+de sortie non nul. Sans cette option, le rapport diagnostic est écrit
+même si les critères ne sont pas atteints.
+
+Le résultat candidate_for_manual_review nécessite encore la vérification
+humaine des droits, références, corpus et provenance des exécutables.
+Aucune certification humaine, SUB-10 globale ni activation production
+n'est déclarée. G4.2 ne commence qu'après examen de la qualification réelle.
