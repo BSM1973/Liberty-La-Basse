@@ -534,3 +534,17 @@ jobs:
           name: La-Basse-Articulation-Cross-Platform-G325
           path: unpitched-dc-audit/di-articulation-unpitched-dc-cross-platform.json
           if-no-files-found: error
+
+      - name: G3.26 final lock adversarial self-test
+        run: python tests/di_articulation_final_lock.py --self-test
+      - name: G3.26 global generated articulation regression and final lock
+        run: >-
+          python tests/di_articulation_final_lock.py
+          --commit "$GITHUB_SHA"
+          --run-id "$GITHUB_RUN_ID"
+          --report g3-final-lock/di-articulation-final-lock.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Final-Lock-G326
+          path: g3-final-lock/di-articulation-final-lock.json
+          if-no-files-found: error

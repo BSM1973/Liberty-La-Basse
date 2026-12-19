@@ -1,0 +1,386 @@
+{
+  "schema": 1,
+  "baseline_commit": "01d37320cc2bb31321fbf28306fa9bc2b5a2525c",
+  "baseline_run_id": 50470272313,
+  "frozen_files": {
+    "Source/AudioTrackerArticulationEvidence.h": "2b4bb484809356cd8ebc98b2a98aaa4526d8d37e3c7a0848df5b807f5a3d9d7a",
+    "Source/AudioTrackerFusionEvidence.h": "e62a3b9daf1194af437fdf99ea3e983e258f90a7336376d0d093bc2c279b1be3",
+    "Source/AudioTrackerLegatoEvidence.h": "89ff7e82ff2c7c886035b629dfcd084c802e295d0ff16f281c654b4f2d956771",
+    "Source/AudioTrackerOriginEvidence.h": "9954b34fd3602845f73a2ca4b8e87d2caf5459377753fafbb00bf244f2f539ed",
+    "Source/AudioTrackerQuietPartition.h": "7776d8a97eece44f70711a11e95e12daac8444cdffe4a2ebf55dbbdc6711df19",
+    "Source/AudioTrackerReattackEvidence.h": "ef98e7d2b5badd8158fde9f729ffc02be530c10c7e08fa559d01b0ea8e96c848",
+    "Source/AudioTrackerSlideEvidence.h": "98e35a0be5dc6be212e40f3e4b0b8b5be14946c6c485a854f5a2ef46d2c61012",
+    "Source/AudioTrackerTimeline.h": "891a5e339814fa8ab1174fde842f3ae778b350429f0e8df08359311ce08097c4",
+    "Source/AudioTrackerUnpitchedEvidence.h": "504f71dccb18fec2ffe4439f2dd92a732bb513dc4885d1c91193a1653777d957",
+    "tests/ArticulationEvidenceQA.cpp": "9c821d9aa257496f04dc58e686b98a5aefe1307cba8ba8929471ea9bfd572d29",
+    "tests/ArticulationFusionQA.cpp": "af3a5c3381bc6dbd1b191e02ea76ae6075855ce800aeb7fdda3e4c1b9cba4e7e",
+    "tests/ArticulationLegatoQA.cpp": "7a3968c67fc5e172ac0e2ae49e88d3d59f759f4b2c86eb189fff7287fffbcfaf",
+    "tests/ArticulationMixedPhraseQA.cpp": "2eec53082abbabac622869d5affecc5a85b14af23f9a77a1e53cd8444fff1799",
+    "tests/ArticulationNegativeQA.cpp": "c16d5dbc65365aab9c2d3b7b47115a4676442e2cbebbb8d0a8e73d122d264197",
+    "tests/ArticulationOriginQA.cpp": "73820b78bd7ff9211a4322e965c2f2993759bf4d93a4e901da819aaa759e3e14",
+    "tests/ArticulationQuietPartitionQA.cpp": "0a51a4ced17878ce825fbc5c08b713af96b598d404005595aba8cf032ca9fc99",
+    "tests/ArticulationReattackQA.cpp": "5a66018bc4c26d733f68c9a356f21317341532a9a933ec9f1d8cc9d7c896e160",
+    "tests/ArticulationSlideQA.cpp": "26a41f1bb2958625249f3a1f1747a59de87eeb384eab6a624c6b8678e26f99d1",
+    "tests/ArticulationTimbreQA.cpp": "69512e977bbec87e032eb54b63a82fb9f6d9f4a49cba5b82d601b4594733619f",
+    "tests/ArticulationUnpitchedQA.cpp": "b26a6ffbbcfd409ebad40b4f807925e38d48f21ec8f6d01de3ec63c8251eca3a",
+    "tests/di_articulation_compare.py": "1d07d5402b1b01e3b348c4f09c8d8c8743950de9c496ad03c748f90ddbe7a0dc",
+    "tests/di_articulation_dynamic.py": "7d8fddc51b9bb745d8e7431fe85b5c26bcc05ea4e8e765dc260ee662b4b19afc",
+    "tests/di_articulation_legato_dc.py": "ced71609e98b6b1fb44f09ea8aa7e2a943bb9e7ce6ce2faba80f0f46367a1b1a",
+    "tests/di_articulation_low_legato.py": "4eb1efc9919be169a2ab87745d996e1dba9c592544ee52b6ec5566d87d3d13bc",
+    "tests/di_articulation_low_register.py": "94f063ea5e77e7265a4edb1fca4311d68191994f9fb24b88f3ebc6d8abc1f708",
+    "tests/di_articulation_low_slide.py": "500d7a6c6008ec8a79f44cd16b7c285b69431ad97399074825ee176102c16d26",
+    "tests/di_articulation_mixed_compare.py": "42e6d17d572ca8a2a4e1f24f7b01b200a8873320823a67f69de7ba5b66d833d7",
+    "tests/di_articulation_mixed_native.py": "edd7402f539f545f57db8ed01159df92ebe13fa0719661c18ec73ddd91ea0b2c",
+    "tests/di_articulation_negative.py": "5536aa261bc6bf6639dccb32ba80b99221463ae68f06030ffe4906fcb6a04bd4",
+    "tests/di_articulation_origin.py": "5b729aa8a0e301b842c2a37b0ba26fc171f4427d27ab0526afc5eba1302d680f",
+    "tests/di_articulation_qualification.py": "8cce3994c4e9578a22675548442e523f21e1ebc9893b414615f5c71585c5e01f",
+    "tests/di_articulation_qualification_bridge.py": "ddcff6188eda1fef0cd01bfc192482d6c77200e87af08149dd503ba9c2eaaa28",
+    "tests/di_articulation_reattack_dc.py": "37bda9b58468950122337c84afa134daa449d46c54977b1f3575bd7ce1765fe8",
+    "tests/di_articulation_register.py": "f2be19c25ae3774e739b361f37df1dda1fa1becfd11f87dc0463bc7803353af6",
+    "tests/di_articulation_timbre.py": "2337e8ab6d35510fee2c3776400acc12d14ccad0d57d06c74e57a2eece2f77ea",
+    "tests/di_articulation_translated.py": "c552bc2649548b5761434dd9c700a6ef3c972334ab076b0e84b9c064b68d50ae",
+    "tests/di_articulation_unpitched_dc.py": "8a68d944283eae8d90de5e3eb1bf09e6ca843b30ebf5a01ef6afbe46b1ac1f87",
+    "tests/di_articulation_vibrato_timbre.py": "25cb49eec1673c8e7883caad14f110ffbe1884b7a47f10925efa8e390bd73395"
+  },
+  "reports": [
+    {
+      "path": "articulation-audit/di-articulation-cross-platform.json",
+      "suites": [
+        {
+          "manifest_sha256": "a6248bd9f173cf32b08c908c2539146574d6a8a41e51b0016fbfd5e19755340f",
+          "clips_compared": 44,
+          "audit_rows_compared": 64,
+          "tp_by_kind": {
+            "vibrato": 4,
+            "slide_up": 4,
+            "slide_down": 4,
+            "link_up": 4,
+            "link_down": 4,
+            "reattack": 4,
+            "ghost_like": 4,
+            "dead_like": 4,
+            "percussive_candidate": 4
+          },
+          "localized_matches": 24
+        }
+      ]
+    },
+    {
+      "path": "mixed-audit/di-articulation-mixed-cross-platform.json",
+      "suites": [
+        {
+          "manifest_sha256": "2299b8459669f09a4c4a78b88b1fbe0b8e9361315064793714ea968da17e758e",
+          "clips_compared": 24,
+          "audit_rows_compared": 45,
+          "suite": "G3.11-mixed-native",
+          "tp_by_kind": {
+            "vibrato": 4,
+            "slide_up": 4,
+            "slide_down": 4,
+            "link_up": 4,
+            "link_down": 4,
+            "reattack": 8,
+            "ghost_like": 4,
+            "dead_like": 4,
+            "percussive_candidate": 4
+          },
+          "localized_matches": 28
+        },
+        {
+          "manifest_sha256": "b388b60313f6af4c49015aaceabcbfd25940b5e79e1395e94314a46932295bed",
+          "clips_compared": 24,
+          "audit_rows_compared": 56,
+          "suite": "G3.12-robust-native",
+          "tp_by_kind": {
+            "vibrato": 4,
+            "slide_up": 4,
+            "slide_down": 4,
+            "link_up": 4,
+            "link_down": 4,
+            "reattack": 8,
+            "ghost_like": 4,
+            "dead_like": 4,
+            "percussive_candidate": 4
+          },
+          "localized_matches": 28
+        }
+      ]
+    },
+    {
+      "path": "negative-audit/di-articulation-negative-cross-platform.json",
+      "suites": [
+        {
+          "manifest_sha256": "cfe697c9b499e4c4091e4cb5f9c127f91159c3521fd317f49d8d72bbe59f5962",
+          "clips_compared": 32,
+          "audit_rows_compared": 0,
+          "suite": "G3.14-negative-native",
+          "tp_by_kind": {
+            "vibrato": 0,
+            "slide_up": 0,
+            "slide_down": 0,
+            "link_up": 0,
+            "link_down": 0,
+            "reattack": 0,
+            "ghost_like": 0,
+            "dead_like": 0,
+            "percussive_candidate": 0
+          },
+          "localized_matches": 0
+        }
+      ]
+    },
+    {
+      "path": "dynamic-audit/di-articulation-dynamic-cross-platform.json",
+      "suites": [
+        {
+          "manifest_sha256": "45d098b92b95bca65d581671f518b265d15bf79703264f20fa93c58f53a4f04c",
+          "clips_compared": 44,
+          "audit_rows_compared": 64,
+          "suite": "G3.15-dynamic-native",
+          "tp_by_kind": {
+            "vibrato": 4,
+            "slide_up": 4,
+            "slide_down": 4,
+            "link_up": 4,
+            "link_down": 4,
+            "reattack": 4,
+            "ghost_like": 4,
+            "dead_like": 4,
+            "percussive_candidate": 4
+          },
+          "localized_matches": 24
+        }
+      ]
+    },
+    {
+      "path": "translated-audit/di-articulation-translated-cross-platform.json",
+      "suites": [
+        {
+          "manifest_sha256": "26f4878fbc555c43ee0296cfa1290117b8ae1784b296101663e0aed13edcf267",
+          "clips_compared": 44,
+          "audit_rows_compared": 46,
+          "suite": "G3.16-translated-native",
+          "tp_by_kind": {
+            "vibrato": 4,
+            "slide_up": 4,
+            "slide_down": 4,
+            "link_up": 4,
+            "link_down": 4,
+            "reattack": 4,
+            "ghost_like": 4,
+            "dead_like": 4,
+            "percussive_candidate": 4
+          },
+          "localized_matches": 24
+        }
+      ]
+    },
+    {
+      "path": "register-audit/di-articulation-register-cross-platform.json",
+      "suites": [
+        {
+          "manifest_sha256": "24290e82a1f73607ab02ee8df310aa73929054f9280ca21e736d7e65558a414f",
+          "clips_compared": 28,
+          "audit_rows_compared": 45,
+          "suite": "G3.17-register-native",
+          "tp_by_kind": {
+            "vibrato": 4,
+            "slide_up": 4,
+            "slide_down": 4,
+            "link_up": 4,
+            "link_down": 4,
+            "reattack": 4,
+            "ghost_like": 0,
+            "dead_like": 0,
+            "percussive_candidate": 0
+          },
+          "localized_matches": 12
+        }
+      ]
+    },
+    {
+      "path": "low-register-audit/di-articulation-low-register-cross-platform.json",
+      "suites": [
+        {
+          "manifest_sha256": "4fb113e71a1a3bbecfb5a6ca08e0e2adf1096db292a99874b840dd23f622932c",
+          "clips_compared": 60,
+          "audit_rows_compared": 40,
+          "suite": "G3.18-low-register-native",
+          "tp_by_kind": {
+            "vibrato": 20,
+            "slide_up": 0,
+            "slide_down": 0,
+            "link_up": 0,
+            "link_down": 0,
+            "reattack": 20,
+            "ghost_like": 0,
+            "dead_like": 0,
+            "percussive_candidate": 0
+          },
+          "localized_matches": 20
+        }
+      ]
+    },
+    {
+      "path": "low-slide-audit/di-articulation-low-slide-cross-platform.json",
+      "suites": [
+        {
+          "manifest_sha256": "5d2ec02597d2f0dfa829424ce219b9be010e1917237a4abb729519d4d640a150",
+          "clips_compared": 60,
+          "audit_rows_compared": 164,
+          "suite": "G3.19-low-register-slide-native",
+          "tp_by_kind": {
+            "vibrato": 0,
+            "slide_up": 20,
+            "slide_down": 20,
+            "link_up": 20,
+            "link_down": 0,
+            "reattack": 0,
+            "ghost_like": 0,
+            "dead_like": 0,
+            "percussive_candidate": 0
+          },
+          "localized_matches": 20
+        }
+      ]
+    },
+    {
+      "path": "low-legato-audit/di-articulation-low-legato-cross-platform.json",
+      "suites": [
+        {
+          "manifest_sha256": "ff369f66e7e1746dfde170d439b2f3cf4d677f8ef5b9a1821f6f2a8a62a8010a",
+          "clips_compared": 80,
+          "audit_rows_compared": 40,
+          "suite": "G3.20-low-register-legato-native",
+          "tp_by_kind": {
+            "vibrato": 0,
+            "slide_up": 0,
+            "slide_down": 0,
+            "link_up": 20,
+            "link_down": 20,
+            "reattack": 0,
+            "ghost_like": 0,
+            "dead_like": 0,
+            "percussive_candidate": 0
+          },
+          "localized_matches": 40
+        }
+      ]
+    },
+    {
+      "path": "timbre-audit/di-articulation-timbre-cross-platform.json",
+      "suites": [
+        {
+          "manifest_sha256": "0fabb352333018f125f72b8fcd242708e6d11c766dea329384f3b94cce4ad74f",
+          "clips_compared": 60,
+          "audit_rows_compared": 121,
+          "suite": "G3.21-low-register-timbre-native",
+          "tp_by_kind": {
+            "vibrato": 0,
+            "slide_up": 20,
+            "slide_down": 20,
+            "link_up": 0,
+            "link_down": 0,
+            "reattack": 0,
+            "ghost_like": 0,
+            "dead_like": 0,
+            "percussive_candidate": 0
+          },
+          "localized_matches": 0
+        }
+      ]
+    },
+    {
+      "path": "reattack-dc-audit/di-articulation-reattack-dc-cross-platform.json",
+      "suites": [
+        {
+          "manifest_sha256": "5b59cbaed34bba7f79ab6a48ba35b45a8c5eafe874352a5ade57c476e2e90e50",
+          "clips_compared": 60,
+          "audit_rows_compared": 20,
+          "suite": "G3.22-reattack-dc-native",
+          "tp_by_kind": {
+            "vibrato": 0,
+            "slide_up": 0,
+            "slide_down": 0,
+            "link_up": 0,
+            "link_down": 0,
+            "reattack": 20,
+            "ghost_like": 0,
+            "dead_like": 0,
+            "percussive_candidate": 0
+          },
+          "localized_matches": 20
+        }
+      ]
+    },
+    {
+      "path": "legato-dc-audit/di-articulation-legato-dc-cross-platform.json",
+      "suites": [
+        {
+          "manifest_sha256": "cf982e11d0bac33a79c6363046ab64b2f9ec147e7b527f34592b50473fca3eb8",
+          "clips_compared": 80,
+          "audit_rows_compared": 40,
+          "suite": "G3.23-legato-dc-native",
+          "tp_by_kind": {
+            "vibrato": 0,
+            "slide_up": 0,
+            "slide_down": 0,
+            "link_up": 20,
+            "link_down": 20,
+            "reattack": 0,
+            "ghost_like": 0,
+            "dead_like": 0,
+            "percussive_candidate": 0
+          },
+          "localized_matches": 40
+        }
+      ]
+    },
+    {
+      "path": "vibrato-timbre-audit/di-articulation-vibrato-timbre-cross-platform.json",
+      "suites": [
+        {
+          "manifest_sha256": "981ab08a373beb86eed909f63504de079c63f8cf681a0b2dcb0b918ff1c6d394",
+          "clips_compared": 60,
+          "audit_rows_compared": 20,
+          "suite": "G3.24-vibrato-timbre-native",
+          "tp_by_kind": {
+            "vibrato": 20,
+            "slide_up": 0,
+            "slide_down": 0,
+            "link_up": 0,
+            "link_down": 0,
+            "reattack": 0,
+            "ghost_like": 0,
+            "dead_like": 0,
+            "percussive_candidate": 0
+          },
+          "localized_matches": 0
+        }
+      ]
+    },
+    {
+      "path": "unpitched-dc-audit/di-articulation-unpitched-dc-cross-platform.json",
+      "suites": [
+        {
+          "manifest_sha256": "9459e74a76a8f587fc9695a701039ccc317baa91b93699c2bcd9ee91a8d8ce50",
+          "clips_compared": 64,
+          "audit_rows_compared": 24,
+          "suite": "G3.25-unpitched-dc-native",
+          "tp_by_kind": {
+            "vibrato": 0,
+            "slide_up": 0,
+            "slide_down": 0,
+            "link_up": 0,
+            "link_down": 0,
+            "reattack": 0,
+            "ghost_like": 8,
+            "dead_like": 8,
+            "percussive_candidate": 8
+          },
+          "localized_matches": 24
+        }
+      ]
+    }
+  ]
+}
