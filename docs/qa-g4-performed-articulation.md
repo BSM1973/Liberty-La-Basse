@@ -202,3 +202,37 @@ archive leurs origines et candidats ainsi que les mesures de revue,
 puis compare macOS et Windows. La qualification physique exige toujours
 des phrases DI continues annotées indépendamment. MAIN, DSP, G3.26
 et SUB-10 ne sont pas modifiés.
+
+## G4.1 — Advanced Ghost Note & Finger Noise Separation
+
+Le run 50491859862 est vert. Ajout de sept WAV CC0 Swagbass différents,
+dont quatre cordes étouffées et trois bruits de doigté : 20 enregistrements
+publics, 16 documentés DI, toujours sans annotation indépendante.
+Le diagnostic conserve les 16 montages précédents et ajoute 13 montages
+(29 au total) : quatre étouffés, trois doigtés complets, trois découpes
+pré-pic et trois découpes abruptes au pic. Les gains sont rationnels et,
+pour les doigtés, ajustés vers un pic de 0,018 RMS avec plafond à 64x.
+Les découpes/fondus sont explicitement archivés ; les coordonnées ne sont
+jamais transmises au diagnostic. Les empreintes PCM lient les rapports.
+
+Une revue morphologique indépendante du type de source mesure la montée
+du RMS local à 10%/50% du pic, et l'écart début de zone/pic. Les seuils
+expérimentaux ont été définis sur les anciens montages : montée <=12 ms
+et début/pic <=18 ms pour une forme impulsive ; montée >=22 ms ou
+début/pic >=30 ms pour une attaque graduelle. Les zones intermédiaires
+ou les bords non observables restent ambiguës ; les veto contextuels
+précédents restent obligatoires.
+
+Résultats locaux : le témoin doigté précédemment ambigu est désormais
+en revue graduelle (montée 46,89 ms, début/pic 50,29 ms). Les quatre
+anciennes et quatre nouvelles cordes étouffées à 1/8 donnent une revue
+impulsive ; les trois doigtés pré-pic donnent une revue graduelle.
+Un des trois doigtés abruptement découpés au pic (rr5) donne encore une
+revue impulsive : cette collision est explicitement conservée dans
+le rapport et l'auto-test. Les autres sont écartés par la décroissance.
+Les valeurs très courtes des cordes étouffées peuvent refléter le
+montage édité de la banque. Ce diagnostic ne prouve ni séparation
+universelle ni latence de 10 ms ; aucune activation de production.
+La CI archive les décisions natives et expérimentales sur les deux OS,
+en réutilisant le rapport contextuel du même exécutable pour les 16
+montages précédents. MAIN, G3.26, DSP et SUB-10 restent intacts.

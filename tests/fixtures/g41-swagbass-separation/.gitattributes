@@ -1,0 +1,4 @@
+# The native and cross-platform reports bind the exact manifest bytes.
+manifest.json text eol=lf
+# Preserve the original upstream public-domain PCM byte-for-byte.
+*.wav binary
