@@ -3,9 +3,33 @@
 #include <limits>
 #include <random>
 #include <vector>
+#include <string_view>
 using namespace at_evidence;
 
-int main(){
+static int timbreMatrix(){constexpr double pi=3.14159265358979323846;int pos=0,neg=0;
+for(int rate:{44100,48000,96000,192000})for(int pitch:{23,24,25,26,27,28,40,52})for(double freq:{4.,6.,8.})for(double depth:{25.,30.,40.})for(int mode:{0,1,2,3,4,5}){
+ if(mode>=2&&depth!=40.)continue; // controls do not depend on vibrato depth
+ std::vector<float> p(std::size_t(rate)*135/100); double phase=0;
+ for(std::size_t i=0;i<p.size();++i){double t=double(i)/rate,osc=std::sin(2*pi*freq*t),cents=(mode==0||mode==1)?depth*osc:0.;
+ phase+=2*pi*440*std::pow(2.,(pitch-69+cents/100)/12.)/rate;
+ double value=.36*std::sin(phase)+.12*std::sin(2*phase);
+ if(mode==1||mode==3)value=.36*std::sin(phase)+(.12+.09*osc)*std::sin(2*phase+.3*osc);
+ if(mode==2)value*=1.+.65*osc;
+ if(mode==4)value=.36*std::sin(phase)+.12*std::sin(2*phase+1.5*osc);
+ if(mode==5)value*=.0;
+ p[i]=float(value);
+ }
+ const auto saved=p;
+ auto r=analyseVibrato(p.data(),p.size(),rate,pitch);
+ bool expect=mode<2,found=r.kind==Kind::vibrato;
+ if(expect)++pos;else ++neg;
+ if(found!=expect||p!=saved||(expect&&(std::abs(r.rateHz-freq)>.65||r.excursionCents<24))){std::cerr<<rate<<" "<<pitch<<" "<<freq<<" "<<depth<<" "<<mode<<" "<<int(r.kind)<<" "<<r.rateHz<<" "<<r.excursionCents<<" "<<r.coverage<<"\n";return 4;}
+}
+std::cout<<"G3.24 timbre: "<<pos<<" vibratos, "<<neg<<" controls; immutable PCM\n";return 0;}
+
+int main(int argc,char** argv){
+ if(argc==2&&std::string_view(argv[1])=="--timbre")return timbreMatrix();
+ if(argc!=1)return 5;
  constexpr double pi=3.14159265358979323846;
  enum Mode{steady,modulated,drift,oneBend,silence,noiseOnly,interrupted,slowMod,fastMod,detuned};
  int cases=0,positives=0,negatives=0;

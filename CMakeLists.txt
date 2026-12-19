@@ -336,3 +336,13 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(TrackerArticulationDCLinkSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 180)
   set_tests_properties(TrackerArticulationDCLinkNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
 endif()
+
+# G3.24: distinguish fundamental vibrato from modulated harmonic timbre.
+add_test(NAME TrackerArticulationFundamentalUnit COMMAND ArticulationEvidenceQA --timbre)
+set_tests_properties(TrackerArticulationFundamentalUnit PROPERTIES TIMEOUT 240)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME TrackerArticulationFundamentalSelfTest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_vibrato_timbre.py" --self-test)
+  add_test(NAME TrackerArticulationFundamentalNativeBridge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_articulation_vibrato_timbre.py" --exe "$<TARGET_FILE:StyleUIQA>" --report "${CMAKE_SOURCE_DIR}/style-ui-qa/di-articulation-vibrato-timbre-native-generated.json")
+  set_tests_properties(TrackerArticulationFundamentalSelfTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 180)
+  set_tests_properties(TrackerArticulationFundamentalNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 1800)
+endif()

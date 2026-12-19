@@ -176,6 +176,14 @@ jobs:
           name: La-Basse-Articulation-Legato-DC-Audit-${{ matrix.arch }}
           path: style-ui-qa/di-articulation-legato-dc-native-generated.json
           if-no-files-found: error
+      - name: G3.24 fundamental vibrato timbre robustness (generated only)
+        run: ctest --test-dir build -C Release -R TrackerArticulationFundamental --verbose --no-tests=error
+      - name: Archive G3.24 native vibrato timbre audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Vibrato-Timbre-Audit-${{ matrix.arch }}
+          path: style-ui-qa/di-articulation-vibrato-timbre-native-generated.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -477,4 +485,24 @@ jobs:
         with:
           name: La-Basse-Articulation-Cross-Platform-G323
           path: legato-dc-audit/di-articulation-legato-dc-cross-platform.json
+          if-no-files-found: error
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Vibrato-Timbre-Audit-macOS-ARM64
+          path: vibrato-timbre-audit/mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Articulation-Vibrato-Timbre-Audit-Windows-x64
+          path: vibrato-timbre-audit/windows
+      - name: G3.24 strict vibrato timbre cross-platform concordance
+        run: >-
+          python tests/di_articulation_vibrato_timbre.py
+          --mac vibrato-timbre-audit/mac/di-articulation-vibrato-timbre-native-generated.json
+          --windows vibrato-timbre-audit/windows/di-articulation-vibrato-timbre-native-generated.json
+          --report vibrato-timbre-audit/di-articulation-vibrato-timbre-cross-platform.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-Articulation-Cross-Platform-G324
+          path: vibrato-timbre-audit/di-articulation-vibrato-timbre-cross-platform.json
           if-no-files-found: error

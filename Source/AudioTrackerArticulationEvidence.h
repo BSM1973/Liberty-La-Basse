@@ -79,6 +79,7 @@ inline Result analyseVibrato(const float* pcm,std::size_t count,int rate,int mid
  const int width=int(std::ceil(std::max(sr*.025,expected*2.7)));
  const int hop=int(std::lround(sr*.010));
  if(lagLo<2||hop<1||width<=lagHi||signal.size()<std::size_t(width))return {};
+ const auto extract=[&](const std::vector<double>& signal){
  std::vector<Frame> frames;
  std::vector<double> scores(std::size_t(lagHi+2),0);
  for(std::size_t start=0;start+std::size_t(width)<=signal.size();start+=std::size_t(hop)){
@@ -108,6 +109,48 @@ inline Result analyseVibrato(const float* pcm,std::size_t count,int rate,int mid
   }
   frames.push_back(f);
  }
- return classifyVibrato(frames,hop/sr);
+ return frames;
+ };
+ const auto rawFrames=extract(signal);
+ const auto raw=classifyVibrato(rawFrames,hop/sr);
+ // G3.24: periodic changes of harmonic phase can perturb broadband
+ // autocorrelation even when the fundamental pitch is stationary.
+ // Corroborate the pitch contour with a bounded, symmetric two-pass
+ // half-period moving average. Work only on private analysis PCM.
+ if(raw.kind==Kind::unavailable||raw.excursionCents<24||raw.excursionCents>95)return raw;
+ const int radius=std::max(1,int(std::lround(expected*.25)));
+ for(int pass=0;pass<2;++pass){
+  if(signal.size()<=std::size_t(2*radius))return raw;
+  std::vector<double> prefix(signal.size()+1,0.);
+  for(std::size_t i=0;i<signal.size();++i)prefix[i+1]=prefix[i]+signal[i];
+  std::vector<double> filtered;filtered.reserve(signal.size()-std::size_t(2*radius));
+  for(std::size_t i=std::size_t(radius);i+std::size_t(radius)<signal.size();++i)
+   filtered.push_back((prefix[i+radius+1]-prefix[i-radius])/double(2*radius+1));
+  signal.swap(filtered);
+ }
+ // Compensate nominal fundamental attenuation of the two box filters.
+ for(auto& x:signal)x*=2.46740110027234;
+ const auto fundamentalFrames=extract(signal);
+ const auto fundamental=classifyVibrato(fundamentalFrames,hop/sr);
+ if(fundamental.kind==Kind::vibrato){
+  if(raw.kind==Kind::vibrato&&std::abs(raw.rateHz-fundamental.rateHz)<=.75)return raw;
+  // Recover a rhythmically distorted broadband contour only when its
+  // independently measured pitch excursions agree with the fundamental.
+  const auto shift=std::size_t(std::llround(2.*radius/hop));
+  double x=0,y=0,xx=0,yy=0,xy=0;std::size_t n=0;
+  for(std::size_t i=0;i<fundamentalFrames.size()&&i+shift<rawFrames.size();++i){
+   const auto& a=rawFrames[i+shift];const auto& b=fundamentalFrames[i];
+   if(!a.voiced||!b.voiced)continue;
+   x+=a.cents;y+=b.cents;xx+=a.cents*a.cents;yy+=b.cents*b.cents;xy+=a.cents*b.cents;++n;
+  }
+  if(raw.kind==Kind::noVibratoEvidence&&n>=30&&n>=.85*fundamentalFrames.size()){
+   const double vx=xx-x*x/n,vy=yy-y*y/n;
+   if(vx>0&&vy>0&&(xy-x*y/n)/std::sqrt(vx*vy)>=.75)return fundamental;
+  }
+ }
+ if(raw.kind==Kind::vibrato){
+  auto rejected=raw;rejected.kind=Kind::noVibratoEvidence;rejected.rateHz=0;return rejected;
+ }
+ return raw;
 }
 }
