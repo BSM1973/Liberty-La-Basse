@@ -120,3 +120,19 @@ des catégories de bibliothèque, pas une annotation exhaustive et indépendante
 des coordonnées acoustiques. Ne pas calculer de score FP/FN ni de SUB-10 réel.
 La qualification physique complète G4.1 reste ouverte ; les critères
 heldout et l'autorisation ne sont pas modifiés.
+
+### Correction de reproductibilité inter-OS
+
+Le run 50482681805 a réussi les analyses natives sur les deux plateformes,
+mais la comparaison a échoué sur l'empreinte du manifeste JSON : le checkout
+Windows avait converti LF en CRLF. Le manifeste est désormais explicitement
+LF et les WAV binaires via .gitattributes. La vérification stricte SHA-256
+reste obligatoire ; les auto-tests rejettent un manifeste CRLF et une
+empreinte incorrecte. Un checkout local simulant core.autocrlf=true a conservé
+les empreintes du manifeste et des six WAV. La relecture des deux rapports
+historiques, après vérification de leur seule différence d'encodage du
+manifeste, donne une concordance sans différence. Cette relecture ne remplace
+pas un nouveau run CI. Aucun candidat d'articulation retenu n'a été observé
+dans les six prises sur les deux plateformes ; cette observation, notamment
+pour les ghost notes, appelle une annotation indépendante, et ne constitue
+ni un taux de faux négatifs certifié ni une qualification humaine.

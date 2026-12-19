@@ -21,7 +21,9 @@ MANIFEST = ROOT / "fixtures/g41-public-cc0/manifest.json"
 
 
 def inspect(manifest=MANIFEST):
-    data = json.loads(manifest.read_text(encoding="utf-8"))
+    payload = manifest.read_bytes()
+    require(b"\r" not in payload, "public recorded manifest must use LF; check .gitattributes")
+    data = json.loads(payload.decode("utf-8"))
     require(data["schema"] == 1 and data["corpus_kind"] == "public_recorded_exploratory"
             and data["complete_annotations"] is False, "wrong corpus scope")
     clips = data["clips"]
@@ -77,8 +79,8 @@ def evaluate(exe):
 def compare(mac, windows):
     sources = inspect()
     for r in (mac, windows):
-        require(all(r.get(k) == v for k,v in scope().items()) and r["evaluated"] is True
-                and r["manifest_sha256"] == sha256(MANIFEST), "invalid report scope")
+        require(all(r.get(k) == v for k,v in scope().items()) and r["evaluated"] is True, "invalid report scope")
+        require(r["manifest_sha256"] == sha256(MANIFEST), "manifest SHA-256 differs; exact LF checkout required")
         require([c["source"] for c in r["clips"]] == sources, "changed source inventory")
         for c in r["clips"]:
             rows = c["fusion_audit"]
@@ -124,6 +126,16 @@ def self_test():
         path = tmp/"manifest.json"
         path.write_bytes(MANIFEST.read_bytes())
         inspect(path)
+        # Simulate the Windows checkout regression explicitly.
+        path.write_bytes(MANIFEST.read_bytes().replace(b"\n", b"\r\n"))
+        try:
+            inspect(path)
+        except ValueError as exc:
+            require("must use LF" in str(exc), "unexpected CRLF rejection")
+        else:
+            raise AssertionError("CRLF manifest accepted")
+        path.write_bytes(MANIFEST.read_bytes())
+        inspect(path)
         # Reject a single-byte change rather than score corrupted input.
         p = tmp/clips[0]["file"]
         b = bytearray(p.read_bytes()); b[-1] ^= 1; p.write_bytes(b)
@@ -139,6 +151,15 @@ def self_test():
     mac = dict(**scope(), evaluated=True, executable_sha256="a"*64,manifest_sha256=sha256(MANIFEST),clips=rows)
     win = copy.deepcopy(mac); win["executable_sha256"]="b"*64
     require(compare(mac,win)["cross_platform_concordant"], "comparison identity")
+    # Incorrect raw manifest hash must remain a hard failure.
+    incorrect = copy.deepcopy(win)
+    incorrect["manifest_sha256"] = hashlib.sha256(MANIFEST.read_bytes().replace(b"\n", b"\r\n")).hexdigest()
+    try:
+        compare(mac, incorrect)
+    except ValueError as exc:
+        require("manifest SHA-256" in str(exc), "unexpected hash rejection")
+    else:
+        raise AssertionError("wrong manifest hash accepted")
     win["clips"][0]["source"]["sha256"]="f"*64
     try:
         compare(mac,win)
