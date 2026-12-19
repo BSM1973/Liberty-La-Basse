@@ -99,3 +99,24 @@ Le résultat candidate_for_manual_review nécessite encore la vérification
 humaine des droits, références, corpus et provenance des exécutables.
 Aucune certification humaine, SUB-10 globale ni activation production
 n'est déclarée. G4.2 ne commence qu'après examen de la qualification réelle.
+
+## Sous-étape G4.1 — corpus exploratoire public CC0
+
+Le corpus public sélectionné comprend six WAV mono PCM 24 bits / 44,1 kHz :
+quatre prises directes documentées et éditées pour Growlybass (deux tenues,
+deux frottements au médiator), et deux véritables ghost notes de Black And
+Blue Basses (la chaîne DI non traitée reste à confirmer). Les attributions,
+licences CC0, révisions et empreintes exactes sont dans
+tests/fixtures/g41-public-cc0/NOTICE.md et manifest.json. Deux WAV Fashionbass
+en 32 bits flottants ont été écartés plutôt que convertis. Les corpus
+Fraunhofer assortis d'une clause non commerciale ne sont pas utilisés.
+
+La CI exécute le même analyseur natif gelé G3 sur les originaux, archive
+les notes, origines, candidats retenus/supprimés et abstentions, puis compare
+les résultats macOS et Windows. Les différences sont rapportées même si
+elles ne sont pas certifiables comme erreurs de reconnaissance ; le diagnostic
+ne constitue pas un nouveau seuil de réussite G3. Les références ne sont que
+des catégories de bibliothèque, pas une annotation exhaustive et indépendante
+des coordonnées acoustiques. Ne pas calculer de score FP/FN ni de SUB-10 réel.
+La qualification physique complète G4.1 reste ouverte ; les critères
+heldout et l'autorisation ne sont pas modifiés.

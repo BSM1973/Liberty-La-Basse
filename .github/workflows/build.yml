@@ -33,6 +33,19 @@ jobs:
         run: cmake --build build --config Release --parallel 3
       - name: G4.1 performed articulation tooling (generated smoke only)
         run: ctest --test-dir build -C Release -R TrackerG41PerformedArticulation --verbose --no-tests=error
+      - name: G4.1 public recorded fixture and comparison self-test
+        run: python tests/di_articulation_public_recorded.py --self-test
+      - name: G4.1 public recorded bass exploratory audit (CC0, incomplete references)
+        run: >-
+          python tests/di_articulation_public_recorded.py
+          --exe build/StyleUIQA_artefacts/Release/${{ matrix.os == 'windows-2022' && 'StyleUIQA.exe' || 'StyleUIQA' }}
+          --report style-ui-qa/di-g41-public-recorded.json
+      - name: Archive G4.1 public recorded bass exploratory audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-G41-Public-Recorded-${{ matrix.arch }}
+          path: style-ui-qa/di-g41-public-recorded.json
+          if-no-files-found: error
       - name: Native DI evaluator pipeline smoke (generated audio only)
         run: ctest --test-dir build -C Release -R TrackerPerformedPipelineSmoke --verbose --no-tests=error
       - name: G3.1 offline articulation evidence (generated mono PCM only)
@@ -549,4 +562,24 @@ jobs:
         with:
           name: La-Basse-Articulation-Final-Lock-G326
           path: g3-final-lock/di-articulation-final-lock.json
+          if-no-files-found: error
+
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-G41-Public-Recorded-macOS-ARM64
+          path: public-recorded-audit/mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-G41-Public-Recorded-Windows-x64
+          path: public-recorded-audit/windows
+      - name: G4.1 exploratory concordance (no physical certification)
+        run: >-
+          python tests/di_articulation_public_recorded.py
+          --compare public-recorded-audit/mac/di-g41-public-recorded.json public-recorded-audit/windows/di-g41-public-recorded.json
+          --report public-recorded-audit/di-g41-public-recorded-concordance.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-G41-Public-Recorded-Concordance
+          path: public-recorded-audit/di-g41-public-recorded-concordance.json
           if-no-files-found: error
