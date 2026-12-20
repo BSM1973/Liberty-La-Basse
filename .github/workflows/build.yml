@@ -108,6 +108,18 @@ jobs:
           name: La-Basse-G41-Ghost-Adaptive-${{ matrix.arch }}
           path: style-ui-qa/di-g41-ghost-adaptive.json
           if-no-files-found: error
+      - name: G4.2 offline MIDI expression regression
+        run: python tests/di_midi_expression.py --self-test
+      - name: G4.2 native generated DI to expressive MIDI bridge
+        run: >-
+          python tests/di_midi_expression.py
+          --native-smoke build/StyleUIQA_artefacts/Release/${{ matrix.os == 'windows-2022' && 'StyleUIQA.exe' || 'StyleUIQA' }}
+          --out style-ui-qa/g42-midi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-G42-MIDI-Expression-${{ matrix.arch }}
+          path: style-ui-qa/g42-midi/
+          if-no-files-found: error
       - name: G4.1 independent capture inventory (generated logic only)
         run: python tests/di_articulation_acquire.py --self-test
       - name: G4.1 independent performed DI admission (generated logic only)
