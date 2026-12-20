@@ -43,6 +43,7 @@ def main():
         shutil.copy2(ROOT/"tests"/"di-independent-manifest.template.json",stage/"independent-manifest.template.json")
         shutil.copy2(ROOT/"docs"/"qa-g4-performed-articulation.md",stage/"G41-PROTOCOL.md")
         shutil.copy2(ROOT/"docs"/"qa-g42-midi-expression.md",stage/"G42-MIDI-EXPRESSION.md")
+        shutil.copy2(ROOT/"docs"/"qa-g43-articulation-mapping.md",stage/"G43-ARTICULATION-MAPPING.md")
         shutil.copy2(ROOT/"docs"/"qa-sub10-absolute-precision.md",stage/"PROTOCOL.md")
         guide=(
             "LIBERTY LA BASSE - LOCAL DI QA ONLY\n"

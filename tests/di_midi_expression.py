@@ -56,7 +56,7 @@ def note_rows(report):
     return rate,duration,notes
 
 
-def profile_check(profile,notes):
+def profile_check(profile,notes,allow_shared=False):
     require(isinstance(profile,dict) and set(profile)<={
         "bpm","channel","velocity_percent","keyswitches","normal_keyswitch",
         "percussion_channel","percussion_notes","percussion_velocity","bend_range_semitones","bends"},
@@ -69,7 +69,8 @@ def profile_check(profile,notes):
     normal=profile.get("normal_keyswitch")
     require((not keys and normal is None) or (bool(keys) and integer(normal,0,127)),"normal keyswitch required")
     assigned=list(keys.values())+([normal] if keys else [])
-    require(len(assigned)==len(set(assigned)) and not set(assigned)&{n["pitch"] for n in notes},
+    require((allow_shared or len(assigned)==len(set(assigned))) and normal not in keys.values()
+            and not set(assigned)&{n["pitch"] for n in notes},
             "keyswitch collision")
     pc,pv=profile.get("percussion_channel",10),profile.get("percussion_velocity",48)
     require(isinstance(perc,dict) and set(perc)<=UNPITCHED and all(integer(v,0,127) for v in perc.values())
@@ -93,9 +94,18 @@ def profile_check(profile,notes):
     return bpm,channel,velocity,keys,normal,pc,perc,pv,br,by_origin
 
 
-def render(report,profile=None,experimental=False):
+def render(report,profile=None,experimental=False,policy=None):
     rate,duration,notes=note_rows(report)
-    bpm,ch,vel,keys,normal,pc,perc,pv,br,bends=profile_check({} if profile is None else profile,notes)
+    require(policy is None or isinstance(policy,dict) and set(policy)=={"shared_keyswitches","priority","manual"},
+            "invalid mapping policy")
+    shared,priority,manual=(False,[],{}) if policy is None else (
+        policy["shared_keyswitches"],policy["priority"],policy["manual"])
+    require(type(shared) is bool and isinstance(priority,list) and isinstance(manual,dict),"invalid mapping policy")
+    bpm,ch,vel,keys,normal,pc,perc,pv,br,bends=profile_check({} if profile is None else profile,notes,shared)
+    require(not priority or len(priority)==len(keys) and set(priority)==set(keys),"invalid explicit priority")
+    require(not manual or keys and all(integer(o,1,len(notes)) and not notes[o-1]["ambiguous"]
+            and k in set(keys)|{"normal"} for o,k in manual.items()),"invalid manual articulation override")
+    require(policy is None or experimental,"mapping policy requires explicit experimental opt-in")
     require(experimental or not (keys or perc),"explicit experimental articulation opt-in required")
     tempo=rounded(60000000,bpm)
     tick=lambda source: rounded(source*PPQ*1000000,rate*256*tempo)
@@ -112,6 +122,7 @@ def render(report,profile=None,experimental=False):
            "exported_notes":0,"ambiguous_skipped":0,"mapped_articulations":[],
            "unmapped_articulations":[],"manual_bend_points":0}
     selected={}
+    candidates={}
     hits=[]
     if experimental:
         retained,_=extract_predictions(report,rate,duration//256)
@@ -127,13 +138,7 @@ def render(report,profile=None,experimental=False):
                     audit["unmapped_articulations"].append([kind,"no_distinct_note"]);continue
                 if kind not in keys or any(n["ambiguous"] for n in notes[a-1:b]):
                     audit["unmapped_articulations"].append([kind,"unmapped_or_ambiguous"]);continue
-                if origin in selected:
-                    # Multiple competing commands for a single note: abstain on both.
-                    if selected[origin] is not None:
-                        audit["unmapped_articulations"].append([selected[origin],"keyswitch_conflict"])
-                    selected[origin]=None
-                    audit["unmapped_articulations"].append([kind,"keyswitch_conflict"]);continue
-                selected[origin]=kind
+                candidates.setdefault(origin,[]).append(kind)
             else:
                 require(integer(a,0,len(notes)) and integer(b,0,len(notes)) and
                         (a==0 or start>=notes[a-1]["end_tick"]) and
@@ -143,6 +148,32 @@ def render(report,profile=None,experimental=False):
                 if kind not in perc:
                     audit["unmapped_articulations"].append([kind,"unmapped"]);continue
                 hits.append((kind,event,end))
+    if policy is not None:
+        audit["mapping_decisions"]=[]
+        audit["manual_articulations"]=[]
+    for origin in sorted(set(candidates)|set(manual)):
+        kinds=candidates.get(origin,[])
+        chosen=None
+        if origin in manual:
+            chosen=None if manual[origin]=="normal" else manual[origin]
+            why="manual_override"
+        elif len(kinds)==1:
+            chosen=kinds[0];why="single_candidate"
+        elif shared and len({keys[k] for k in kinds})==1:
+            chosen=sorted(kinds)[0];why="explicit_shared_switch"
+        elif priority and len(kinds)==len(set(kinds)):
+            chosen=min(kinds,key=priority.index);why="explicit_priority"
+        else:
+            why="keyswitch_conflict"
+        selected[origin]=chosen
+        for kind in kinds:
+            if kind!=chosen or why=="manual_override" or why=="keyswitch_conflict":
+                audit["unmapped_articulations"].append([kind,why])
+        if policy is not None:
+            audit["mapping_decisions"].append(dict(origin=origin,candidates=sorted(kinds),
+                                                    chosen=chosen,reason=why))
+            if origin in manual:
+                audit["manual_articulations"].append([manual[origin],origin])
     if bends:
         # RPN 0,0 pitch-bend sensitivity; null RPN after setup.
         for i,(cc,value) in enumerate(((101,0),(100,0),(6,br),(38,0),(101,127),(100,127))):
@@ -162,7 +193,7 @@ def render(report,profile=None,experimental=False):
             last_switch=k
             emit(start,3,0x90+ch-1,k,64)
             emit(start+1,0,0x80+ch-1,k,0)
-            if kind:
+            if kind and origin not in manual:
                 audit["mapped_articulations"].append([kind,origin])
         points=bends.get(origin,[])
         if points:
