@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "corpus_kind": "performed_di",
+  "engine_baseline": "06b48a5dadcd5f5a55e774cf6dc7eb8399182469",
+  "reference_frozen_before_analysis": false,
+  "independent_protocol": {
+    "version": 1,
+    "development_cutoff": "a90ad1b1da8620892784447fbec956010560e5b1",
+    "reviewer": "",
+    "heldout_not_used_for_tuning": false,
+    "reviewed_before_predictions": false
+  },
+  "clips": []
+}

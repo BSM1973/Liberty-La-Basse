@@ -353,3 +353,81 @@ avec plusieurs bassistes et instruments, y compris ghost/dead notes
 faibles, frottements, notes courtes et silence, sans filtrage puis avec
 variations de chaîne documentées. Ne pas modifier MAIN, DSP, G3.26
 ou SUB-10, ni extrapoler la latence humaine.
+
+## G4.1 — Independent Performed DI Qualification
+
+Run 50530635891 : macOS ARM64, Windows x64 et concordance verts.
+Ce résultat concerne les montages publics précédents, pas du jeu DI
+indépendamment annoté. Le corpus physique indépendant reste **bloqué** :
+aucune prise répondant à tous les critères n'a été admise à cette étape.
+
+Sources examinées (20 décembre 2026) :
+- IDMT-SMT-Bass-Single-Track, 17 lignes musicales annotées dont dead notes,
+  https://zenodo.org/records/7544099 ; conditions publiées par Fraunhofer :
+  https://www.idmt.fraunhofer.de/en/publications/datasets/bass_lines.html
+  (CC BY-NC-ND 4.0). Exclu de cette QA commerciale sans accord explicite.
+- IDMT-SMT-Bass, https://zenodo.org/records/7188892 : notes isolées,
+  même restriction non commerciale, non admissible comme phrases.
+- GADA, https://gingerpianist.github.io/GADA_demo_page/ : plusieurs
+  instrumentistes et prises directes, mais notes/accords, pas de référence
+  indépendante de ghost notes en phrase établie.
+- TONE3000, https://github.com/tone-3000/tone3000-plugin/blob/main/plugin/docs/model-latency.md :
+  exemples de DI musicale, droits sur les WAV et annotations d'articulations
+  non établis. Ne pas les intégrer par simple présomption de licence du code.
+
+Le nouvel outil di_articulation_independent.py complète le scorer gelé,
+sans aucun changement de seuil ou de DSP. Il exige un manifeste privé,
+un troisième reviewer distinct des bassistes et annotateurs, les empreintes
+des preuves de capture, d'autorisation et d'annotation, et des déclarations
+de DI brute continue, non assemblée, non issue des corpus de développement.
+Il détecte le PCM identique même si l'enveloppe WAV change (pas les
+quasi-doublons). Les déclarations et l'indépendance réelle restent à auditer
+manuellement ; les empreintes ne prouvent pas à elles seules la véracité.
+
+Compléter di-independent-manifest.template.json avec les champs de clips
+décrits plus haut. Ajouter à chaque clip un objet provenance :
+
+```json
+{
+  "continuous_unedited_di": false,
+  "no_processing": false,
+  "no_isolated_sample_assembly": false,
+  "not_previous_development_audio": false,
+  "capture_evidence_sha256": "",
+  "authorization_evidence_sha256": "",
+  "annotation_evidence_sha256": "",
+  "role": "continuous_phrase"
+}
+```
+
+Ne mettre true et les empreintes qu'après contrôle réel des preuves,
+gardées hors Git. Pour les négatifs, employer les rôles finger_noise,
+string_noise, stable_notes, silence, avec tableau annotations vide.
+Pour les phrases, conserver au moins quatre secondes et toutes les
+annotations d'articulation, y compris les négatifs entre événements.
+Le seuil de couverture supplémentaire exige au moins 6 phrases heldout,
+3 bassistes, 2 instruments, 10 références par classe ghost_like/dead_like/
+percussive_candidate réparties sur au moins 2 bassistes par classe, et
+3 extraits par rôle négatif. Les critères complets du scorer précédent
+restent applicables pour la qualification globale. Ces minima sont
+des exigences de protocole proposées, pas une preuve statistique.
+
+Sur la machine privée, avant toute prédiction, geler le manifeste :
+
+```sh
+python tests/di_articulation_independent.py --freeze --manifest corpus/manifest.json --report frozen.json
+python tests/di_articulation_independent.py --evaluate --manifest corpus/manifest.json --frozen frozen.json --exe /chemin/StyleUIQA --platform macOS-ARM64 --report mac.json
+python tests/di_articulation_independent.py --compare mac.json windows.json --manifest corpus/manifest.json --frozen frozen.json --report concordance.json
+```
+
+Exécuter la deuxième commande sur Windows avec le binaire et la plateforme
+correspondants. Rapports privés uniquement. Un corpus insuffisant peut
+produire un rapport de gel avec code de sortie 1 ; il ne peut pas passer
+à l'exécution native par cet outil. Le comparateur lie chaque référence
+au manifeste local gelé et utilise le comparateur natif existant.
+Les rapports ne peuvent pas écraser les entrées ni les résultats précédents.
+La provenance effective des builds doit être validée à partir des kits CI.
+Le CI exécute uniquement les cas de logique générés, notamment refus des
+doublons PCM, annotations non indépendantes, données insuffisantes et
+références falsifiées. Aucune mesure humaine, aucun zéro faux positif et
+aucune latence physique ne sont revendiqués.

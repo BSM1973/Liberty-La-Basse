@@ -40,6 +40,8 @@ def main():
         for f in sorted((ROOT/"tests").glob("di_*.py")):
             shutil.copy2(f,stage/"tests"/f.name)
         shutil.copy2(ROOT/"tests"/"di-performed-manifest.template.json",stage/"manifest.template.json")
+        shutil.copy2(ROOT/"tests"/"di-independent-manifest.template.json",stage/"independent-manifest.template.json")
+        shutil.copy2(ROOT/"docs"/"qa-g4-performed-articulation.md",stage/"G41-PROTOCOL.md")
         shutil.copy2(ROOT/"docs"/"qa-sub10-absolute-precision.md",stage/"PROTOCOL.md")
         guide=(
             "LIBERTY LA BASSE - LOCAL DI QA ONLY\n"
@@ -56,6 +58,7 @@ def main():
             "python tests/di_performed_local.py --exe bin/"+exe_name+
             " --candidate-sha "+a.sha+" --manifest /path/manifest.json --report /path/report.json\n"
             "The same candidate and manifest are needed on both platforms.\n"
+            "For independent articulation admission use independent-manifest.template.json, G41-PROTOCOL.md, and tests/di_articulation_independent.py.\n"
             "No real recordings or measured performed results are included.\n")
         (stage/"README.txt").write_text(guide,encoding="utf-8")
         metadata=dict(status="QA_ONLY_NOT_CERTIFIED",candidate_commit=a.sha,architecture=a.arch,
