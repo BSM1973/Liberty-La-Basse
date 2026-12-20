@@ -58,6 +58,7 @@ def main():
             "python tests/di_performed_local.py --exe bin/"+exe_name+
             " --candidate-sha "+a.sha+" --manifest /path/manifest.json --report /path/report.json\n"
             "The same candidate and manifest are needed on both platforms.\n"
+            "Before annotation, inventory private captured WAVs with tests/di_articulation_acquire.py --capture-dir /path/corpus --report /path/inventory.json.\n"
             "For independent articulation admission use independent-manifest.template.json, G41-PROTOCOL.md, and tests/di_articulation_independent.py.\n"
             "No real recordings or measured performed results are included.\n")
         (stage/"README.txt").write_text(guide,encoding="utf-8")

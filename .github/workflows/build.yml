@@ -108,6 +108,8 @@ jobs:
           name: La-Basse-G41-Ghost-Adaptive-${{ matrix.arch }}
           path: style-ui-qa/di-g41-ghost-adaptive.json
           if-no-files-found: error
+      - name: G4.1 independent capture inventory (generated logic only)
+        run: python tests/di_articulation_acquire.py --self-test
       - name: G4.1 independent performed DI admission (generated logic only)
         run: python tests/di_articulation_independent.py --self-test
       - name: G4.1 multi-evidence and external instrument development tests

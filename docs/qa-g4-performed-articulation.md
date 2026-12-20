@@ -431,3 +431,72 @@ Le CI exécute uniquement les cas de logique générés, notamment refus des
 doublons PCM, annotations non indépendantes, données insuffisantes et
 références falsifiées. Aucune mesure humaine, aucun zéro faux positif et
 aucune latence physique ne sont revendiqués.
+
+## G4.1 — Independent DI Corpus Acquisition & Physical Benchmark
+
+Le run 50595866113 est vert sur macOS ARM64, Windows x64 et concordance.
+Aucun nouveau fichier annoté éligible n'a été acquis ; ne pas assimiler
+ce build à une mesure de performance physique. Les pistes CC0 cabled_mess
+(https://freesound.org/people/cabled_mess/sounds/396121/) et silver887
+(https://freesound.org/people/silver887/sounds/530224/) sont des notes
+isolées. YellowTree Bass Groove #69 (CC BY 4.0,
+https://freesound.org/people/YellowTree/sounds/811772/) est un extrait
+stéréo joué sur basse réelle mais sans preuve d'une DI mono brute ni
+annotations indépendantes. Les autres corpus examinés précédemment
+restent exclus. Demander l'autorisation écrite à l'ayant droit IDMT
+pour l'usage de QA commerciale des 17 lignes annotées ; vérifier ensuite
+la chaîne de capture, les identités pseudonymes distinctes, les droits
+et l'adéquation des annotations avant toute admission. Aucun téléchargement,
+licence ni accord n'est réputé acquis.
+
+### Capture originale — session courte de démarrage
+
+Ne pas publier le corpus ni les preuves. Enregistrer en mono PCM24,
+directement dans une interface, instrument seul, sans normalisation,
+compresseur, gate, EQ, ampli ou clic imprimé. Garder les prises d'origine
+continues, sans collage, entre 4 et 30 secondes pour les phrases.
+Les négatifs peuvent être plus courts. Identifier les instruments,
+accordages, cordes, micros, interfaces et sessions. Ne pas convertir
+les prises à d'autres fréquences pour simuler de nouvelles captures.
+
+Plan minimal proposé, pour **chacun de 3 bassistes heldout distincts** :
+- 2 grooves de 15 à 20 s : alternance de notes normales, ghost notes
+  faibles/fortes, dead notes et percussions de cordes, tempi différents.
+- 4 négatifs distincts : frottements de doigts sans attaque voulue,
+  bruits de corde sans note percussive voulue, notes stables, silence
+  de la chaîne DI réelle.
+- Ajouter des prises et instruments jusqu'à atteindre les minima par
+  classe et fréquence du protocole global. Utiliser au moins deux
+  instruments, 4 et 5 cordes ; capturer aux quatre fréquences natives
+  44,1/48/96/192 kHz pour le passage global.
+- Les annotations sont faites après capture par une personne distincte
+  de tous les instrumentistes, sans consulter les sorties du moteur,
+  puis validées par un reviewer indépendant. Le schéma d'annotation
+  reste celui du protocole G4.1 existant. Les noms suggérés de prises
+  ne sont jamais des labels d'événements.
+- Garder au moins 10 références de chacune des 3 classes non tonales
+  réparties entre au moins 2 bassistes ; viser une incertitude
+  d'annotation <=5 ms, sans corriger artificiellement les références.
+
+Avant annotation, inventorier le répertoire privé original :
+
+```sh
+python tests/di_articulation_acquire.py --capture-dir /chemin/prive/corpus --report /chemin/prive/inventory.json
+```
+
+L'inventaire détecte les formats incompatibles, PCM tronqué, échantillons
+aux rails numériques, zéro numérique exact et doublons de conteneur ou
+PCM. Un échantillon aux rails ne prouve pas à lui seul un écrêtage
+analogique ; une chaîne silencieuse ne doit pas être remplacée par du
+zéro synthétique. Un WAV court peut être utilisé pour un négatif après
+audit, non comme phrase continue. Les fichiers restent intacts. Le
+rapport ne préremplit aucune autorisation, identité ni annotation ;
+format_candidates ne signifie pas qualification. Il ne contient ni
+prédiction, ni métrique physique.
+
+Après acquisition et revue : compléter le manifeste indépendant, geler
+les empreintes, exécuter exactement le même corpus sur les deux kits
+natifs Release, comparer les résultats. Publier uniquement des agrégats
+autorisés, conserver le statut bloqué si la couverture est insuffisante.
+La CI vérifie exclusivement la logique sur WAV générés. MAIN, DSP,
+SUB-10 et G3.26 restent inchangés.
