@@ -1,4 +1,5 @@
 #include <juce_audio_utils/juce_audio_utils.h>
+#include "PianoRollMidiExport.h"
 #include <array>
 #include <functional>
 #include <vector>
@@ -1299,6 +1300,15 @@ public:
   auto savedEditor=editorNotes;
   for(int w:{1157,1542,1928}){
    qaState(8);editorNotes=demoEditorNotes();editorUndo.clear();editorRedo.clear();editorSelected=3;setSize(w,juce::roundToInt(w*960.0/1542.0));if(!paintNow())return false;
+   editorExportHumanize=false;editorExportNotice.clear();
+   const auto beforeExport=editorNotes;const auto exactMidi=editorRenderMidi();
+   juce::MemoryInputStream midiStream(exactMidi.bytes.data(),exactMidi.bytes.size(),false);juce::MidiFile exported;
+   record(w,"g45-native-midi-read",exactMidi.error.empty()&&exported.readFrom(midiStream)&&exported.getTimeFormat()==9600&&exported.getNumTracks()==1);
+   dispatchClick({1035,207});
+   const auto nuancedMidi=editorRenderMidi();
+   record(w,"g45-native-humanization-toggle",editorExportHumanize&&nuancedMidi.error.empty()&&nuancedMidi.bytes==editorRenderMidi().bytes&&editorNotes==beforeExport);
+   if(!paintNow())return false;dispatchClick({1035,207});
+   record(w,"g45-native-exact-restore",!editorExportHumanize&&editorRenderMidi().bytes==exactMidi.bytes&&editorNotes==beforeExport);
    record(w,"editor-default-phrase",editorNotes.size()==15&&std::all_of(editorNotes.begin(),editorNotes.end(),validEditNote));
    auto bounds=editorNoteBounds(editorNotes[3]);dispatchClick(bounds.getCentre());record(w,"editor-select-note",editorSelected==3);
    auto before=editorNotes;editorChange(0,46);record(w,"editor-pitch",editorNotes[3].pitch==46);
@@ -2731,11 +2741,11 @@ private:
   for(int j=0;j<editorRows();++j){int pitch=editorTop-j;float y=r.getY()+dy*j;bool dark=pitch%12==1||pitch%12==3||pitch%12==6||pitch%12==8||pitch%12==10;g.setColour(dark?bg.darker(.17f):panel.darker(.08f));g.fillRect(R(r.getX(),y,r.getWidth(),dy));g.setColour(dark?panel.darker(.15f):panel.brighter(.045f));g.fillRect(R(43,y,69,dy));g.setColour(border.withAlpha(.65f));g.drawHorizontalLine(int(y+dy-1),43,112);label(g,noteName(pitch),{45,y,64,dy},10,muted,false,juce::Justification::centredRight);g.setColour(border.withAlpha(.55f));g.drawHorizontalLine(int(y),43,r.getRight());}
   for(int j=0;j<=editorSteps();++j){int step=editorStart+j;g.setColour(step%editorStepsPerBar()==0?border.brighter(.25f):border.withAlpha(step%editorPulseSteps()==0?.8f:.26f));g.drawVerticalLine(int(r.getX()+dx*j),r.getY(),620);}
   hit(r,[this]{if(editorTool==1)editorAdd(editorStepAt(hover.x),editorPitchAt(hover.y));else {editorSelected=-1;editorSelection.clear();if(editorTool==0&&editorMulti){editorMarquee=true;editorMarqueeStart=editorMarqueeEnd=hover;}}});
-  label(g,"ART.",{44,579,68,17},10,muted,true,juce::Justification::centred);label(g,u("Vélocité"),{44,598,68,24},10,muted,true,juce::Justification::centred);
+  label(g,"ART.",{44,579,68,17},10,muted,true,juce::Justification::centred);label(g,editorExportHumanize?u("Vél. / exp."):u("Vélocité"),{44,598,68,24},10,muted,true,juce::Justification::centred);
   g.setColour(border);g.drawHorizontalLine(579,43,1241);g.drawHorizontalLine(598,43,1241);
   for(int i=0;i<int(editorNotes.size());++i){const auto& n=editorNotes[size_t(i)];auto nr=editorNoteBounds(n).getIntersection(r);if(nr.isEmpty())continue;bool selected=editorMulti?std::find(editorSelection.begin(),editorSelection.end(),i)!=editorSelection.end():i==editorSelected;auto c=n.art==5?juce::Colour(0xff867f9e):n.art>=10&&n.art<=13?ice.darker(.16f):juce::Colour(0xffc19b6b);
    g.setGradientFill(juce::ColourGradient(c.brighter(.17f),nr.getX(),nr.getY(),c.darker(.09f),nr.getX(),nr.getBottom(),false));g.fillRoundedRectangle(nr,1);g.setColour(c.brighter(.22f).withAlpha(.65f));g.drawHorizontalLine(int(nr.getY()+1),nr.getX()+1,nr.getRight()-1);g.setColour(selected?ink:c.darker(.2f));g.drawRoundedRectangle(nr,2,selected?1.5f:.6f);if(selected&&nr.getWidth()>12){g.setColour(ink.withAlpha(.7f));g.fillRect(nr.getRight()-3,nr.getY()+2,1.5f,juce::jmax(1.0f,nr.getHeight()-4));}if(nr.getWidth()>28)label(g,noteName(n.pitch),nr.reduced(3,0),11,bg,true);hit(nr,[this,i]{editorClickNote(i);});
-   R vr(nr.getX(),620-20.0f*n.vel/127,nr.getWidth(),20.0f*n.vel/127);g.setColour(c.withAlpha(selected?.95f:.70f));g.fillRoundedRectangle(vr,1);hit({nr.getX(),598,nr.getWidth(),23},[this,i]{editorSelected=i;editorChange(4,juce::roundToInt((620-hover.y)*127/20));});
+   R vr(nr.getX(),620-20.0f*n.vel/127,nr.getWidth(),20.0f*n.vel/127);g.setColour(c.withAlpha(selected?.95f:.70f));g.fillRoundedRectangle(vr,1);if(editorExportHumanize){const auto ev=liberty::piano::velocity({n.start,n.length,n.pitch,n.vel,n.art},true);g.setColour(ice);g.drawHorizontalLine(juce::roundToInt(620-20.0f*ev/127),nr.getX(),nr.getRight());}hit({nr.getX(),598,nr.getWidth(),23},[this,i]{editorSelected=i;editorChange(4,juce::roundToInt((620-hover.y)*127/20));});
    if(n.art!=0){R ar(nr.getX(),580,nr.getWidth(),17);box(g,ar,c.withAlpha(.18f),c.withAlpha(.6f),2);label(g,n.art==5?"GHOST":n.art>=10&&n.art<=13?"SLIDE":u(arts[size_t(n.art)]),ar.reduced(2,0),8,c,true);hit(ar,[this,i]{editorSelected=i;editorMenu(1);});}
   }
   if(editorMarquee){auto mr=editorMarqueeBounds();g.setColour(ice.withAlpha(.12f));g.fillRect(mr);g.setColour(ice.withAlpha(.9f));g.drawRect(mr,1.0f);}
@@ -2747,9 +2757,38 @@ private:
   button(g,{1204,628,28,21},"+",false,editorTop<64?std::function<void()>([this]{editorPitchPage(1);}):std::function<void()>{});
 
  }
+ bool editorExportHumanize=false,editorExportPending=false;
+ juce::String editorExportNotice;
+ std::unique_ptr<juce::FileChooser> editorExportChooser;
+ liberty::piano::Result editorRenderMidi()const{
+  std::vector<liberty::piano::Note> notes;
+  for(const auto& n:editorNotes)notes.push_back({n.start,n.length,n.pitch,n.vel,n.art});
+  return liberty::piano::render(notes,{editorBindingValid()?editorBoundClip.tempo:bpm,editorMeter,editorCapacity,editorExportHumanize});
+ }
+ void editorExportMidi(){
+  if(editorExportPending)return;
+  auto result=editorRenderMidi();
+  if(!result.error.empty()){editorExportNotice=u("Export refusé : notes invalides ou superposées.");repaint();return;}
+  editorExportChooser=std::make_unique<juce::FileChooser>(u("Exporter le brouillon MIDI"),juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Liberty-Basse.mid"),"*.mid");
+  editorExportPending=true;
+  editorExportChooser->launchAsync(juce::FileBrowserComponent::saveMode|juce::FileBrowserComponent::canSelectFiles|juce::FileBrowserComponent::warnAboutOverwriting,
+   [safe=juce::Component::SafePointer<FoundationEditor>(this),bytes=std::move(result.bytes)](const juce::FileChooser& chooser){
+    if(safe==nullptr)return;
+    safe->editorExportPending=false;
+    auto file=chooser.getResult();if(file==juce::File{})return;
+    if(!file.hasFileExtension("mid;midi")){safe->editorExportNotice=u("Extension .mid requise.");safe->repaint();return;}
+    // Atomic replacement, after the chooser's overwrite confirmation.
+    juce::TemporaryFile temp(file);
+    const bool ok=temp.getFile().replaceWithData(bytes.data(),bytes.size())&&temp.overwriteTargetFileWithTemporary();
+    safe->editorExportNotice=ok?u("Fichier MIDI exporté."):u("Échec de l'écriture MIDI.");
+    safe->repaint();
+   });
+ }
  void noteEditor(juce::Graphics& g){
   box(g,{20,138,1500,550},bg,border,4);tracked(g,"03 / ARRANGEMENT",{42,151,170,23},11,copper);box(g,{213,152,75,18},bg,border,3);g.setColour(ice);g.fillEllipse(220,159,4,4);tracked(g,u("APERÇU"),{228,152,56,18},9,muted);
-  label(g,u("Éditeur de grille"),{42,176,950,39},28,ink,true);label(g,u("Façonnez chaque note, geste et nuance de votre ligne de basse."),{42,216,1000,20},14,muted);
+  label(g,u("Éditeur de grille"),{42,176,890,39},28,ink,true);label(g,u("Façonnez chaque note, geste et nuance de votre ligne de basse."),{42,216,890,20},14,muted);
+  button(g,{952,190,167,35},editorExportHumanize?u("Nuance MIDI : oui"):u("Nuance MIDI : non"),editorExportHumanize,[this]{editorExportHumanize=!editorExportHumanize;editorExportNotice.clear();});
+  button(g,{1125,190,186,35},"Exporter MIDI",false,(editorNotes.empty()||editorExportPending)?std::function<void()>{}:std::function<void()>([this]{editorExportMidi();}));
   button(g,{1321,190,88,35},"Piano roll",!editorFretboard,[this]{editorFretboard=false;});button(g,{1414,190,84,35},"Manche",editorFretboard,[this]{editorFretboard=true;});
   box(g,{42,242,1456,41},panel,border,4);for(int i=0;i<5;++i)editorIcon(g,{49+29.0f*i,247,26,31},i);
   button(g,{204,247,31,31},u("↶"),false,editorUndo.empty()?std::function<void()>{}:std::function<void()>{[this]{editorUndoAction();}});button(g,{238,247,31,31},u("↷"),false,editorRedo.empty()?std::function<void()>{}:std::function<void()>{[this]{editorRedoAction();}});
@@ -2764,7 +2803,7 @@ private:
   button(g,{1091,247,64,31},"Multi",editorMulti,[this]{editorMulti=!editorMulti;editorSelection.clear();if(editorMulti&&editorHasNote())editorSelection.push_back(editorSelected);editorTool=0;});button(g,{1160,247,76,31},"Tout",editorMulti&&editorSelection.size()==editorNotes.size(),[this]{editorMulti=true;editorTool=0;editorSelection.clear();for(int i=0;i<int(editorNotes.size());++i)editorSelection.push_back(i);editorSelected=editorNotes.empty()?-1:0;});
   for(int axis=0;axis<2;++axis){R r(1244+126.0f*axis,247,118,31);int v=axis==0?editorH:editorV;box(g,r,bg,border,3);label(g,axis==0?"H":"V",{r.getX()+5,247,14,31},10,muted,true);g.setColour(border);g.fillRoundedRectangle(R(r.getX()+22,261,40,3),1);g.setColour(copper);g.fillRoundedRectangle(R(r.getX()+22+17.0f*v,258,6,9),2);label(g,juce::String(axis==0?100*(1<<v):juce::roundToInt(1600.0f/editorRows()))+"%",{r.getX()+68,247,46,31},10,copper,true,juce::Justification::centredRight);hit(r,[this,axis]{editorZoom(axis==0);});}
   if(editorFretboard)editorFretView(g);else editorRoll(g);editorInspector(g);
-  g.setColour(ice);g.fillEllipse(42,675,4,4);label(g,editorBoundBar>=0?(editorBindingValid()?u("Clip : ")+editorBoundClip.name+u(" · mesure ")+juce::String(editorBoundBar+1)+(editorDraftDirty()?u(" · brouillon modifié"):u(" · lié")):u("Clip remplacé ou supprimé · brouillon conservé · délier pour continuer")):u("Brouillon indépendant · sélectionnez un clip de 2, 4 ou 8 mesures puis Charger clip"),{52,661,850,28},12,muted);label(g,u("Aucune sortie MIDI"),{905,661,245,28},11,muted);tracked(g,juce::String(int(editorNotes.size()))+" NOTES / "+juce::String(editorCapacity/editorStepsPerBar())+" MES. · "+editorMeterLabel(),{1200,661,298,28},10,muted,juce::Justification::centredRight);
+  g.setColour(ice);g.fillEllipse(42,675,4,4);label(g,editorBoundBar>=0?(editorBindingValid()?u("Clip : ")+editorBoundClip.name+u(" · mesure ")+juce::String(editorBoundBar+1)+(editorDraftDirty()?u(" · brouillon modifié"):u(" · lié")):u("Clip remplacé ou supprimé · brouillon conservé · délier pour continuer")):u("Brouillon indépendant · sélectionnez un clip de 2, 4 ou 8 mesures puis Charger clip"),{52,661,850,28},12,muted);label(g,editorExportNotice.isEmpty()?u("Export grille MIDI · pas de sortie live"):editorExportNotice,{905,661,290,28},11,muted);tracked(g,juce::String(int(editorNotes.size()))+" NOTES / "+juce::String(editorCapacity/editorStepsPerBar())+" MES. · "+editorMeterLabel(),{1200,661,298,28},10,muted,juce::Justification::centredRight);
  }
 
 

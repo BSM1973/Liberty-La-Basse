@@ -65,6 +65,8 @@ if(TARGET StyleArtwork)
 endif()
 
 enable_testing()
+add_executable(PianoRollMidiExportQA tests/PianoRollMidiExportQA.cpp)
+add_test(NAME PianoRollMidiExportRegression COMMAND PianoRollMidiExportQA)
 add_test(NAME StyleNativeSnapshots COMMAND StyleUIQA)
 set_tests_properties(StyleNativeSnapshots PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 
