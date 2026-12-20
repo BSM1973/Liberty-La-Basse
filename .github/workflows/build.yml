@@ -132,6 +132,18 @@ jobs:
           name: La-Basse-G43-Articulation-Mapping-${{ matrix.arch }}
           path: style-ui-qa/g43-mapping/
           if-no-files-found: error
+      - name: G4.4 bounded deterministic humanization regression
+        run: python tests/di_midi_humanization.py --self-test
+      - name: G4.4 native generated humanization bridge
+        run: >-
+          python tests/di_midi_humanization.py
+          --native-smoke build/StyleUIQA_artefacts/Release/${{ matrix.os == 'windows-2022' && 'StyleUIQA.exe' || 'StyleUIQA' }}
+          --out style-ui-qa/g44-humanization
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-G44-MIDI-Humanization-${{ matrix.arch }}
+          path: style-ui-qa/g44-humanization/
+          if-no-files-found: error
       - name: G4.1 independent capture inventory (generated logic only)
         run: python tests/di_articulation_acquire.py --self-test
       - name: G4.1 independent performed DI admission (generated logic only)

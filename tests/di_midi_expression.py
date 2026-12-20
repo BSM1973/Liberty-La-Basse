@@ -94,7 +94,29 @@ def profile_check(profile,notes,allow_shared=False):
     return bpm,channel,velocity,keys,normal,pc,perc,pv,br,by_origin
 
 
-def render(report,profile=None,experimental=False,policy=None):
+def humanization_protection(report,rate,duration,notes,manual,bends):
+    # Require complete native fusion accounting even if acoustic export is off.
+    # All positive evidence (including suppressed rows) protects its original
+    # notes and gap neighbours. No inference from heuristic strength.
+    extract_predictions(report,rate,duration//256)
+    protected={n["origin"]:set() for n in notes}
+    for n in notes:
+        o=n["origin"]
+        if n["ambiguous"]:protected[o].add("ambiguous")
+        if o in manual:protected[o].add("manual_articulation")
+        if o in bends:protected[o].add("manual_bend")
+    for row in report["fusion_evidence"]:
+        a,b=row["first_origin"],row["last_origin"]
+        require(integer(a,0,len(notes)) and integer(b,0,len(notes)),"invalid humanization evidence origin")
+        for n in notes:
+            o=n["origin"]
+            linked=(o==a or o==b or (a>0 and b>0 and a<=o<=b))
+            overlaps=row["start_tick"]<n["end_tick"] and n["start_tick"]<row["end_tick"]
+            if linked or overlaps:protected[o].add("acoustic_evidence")
+    return protected
+
+
+def render(report,profile=None,experimental=False,policy=None,note_adjustments=None):
     rate,duration,notes=note_rows(report)
     require(policy is None or isinstance(policy,dict) and set(policy)=={"shared_keyswitches","priority","manual"},
             "invalid mapping policy")
@@ -109,6 +131,21 @@ def render(report,profile=None,experimental=False,policy=None):
     require(experimental or not (keys or perc),"explicit experimental articulation opt-in required")
     tempo=rounded(60000000,bpm)
     tick=lambda source: rounded(source*PPQ*1000000,rate*256*tempo)
+    adjustments={} if note_adjustments is None else note_adjustments
+    require(isinstance(adjustments,dict),"invalid note adjustments")
+    if adjustments:
+        protection=humanization_protection(report,rate,duration,notes,manual,bends)
+        max_shift=PPQ*10000//tempo
+        require(all(integer(o,1,len(notes)) and not protection[o]
+                    and isinstance(v,(list,tuple)) and len(v)==2
+                    and integer(v[0],-max_shift,max_shift) and integer(v[1],-24,24)
+                    for o,v in adjustments.items()),"unsafe humanization adjustment")
+        last=0
+        for n in notes:
+            delta,_=adjustments.get(n["origin"],(0,0))
+            begin,end=tick(n["start_tick"])+delta,tick(n["end_tick"])+delta
+            require(last<=begin<end<=tick(duration),"humanization collision or out of bounds")
+            last=end
     events=[]
     def emit(t,priority,status,a,b):
         events.append((t,priority,status,a,b))
@@ -184,7 +221,8 @@ def render(report,profile=None,experimental=False,policy=None):
         if n["ambiguous"]:
             audit["ambiguous_skipped"]+=1
             continue
-        start,end=tick(n["start_tick"]),tick(n["end_tick"])
+        shift,velocity_delta=adjustments.get(n["origin"],(0,0))
+        start,end=tick(n["start_tick"])+shift,tick(n["end_tick"])+shift
         require(start>=previous_end and end>start,"MIDI tick collision; no timing correction applied")
         previous_end=end
         origin=n["origin"]; kind=selected.get(origin)
@@ -205,7 +243,8 @@ def render(report,profile=None,experimental=False,policy=None):
                 bend(t,2,point["cents"])
                 audit["manual_bend_points"]+=1
             bend(end,1,0)
-        emit(start,4,0x90+ch-1,n["pitch"],max(1,min(127,rounded(n["velocity"]*vel,100))))
+        base_velocity=max(1,min(127,rounded(n["velocity"]*vel,100)))
+        emit(start,4,0x90+ch-1,n["pitch"],max(1,min(127,base_velocity+velocity_delta)))
         emit(end,0,0x80+ch-1,n["pitch"],0)
         audit["exported_notes"]+=1
     if keys and last_switch is not None and last_switch!=normal:

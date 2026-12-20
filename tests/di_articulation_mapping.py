@@ -98,7 +98,7 @@ def prepare_overrides(o,report_raw):
     return manual,o["bends"]
 
 
-def mapped_export(report,report_raw,p,overrides=None,experimental=False):
+def mapped_export(report,report_raw,p,overrides=None,experimental=False,note_adjustments=None):
     settings,policy=compile_profile(p)
     if overrides is not None:
         manual,bends=prepare_overrides(overrides,report_raw)
@@ -106,7 +106,7 @@ def mapped_export(report,report_raw,p,overrides=None,experimental=False):
         policy["manual"]=manual
     require(experimental or not(settings["keyswitches"] or settings["percussion_notes"] or policy["manual"]),
             "profile sends articulation messages; explicit experimental opt-in required")
-    tempo,events,audit=midi.render(report,settings,experimental,policy if experimental else None)
+    tempo,events,audit=midi.render(report,settings,experimental,policy if experimental else None,note_adjustments)
     data=midi.smf(tempo,events)
     audit.update(mapping_schema=SCHEMA,profile_id=p["id"],profile_revision=p["revision"],
                  profile_status=p["profile_status"],profile_sha256=sha(canonical(p)),
