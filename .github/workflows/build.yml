@@ -31,7 +31,7 @@ jobs:
         run: cmake -S . -B build ${{ matrix.flags }} -DLIBERTY_AT_HYBRID_PREVIEW=OFF
       - name: Compile
         run: cmake --build build --config Release --parallel 3
-      - name: G4.5 native piano roll MIDI export regression
+      - name: G4.5-G4.6 native piano roll MIDI export and automation regression
         run: ctest --test-dir build -C Release -R PianoRollMidiExportRegression --verbose --no-tests=error
       - name: G4.1 performed articulation tooling (generated smoke only)
         run: ctest --test-dir build -C Release -R TrackerG41PerformedArticulation --verbose --no-tests=error

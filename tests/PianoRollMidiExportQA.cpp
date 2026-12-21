@@ -72,6 +72,53 @@ int main() {
         auto all=parse(render({{0,1,40,1,a}},{}).bytes);
         check(all.markers[0].find("LIBERTY_ART="+std::to_string(a)+";")==0,"all articulation IDs");
     }
-    if(!failures)std::cout<<"G4.5 native piano-roll export: all checks passed\n";
+    // G4.6: exact G4.5 output without automation, and explicit channel automation.
+    Automation a;
+    check(render(notes,{120,0,32,false},a).bytes==r.bytes,"empty automation byte-exact");
+    a.bendRange=12;
+    check(setPoint(a,bend,0,8192,32)&&setPoint(a,bend,20,16383,32)&&setPoint(a,bend,40,8192,32),"bend points");
+    check(setPoint(a,modulation,10,127,32)&&setPoint(a,modulation,20,0,32),"CC1 points");
+    check(setPoint(a,expression,0,60,32)&&setPoint(a,expression,0,80,32)&&a.lanes[expression].size()==1,"CC11 point replace");
+    check(curveValue(a.lanes[bend],bend,10,640)==12288&&curveValue(a.lanes[modulation],modulation,5,640)==64,"linear interpolation");
+    auto expressive=render(notes,{120,0,32,false},a);
+    check(expressive.error.empty()&&expressive.bytes==render(notes,{120,0,32,false},a).bytes,"deterministic automation");
+    if(expressive.bytes.empty())return 1;
+    auto ep=parse(expressive.bytes);
+    check(ep.markers==p.markers&&ep.tempo==p.tempo&&ep.end==p.end,"metadata and extent unchanged");
+    const std::vector<std::tuple<int,int,int,int>> rpn{{0,0xb0,101,0},{0,0xb0,100,0},{0,0xb0,6,12},{0,0xb0,38,0},{0,0xb0,101,127},{0,0xb0,100,127}};
+    check(ep.messages.size()>rpn.size()&&std::equal(rpn.begin(),rpn.end(),ep.messages.begin()),"RPN bend range then null before other events");
+    std::vector<std::tuple<int,int,int,int>> plain;
+    int lastBend=-1,lastCC1=-1,lastCC11=-1,previousTick=-1;
+    bool midBend=false,peakBend=false,midCC=false,initialExpression=false;
+    for(const auto& message:ep.messages){
+        auto [tick,status,d1,d2]=message;
+        check(tick>=previousTick&&tick<=p.end,"ordered and bounded automation");previousTick=tick;
+        if(status==0x90||status==0x80)plain.push_back(message);
+        else if(status==0xe0){lastBend=d1+128*d2;midBend|=tick==10*curveTick&&lastBend==12288;peakBend|=tick==20*curveTick&&lastBend==16383;}
+        else if(status==0xb0&&d1==1){lastCC1=d2;midCC|=tick==5*curveTick&&d2==64;}
+        else if(status==0xb0&&d1==11){lastCC11=d2;initialExpression|=tick==0&&d2==80;}
+        else check(status==0xb0,"known channel automation");
+    }
+    check(plain==p.messages,"no note or velocity mutation");
+    check(midBend&&peakBend&&midCC&&initialExpression,"encoded 14-bit bend and CC data");
+    check(lastBend==8192&&lastCC1==0&&lastCC11==127,"neutral end state");
+    // All non-empty lanes establish initial state before the first note.
+    auto firstOn=std::find_if(ep.messages.begin(),ep.messages.end(),[](auto m){return std::get<1>(m)==0x90;});
+    check(firstOn!=ep.messages.end()&&std::distance(ep.messages.begin(),firstOn)>=9,"curves before initial note-on");
+    check(!setPoint(a,3,1,1,32)&&!setPoint(a,bend,-1,1,32)&&!setPoint(a,modulation,640,1,32)&&!setPoint(a,expression,1,128,32),"invalid point insertion rejected");
+    auto invalid=a;invalid.lanes[bend].push_back({20,1});
+    check(!render(notes,{120,0,32,false},invalid).error.empty(),"duplicate curve point refused");
+    invalid=a;invalid.bendRange=3;
+    check(!render(notes,{120,0,32,false},invalid).error.empty(),"invalid pitch bend range refused");
+    invalid=a;invalid.lanes[expression][0].value=-1;
+    check(!render(notes,{120,0,32,false},invalid).error.empty(),"invalid expression value refused");
+    Automation noBend;setPoint(noBend,modulation,4,50,32);
+    auto ccOnly=parse(render(notes,{120,0,32,false},noBend).bytes);
+    check(std::none_of(ccOnly.messages.begin(),ccOnly.messages.end(),[](auto m){return std::get<1>(m)==0xe0||(std::get<1>(m)==0xb0&&std::get<2>(m)!=1);}),"no unwanted pitch or controller messages");
+    Automation edge;setPoint(edge,bend,32*positionsPerStep-1,16383,32);
+    auto edgeP=parse(render(notes,{120,0,32,false},edge).bytes);
+    check(edgeP.messages.back()==std::make_tuple(32*stepTicks,0xe0,0,64),"terminal reset at clip boundary");
+    check(!render(notes,{120,0,32,false},Automation{{Curve{{640,8192}},Curve{},Curve{}},2}).error.empty(),"out-of-range imported point refused");
+    if(!failures)std::cout<<"G4.5/G4.6 native MIDI export and automation: all checks passed\n";
     return failures?1:0;
 }

@@ -2,17 +2,58 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cmath>
 #include <string>
 #include <utility>
 #include <vector>
 
-// Grid export only. No detector, DSP, project mutation or inferred bend curves.
+// Grid export only. Manual channel automation; no detector, DSP or inferred bend curves.
 namespace liberty::piano {
 struct Note { int start, length, pitch, velocity, articulation; };
 struct Options { int bpm=108, meter=0, steps=64; bool humanize=false; };
 struct Result { std::vector<std::uint8_t> bytes; std::string error; };
 using Bytes=std::vector<std::uint8_t>;
 inline constexpr int ppq=9600, stepTicks=ppq/4;
+// 20 automation positions per sixteenth note, /80 quarter note resolution.
+inline constexpr int curveTick=120, positionsPerStep=stepTicks/curveTick;
+enum Lane { bend=0, modulation=1, expression=2 };
+struct CurvePoint { int position, value; bool operator==(const CurvePoint&) const=default; };
+using Curve=std::vector<CurvePoint>;
+struct Automation {
+    std::array<Curve,3> lanes;
+    int bendRange=2; // explicit RPN 0,0 only when a bend is present
+    bool empty() const { return std::all_of(lanes.begin(),lanes.end(),[](const auto& c){return c.empty();}); }
+};
+inline int laneDefault(int lane) { return lane==bend?8192:lane==modulation?0:127; }
+inline int laneMaximum(int lane) { return lane==bend?16383:127; }
+inline bool validAutomation(const Automation& a,int steps) {
+    if(a.bendRange!=2&&a.bendRange!=12)return false;
+    if(steps<1||steps>128)return false;
+    for(int lane=0;lane<3;++lane){
+        int previous=-1;
+        for(const auto& p:a.lanes[static_cast<std::size_t>(lane)]){
+            if(p.position<=previous||p.position>=steps*positionsPerStep||p.value<0||p.value>laneMaximum(lane))return false;
+            previous=p.position;
+        }
+    }
+    return true;
+}
+inline bool setPoint(Automation& a,int lane,int position,int value,int steps) {
+    if(lane<0||lane>=3||steps<1||steps>128||position<0||position>=steps*positionsPerStep||value<0||value>laneMaximum(lane)||!validAutomation(a,steps))return false;
+    auto& points=a.lanes[static_cast<std::size_t>(lane)];
+    auto it=std::lower_bound(points.begin(),points.end(),position,[](const CurvePoint& p,int x){return p.position<x;});
+    if(it!=points.end()&&it->position==position)it->value=value;else points.insert(it,{position,value});
+    return true;
+}
+inline int curveValue(const Curve& points,int lane,int position,int end) {
+    // Implicit neutral endpoints; explicit point at zero overrides the start.
+    auto next=std::upper_bound(points.begin(),points.end(),position,[](int x,const CurvePoint& p){return x<p.position;});
+    auto left=next==points.begin()?CurvePoint{0,laneDefault(lane)}:*(next-1);
+    auto right=next==points.end()?CurvePoint{end,laneDefault(lane)}:*next;
+    if(position<=left.position)return left.value;
+    if(position>=right.position)return right.value;
+    return static_cast<int>(std::lround(left.value+(right.value-left.value)*double(position-left.position)/(right.position-left.position)));
+}
 inline void be(Bytes& b, unsigned v, int n) {
     for(int i=n-1;i>=0;--i) b.push_back(static_cast<std::uint8_t>(v>>(8*i)));
 }
@@ -30,10 +71,11 @@ inline int velocity(const Note& n, bool enabled) {
         h=(h^static_cast<std::uint32_t>(x))*16777619u;
     return std::clamp(n.velocity+static_cast<int>(h%13u)-6,1,127);
 }
-inline Result render(const std::vector<Note>& notes, Options o) {
+inline Result render(const std::vector<Note>& notes, Options o, const Automation& automation={}) {
     if(o.bpm<40||o.bpm>240||o.meter<0||o.meter>2||o.steps<1||o.steps>128||
        (o.steps%(o.meter==0?16:12))!=0||notes.empty()||notes.size()>256)
         return {{},"invalid export options or empty clip"};
+    if(!validAutomation(automation,o.steps))return {{},"invalid MIDI automation"};
     struct Event { int tick, order, pitch; Bytes data; };
     std::vector<Event> events;
     std::array<std::vector<std::pair<int,int>>,128> ranges;
@@ -57,6 +99,28 @@ inline Result render(const std::vector<Note>& notes, Options o) {
         events.push_back({n.start*stepTicks,1,n.pitch,std::move(m)});
         events.push_back({n.start*stepTicks,2,n.pitch,{0x90,p,v}});
         events.push_back({(n.start+n.length)*stepTicks,0,n.pitch,{0x80,p,0}});
+    }
+    // Channel-wide automation is opt-in. Set pitch bend sensitivity explicitly,
+    // with an ordered RPN sequence before any channel automation or note-on.
+    if(!automation.lanes[bend].empty()){
+        const int range=automation.bendRange;
+        const std::array<std::pair<int,int>,6> rpn{{{101,0},{100,0},{6,range},{38,0},{101,127},{100,127}}};
+        for(int i=0;i<6;++i)events.push_back({0,-2,i,{0xb0,static_cast<std::uint8_t>(rpn[i].first),static_cast<std::uint8_t>(rpn[i].second)}});
+    }
+    for(int lane=0;lane<3;++lane){
+        const auto& points=automation.lanes[static_cast<std::size_t>(lane)];
+        if(points.empty())continue;
+        int previous=-1;
+        const int end=o.steps*positionsPerStep;
+        for(int pos=0;pos<=end;++pos){
+            const int v=curveValue(points,lane,pos,end);
+            if(v==previous)continue;
+            previous=v;
+            Bytes data=lane==bend?Bytes{0xe0,static_cast<std::uint8_t>(v&127),static_cast<std::uint8_t>(v>>7)}:
+                Bytes{0xb0,static_cast<std::uint8_t>(lane==modulation?1:11),static_cast<std::uint8_t>(v)};
+            // Notes ending at this tick are released first. Curves precede note-on.
+            events.push_back({pos*curveTick,1,128+lane,std::move(data)});
+        }
     }
     std::sort(events.begin(),events.end(),[](const Event& a,const Event& b){
         if(a.tick!=b.tick) return a.tick<b.tick;
