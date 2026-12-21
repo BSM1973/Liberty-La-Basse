@@ -127,6 +127,12 @@ int main(int argc,char** argv){
  std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
  std::unique_ptr<juce::AudioProcessorEditor> editor(processor->createEditor());
  if(!editor)return 1;
+ if(argc==3&&juce::String(argv[1])=="--physical-midi-reference"){
+  const auto bytes=styleMidiProfileBytesQA(*editor);
+  const auto out=juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(argv[2]));
+  if(bytes.empty()||!out.getParentDirectory().createDirectory().wasOk()||!out.replaceWithData(bytes.data(),bytes.size()))return 19;
+  std::cout<<"G4.10 default native draft reference written (not physical capture)\n";return 0;
+ }
  if(argc==2&&juce::String(argv[1])=="--project-midi-qa")return projectMidiQA()?0:18;
  if(argc==2&&juce::String(argv[1])=="--live-midi-qa")return liveMidiQA(*processor,*editor)?0:17;
  if((argc==3||argc==4)&&juce::String(argv[1])=="--analyse-di"){int windowMs=120;if(argc==4){if(juce::String(argv[3])=="100")windowMs=100;else if(juce::String(argv[3])=="adaptive")windowMs=0;else if(juce::String(argv[3])=="adaptive100")windowMs=1;else if(juce::String(argv[3])=="adaptive100fast")windowMs=2;else if(juce::String(argv[3])=="recovery70")windowMs=3;else if(juce::String(argv[3])=="recovery50")windowMs=4;else if(juce::String(argv[3])=="recovery40")windowMs=5;else if(juce::String(argv[3])=="dense")windowMs=6;else if(juce::String(argv[3])=="denseguarded")windowMs=7;else if(juce::String(argv[3])=="densefast")windowMs=8;else if(juce::String(argv[3])=="densearticulation")windowMs=9;else if(juce::String(argv[3])=="default")windowMs=-1;else return 14;}juce::String result;if(!runStyleAcousticExport(*editor,juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(argv[2])),result,windowMs)){std::cerr<<"DI import failed\n";return 13;}std::cout<<result.toRawUTF8()<<"\n";return 0;}

@@ -1,0 +1,13 @@
+# LIBERTY LA BASSE — G4.10 · Candidat de qualification MIDI
+
+**Aucun essai physique n'est déclaré effectué.** Utiliser les artefacts standards du build vert à l'identifiant de commit indiqué dans qualification.json, jamais les binaires Hybrid Preview. Les ZIP de CI ne sont pas des installateurs signés/notarisés via Release Center.
+
+## Essai rapide (10–15 minutes par hôte)
+1. Dans un projet vide, tempo 108 BPM, 4/4, ajouter LA BASSE en AU (Logic Mac) ou VST3 (Bitwig Mac/Windows). Vérifier que le DAW peut router le MIDI du plugin vers une autre piste/instrument ou un moniteur. Si le format/hôte ne permet pas cette route, noter BLOQUÉ, pas PASS.
+2. Ouvrir ÉDITEUR avec le brouillon de démonstration par défaut (15 notes, quatre mesures). Laisser Nuance MIDI sur non, profil de keyswitches inactif et courbes vides. Enregistrer la sortie MIDI dans une piste vide depuis PPQ 0, sur quatre mesures entières, sans quantification de capture. Activer MIDI hôte et lancer le transport du DAW. Désarmé, le plugin ne doit émettre aucune note. Le moteur produit du MIDI, pas du son de basse autonome.
+3. Exporter le clip capturé en fichier MIDI standard. Comparer à reference-midi.mid, généré par le véritable éditeur natif en CI. Exemple : `python midi_physical_qa.py --reference reference-midi.mid --capture capture.mid`. Le script compare hauteur, canal, vélocité, début et fin avec une tolérance de 96 ticks / 9600 PPQ (1/100 de noire). Il n'évalue pas les CC, Pitch Bend, ni la qualité sonore ou acoustique. Si le DAW exporte un clip à une position différente, indiquer uniquement le décalage connu avec --offset-ticks, sans auto-alignement.
+4. Activer des courbes et le profil de keyswitches d'un instrument compatible. Contrôler MIDI Pitch Bend, CC1, CC11, commandes de changement d'articulation, arrêt, saut, boucle et changement de tempo. Fermer puis rouvrir l'interface : lecture maintenue. Enregistrer puis rouvrir le projet : courbes et profil mémorisés, sortie désarmée jusqu'à réactivation. Répéter à 44,1 / 48 / 96 kHz avec buffers courts et longs. Aucun blocage, note coincée ni émission inattendue.
+5. Compléter qualification.json par hôte/version/format et rendre le fichier de capture, les observations et éventuellement des captures d'écran. Renseigner les contrôles réellement observés seulement. Ne pas modifier physical_approval sur la seule foi du comparateur.
+
+## Ce qui reste hors qualification
+Le contrôle automatique de note MIDI ne constitue pas une qualification musicale humaine. Logic AU, Bitwig VST3, routage réel, compatibilité sampler, performances sur matériel physique et corpus DI indépendants restent à valider. MAIN, DSP et SUB-10 sont protégés ; aucune publication commerciale.

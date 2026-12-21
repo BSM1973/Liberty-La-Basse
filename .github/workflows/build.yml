@@ -357,6 +357,18 @@ jobs:
           path: di-qa-package/*.tar.gz
           if-no-files-found: error
 
+      - name: G4.10 prepare physical host qualification kit from native editor
+        run: >-
+          build/StyleUIQA_artefacts/Release/${{ matrix.os == 'windows-2022' && 'StyleUIQA.exe' || 'StyleUIQA' }}
+          --physical-midi-reference g410-midi-qa/reference-midi.mid
+      - name: G4.10 verify MIDI reference and create pending physical checklist
+        run: python tests/midi_physical_qa.py --prepare g410-midi-qa --sha ${{ github.sha }} --arch ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-G410-PHYSICAL-MIDI-RC-${{ matrix.arch }}
+          path: g410-midi-qa/
+          if-no-files-found: error
+
       # Standard installers are archived above. Reconfigure only to compile
       # the opt-in preview and exercise its default import and native UI.
       # Never publish the preview binary under the standard artifact name.
