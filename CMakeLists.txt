@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(LibertyLaBasse VERSION 0.1.6.13 LANGUAGES C CXX)
+project(LibertyLaBasse VERSION 0.1.6.15 LANGUAGES C CXX)
 option(LIBERTY_AT_HYBRID_PREVIEW "Opt-in offline Audio Tracker hybrid preview; never enable for standard distribution" OFF)
 if(LIBERTY_AT_HYBRID_PREVIEW)
   message(STATUS "Audio Tracker experimental hybrid preview enabled (no short-note recovery)")
@@ -28,6 +28,24 @@ juce_add_plugin(LaBasse
 target_sources(LaBasse PRIVATE Source/Plugin.cpp)
 target_compile_definitions(LaBasse PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(LaBasse PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+# G5.1: original CC0 factory recordings, verified and embedded in each binary.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(BASS_FACTORY_DIR "${CMAKE_BINARY_DIR}/bass-factory")
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/prepare_bass_factory.py"
+  --out "${BASS_FACTORY_DIR}" --cache "${CMAKE_BINARY_DIR}/bass-factory-cache"
+  RESULT_VARIABLE BASS_FACTORY_RESULT)
+if(NOT BASS_FACTORY_RESULT EQUAL 0)
+  message(FATAL_ERROR "G5.1 factory recordings not verified. Install py7zr==1.0.0 and retry.")
+endif()
+file(GLOB BASS_FACTORY_SAMPLES CONFIGURE_DEPENDS "${BASS_FACTORY_DIR}/*.wav")
+list(LENGTH BASS_FACTORY_SAMPLES BASS_FACTORY_COUNT)
+if(NOT BASS_FACTORY_COUNT EQUAL 25)
+  message(FATAL_ERROR "G5.1 factory bank must have exactly 25 recordings")
+endif()
+juce_add_binary_data(BassFactorySamples HEADER_NAME BassFactoryData.h NAMESPACE BassFactoryData
+  SOURCES ${BASS_FACTORY_SAMPLES} "${BASS_FACTORY_DIR}/LICENSE-finger.txt" "${BASS_FACTORY_DIR}/README-finger.txt" "${BASS_FACTORY_DIR}/README-pick.txt" "${BASS_FACTORY_DIR}/manifest.json")
+target_link_libraries(LaBasse PRIVATE BassFactorySamples)
+
 
 # Embed the supplied instrument artwork only when it is present.
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Assets/StyleArtwork.png")
@@ -48,7 +66,7 @@ endif()
 juce_add_console_app(StyleUIQA PRODUCT_NAME "Style UI QA")
 target_sources(StyleUIQA PRIVATE tests/StyleUIQA.cpp Source/Plugin.cpp)
 target_compile_definitions(StyleUIQA PRIVATE STYLE_UI_QA=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
-target_link_libraries(StyleUIQA PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)
+target_link_libraries(StyleUIQA PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags BassFactorySamples)
 if(LIBERTY_AT_HYBRID_PREVIEW)
   target_compile_definitions(LaBasse PRIVATE LIBERTY_AT_HYBRID_PREVIEW=1)
   target_compile_definitions(StyleUIQA PRIVATE LIBERTY_AT_HYBRID_PREVIEW=1)
@@ -71,6 +89,9 @@ target_compile_definitions(Vst3BinaryHostQA PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_
 target_link_libraries(Vst3BinaryHostQA PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)
 add_dependencies(Vst3BinaryHostQA LaBasse_VST3)
 enable_testing()
+add_executable(BassSoundEngineQA tests/BassSoundEngineQA.cpp)
+add_test(NAME BassSoundEngineRecorded COMMAND BassSoundEngineQA "${BASS_FACTORY_DIR}")
+
 add_executable(MidiFinalLockQA tests/MidiFinalLockQA.cpp)
 add_test(NAME MidiFinalLockHostMatrix COMMAND MidiFinalLockQA)
 add_test(NAME MidiVst3BinaryHost COMMAND Vst3BinaryHostQA "${CMAKE_BINARY_DIR}/LaBasse_artefacts/$<CONFIG>/VST3/LA BASSE.vst3")

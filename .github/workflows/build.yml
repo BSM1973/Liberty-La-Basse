@@ -27,10 +27,22 @@ jobs:
         run: python tests/di_performed_local.py --self-test
       - name: Cross-platform DI comparator self-test (synthetic reports only)
         run: python tests/di_performed_compare.py --self-test
+      - name: G5.1 install pinned sample archive reader
+        run: python -m pip install py7zr==1.0.0
       - name: Configure
         run: cmake -S . -B build ${{ matrix.flags }} -DLIBERTY_AT_HYBRID_PREVIEW=OFF
       - name: Compile
         run: cmake --build build --config Release --parallel 3
+      - name: G5.1 recorded bass sample playback and engine regression
+        run: ctest --test-dir build -C Release -R BassSoundEngineRecorded --verbose --no-tests=error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-G51-Factory-Provenance-${{ matrix.arch }}
+          path: |
+            build/bass-factory/manifest.json
+            build/bass-factory/LICENSE-*.txt
+            build/bass-factory/README-*.txt
+          if-no-files-found: error
       - name: G4.9 final MIDI host matrix and real VST3 binary loading
         run: ctest --test-dir build -C Release -R "MidiFinalLockHostMatrix|MidiVst3BinaryHost" --verbose --no-tests=error
       - name: G4.9 macOS AU bundle contract (metadata only)
@@ -841,6 +853,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -860,15 +874,15 @@ jobs:
         with:
           name: La-Basse-Windows-x64
           path: g411/windows-bin
-      - name: G4.11 verify locked MIDI source, identical native references and standard binaries
+      - name: G5.1 preserve G4.11 historical and MIDI source, identical native references and standard binaries
         run: >-
-          python tests/midi_gold_master.py
+          python tests/midi_gold_master.py --g51
           --sha ${{ github.sha }}
           --mac-kit g411/mac-kit --windows-kit g411/windows-kit
           --mac-bin g411/mac-bin --windows-bin g411/windows-bin
           --report g411/gold-master-candidate.json
       - uses: actions/upload-artifact@v4
         with:
-          name: La-Basse-G411-MIDI-GOLD-MASTER-CANDIDATE
+          name: La-Basse-G51-SOUND-CANDIDATE
           path: g411/gold-master-candidate.json
           if-no-files-found: error

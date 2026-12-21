@@ -1,0 +1,138 @@
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+
+namespace liberty::bass {
+enum class Touch : unsigned { finger, pick };
+struct Sample {
+    const std::uint8_t* pcm=nullptr; std::size_t frames=0; unsigned rate=0;
+    float at(std::size_t i) const noexcept {
+        if(i>=frames)return 0;
+        const auto* p=pcm+3*i;
+        const auto u=std::uint32_t(p[0])|(std::uint32_t(p[1])<<8)|(std::uint32_t(p[2])<<16);
+        return float(int(u&0x7fffff)-int(u&0x800000))/8388608.0f;
+    }
+    static Sample wav(const void* data,std::size_t size) noexcept {
+        if(!data||size<12)return {};
+        const auto* b=static_cast<const std::uint8_t*>(data);
+        auto u16=[](const std::uint8_t* p){return unsigned(p[0])|(unsigned(p[1])<<8);};
+        auto u32=[](const std::uint8_t* p){return std::uint32_t(p[0])|(std::uint32_t(p[1])<<8)|(std::uint32_t(p[2])<<16)|(std::uint32_t(p[3])<<24);};
+        if(std::memcmp(b,"RIFF",4)||std::memcmp(b+8,"WAVE",4)||u32(b+4)>size-8)return {};
+        size=std::size_t(u32(b+4))+8;
+        unsigned rate=0; const std::uint8_t* pcm=nullptr;std::size_t bytes=0;
+        for(std::size_t i=12;i+8<=size;){
+            auto n=std::size_t(u32(b+i+4));auto body=i+8;
+            if(n>size-body)return {};
+            if(!std::memcmp(b+i,"fmt ",4)){
+                if(n<16||u16(b+body+2)!=1||u16(b+body+14)!=24||u16(b+body+12)!=3)return {};
+                const auto format=u16(b+body);
+                static constexpr std::uint8_t pcmGuid[]={1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113};
+                if(format!=1&&(format!=65534||n<40||u16(b+body+16)<22||u16(b+body+18)!=24||std::memcmp(b+body+24,pcmGuid,16)))return {};
+                rate=u32(b+body+4);
+            }else if(!std::memcmp(b+i,"data",4)){pcm=b+body;bytes=n;}
+            i=body+n+(n&1);
+        }
+        if(!pcm||bytes%3||bytes/3<2||rate<8000||rate>192000)return {};
+        return {pcm,bytes/3,rate};
+    }
+};
+class Bank {
+    std::array<std::array<Sample,13>,2> samples{};
+public:
+    bool put(Touch touch,int root,Sample s) noexcept {
+        if(root<28||root>(touch==Touch::pick?40:39)||!s.pcm||s.frames<2)return false;
+        samples[unsigned(touch)][std::size_t(root-28)]=s;return true;
+    }
+    bool complete()const noexcept {
+        for(unsigned t=0;t<2;++t)for(unsigned i=0;i<12+t;++i)
+            if(!samples[t][i].pcm)return false;
+        return true;
+    }
+    const Sample& get(Touch touch,int note,int& root)const noexcept {
+        root=std::clamp(note,28,touch==Touch::pick?40:39);
+        return samples[unsigned(touch)][std::size_t(root-28)];
+    }
+};
+// Each instance has independent fixed-size voices. Sample memory is immutable
+// and is owned by the embedded factory data; no loading, allocation or locking
+// occurs inside note dispatch or rendering.
+class Engine {
+    struct Voice { const Sample* sample=nullptr; int note=0,channel=0,root=0;
+        double pos=0,step=0;float level=0,velocity=0;bool release=false,held=false;
+        int autoOff=0;std::uint64_t age=0;
+    };
+    struct Channel { int bend=8192,range=2,rpnMsb=127,rpnLsb=127;float expression=1;bool sustain=false; };
+    const Bank& bank; std::array<Voice,12> voices{};std::array<Channel,16> channels{};
+    double rate=48000;std::uint64_t clock=0; Touch touch=Touch::finger;
+    double step(const Voice& v)const noexcept {
+        auto& c=channels[std::size_t(v.channel)];
+        return (double(v.sample->rate)/rate)*std::exp2((v.note-v.root+(c.bend-8192)*c.range/8192.0)/12.0);
+    }
+    void bend(int ch)noexcept{for(auto& v:voices)if(v.sample&&v.channel==ch)v.step=step(v);}
+public:
+    explicit Engine(const Bank& b):bank(b){}
+    void reset(double sr)noexcept{
+        rate=std::isfinite(sr)&&sr>=8000&&sr<=384000?sr:48000;
+        voices={};channels={};clock=0;
+    }
+    void setTouch(Touch t)noexcept{touch=t;}
+    void noteOn(int ch,int note,int velocity,int autoOff=0)noexcept{
+        if(ch<0||ch>=16||note<28||note>64||velocity<1||velocity>127)return;
+        int root;const auto& sample=bank.get(touch,note,root);if(!sample.pcm)return;
+        // A reattack releases the previous voice instead of resetting its tail.
+        for(auto& v:voices)if(v.sample&&v.channel==ch&&v.note==note){v.release=true;v.held=false;}
+        auto* v=&voices[0];
+        for(auto& candidate:voices){
+            if(!candidate.sample){v=&candidate;break;}
+            if((candidate.release&&!v->release)||(candidate.release==v->release&&candidate.age<v->age))v=&candidate;
+        }
+        *v={&sample,note,ch,root,0,0,0,float(velocity)/127.0f,false,true,autoOff,++clock};
+        v->step=step(*v);
+    }
+    void noteOff(int ch,int note)noexcept{
+        if(ch<0||ch>=16)return;
+        for(auto& v:voices)if(v.sample&&v.channel==ch&&v.note==note&&v.held){v.held=false;if(!channels[std::size_t(ch)].sustain)v.release=true;}
+    }
+    void event(unsigned status,unsigned a,unsigned b)noexcept{
+        if(a>127||b>127)return;
+        int ch=int(status&15);auto& c=channels[std::size_t(ch)];
+        switch(status&0xf0){
+        case 0x90: if(b)noteOn(ch,int(a),int(b));else noteOff(ch,int(a));break;
+        case 0x80: noteOff(ch,int(a));break;
+        case 0xe0: c.bend=int(a+128*b);bend(ch);break;
+        case 0xb0:
+            if(a==11)c.expression=float(b)/127.0f;
+            else if(a==101)c.rpnMsb=int(b);
+            else if(a==100)c.rpnLsb=int(b);
+            else if(a==6&&c.rpnMsb==0&&c.rpnLsb==0){c.range=std::clamp(int(b),0,24);bend(ch);}
+            else if(a==64){c.sustain=b>=64;if(!c.sustain)for(auto& v:voices)if(v.sample&&v.channel==ch&&!v.held)v.release=true;}
+            else if(a==120){for(auto& v:voices)if(v.channel==ch)v={};}
+            else if(a==123){c.sustain=false;for(auto& v:voices)if(v.sample&&v.channel==ch){v.held=false;v.release=true;}}
+            break;
+        default: break;
+        }
+    }
+    float next()noexcept{
+        float output=0;
+        const float attack=float(1.0/(rate*0.003)),release=float(1.0/(rate*0.080));
+        for(auto& v:voices)if(v.sample){
+            if(v.autoOff>0&&--v.autoOff==0){v.release=true;v.held=false;}
+            if(v.release)v.level=std::max(0.0f,v.level-release);else v.level=std::min(1.0f,v.level+attack);
+            if((v.release&&v.level<=0)||v.pos>=double(v.sample->frames-1)){v={};continue;}
+            const auto idx=std::size_t(v.pos);const float f=float(v.pos-double(idx));
+            const float x=v.sample->at(idx)+(v.sample->at(idx+1)-v.sample->at(idx))*f;
+            // Small end fade avoids clicks if a sustained recording ends.
+            const float end=std::clamp(float((double(v.sample->frames-1)-v.pos)/std::max(1.0,v.step*rate*.010)),0.0f,1.0f);
+            output+=x*v.level*v.velocity*channels[std::size_t(v.channel)].expression*end*.22f;
+            v.pos+=v.step;
+        }
+        return output;
+    }
+    void releaseAll()noexcept{for(auto& v:voices)if(v.sample){v.held=false;v.release=true;}}
+    bool active()const noexcept{return std::any_of(voices.begin(),voices.end(),[](auto& v){return v.sample!=nullptr;});}
+};
+}

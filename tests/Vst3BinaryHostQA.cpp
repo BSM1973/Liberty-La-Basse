@@ -31,14 +31,29 @@ int main(int argc,char** argv){
         plugin->prepareToPlay(sampleRate,256);
         juce::AudioBuffer<float> audio(juce::jmax(2,juce::jmax(plugin->getTotalNumOutputChannels(),plugin->getTotalNumInputChannels())),256);
         juce::MidiBuffer midi;
-        for(int block=0;block<3;++block){
-            audio.clear();audio.setSample(0,0,1.0f);
-            midi.clear();midi.addEvent(juce::MidiMessage::noteOn(1,40,(juce::uint8)100),0);
-            host.position.setPpqPosition(block*256*120.0/(60.0*sampleRate));
+        // A disarmed sequencer still emits no MIDI, but the instrument must
+        // now play real audio in response to host input.
+        audio.clear();audio.setSample(0,0,1.0f);midi.clear();
+        plugin->processBlock(audio,midi);
+        record("disarmed-binary-midi-silent",midi.isEmpty());
+        record("idle-binary-audio-silent",audio.getMagnitude(0,0,256)==0.0f&&audio.getMagnitude(1,0,256)==0.0f);
+        float peak=0;bool clean=true;
+        for(int block=0;block<64;++block){
+            audio.clear();midi.clear();
+            if(block==0)midi.addEvent(juce::MidiMessage::noteOn(1,28,(juce::uint8)100),32);
+            host.position.setPpqPosition((block+1)*256*120.0/(60.0*sampleRate));
             plugin->processBlock(audio,midi);
-            record("disarmed-binary-midi-silent",midi.isEmpty());
-            record("disarmed-binary-audio-silent",audio.getMagnitude(0,0,256)==0.0f&&audio.getMagnitude(1,0,256)==0.0f);
+            clean=clean&&midi.isEmpty();
+            if(block==0)record("sample-offset-silent-before-note",audio.getMagnitude(0,0,32)==0.0f);
+            peak=std::max(peak,audio.getMagnitude(0,0,256));
+            clean=clean&&audio.getMagnitude(0,0,256)==audio.getMagnitude(1,0,256);
         }
+        record("real-binary-audible-stereo",peak>0.0001f&&peak<=0.98f&&clean);
+        for(int block=0;block<100;++block){
+            midi.clear();if(block==0)midi.addEvent(juce::MidiMessage::noteOff(1,28),0);
+            plugin->processBlock(audio,midi);
+        }
+        record("real-binary-note-release",audio.getMagnitude(0,0,256)==0.0f&&audio.getMagnitude(1,0,256)==0.0f);
         juce::MemoryBlock state;plugin->getStateInformation(state);
         record("vst3-state-block",state.getSize()>0);
         if(state.getSize()>0)plugin->setStateInformation(state.getData(),int(state.getSize()));
@@ -48,6 +63,6 @@ int main(int argc,char** argv){
         plugin->releaseResources();
     }
     plugin->setPlayHead(nullptr);
-    std::cout<<"G4.9 actual VST3 binary host smoke: "<<(pass?"PASS":"FAIL")<<"\n";
+    std::cout<<"G5.1 actual VST3 audio + G4.9 MIDI host smoke: "<<(pass?"PASS":"FAIL")<<"\n";
     return pass?0:5;
 }

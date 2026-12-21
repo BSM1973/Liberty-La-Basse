@@ -13,6 +13,8 @@ void seedStyleUiState(juce::AudioProcessorEditor&);
 juce::String snapshotStyleUiState(juce::AudioProcessorEditor&);
 void syncStyleUiState(juce::AudioProcessorEditor&);
 bool armStyleLiveMidiQA(juce::AudioProcessorEditor&);
+bool styleBassFactoryQA();
+void styleBassAuditionQA(juce::AudioProcessorEditor&);
 void disarmStyleLiveMidiQA(juce::AudioProcessorEditor&);
 bool liveMidiQA(juce::AudioProcessor& processor,juce::AudioProcessorEditor& editor){
  struct Host final:juce::AudioPlayHead{
@@ -24,30 +26,38 @@ bool liveMidiQA(juce::AudioProcessor& processor,juce::AudioProcessorEditor& edit
  processor.setPlayHead(&host);processor.prepareToPlay(48000,64);
  juce::AudioBuffer<float> audio(2,64);juce::MidiBuffer midi;
  host.position.setBpm(120.0);host.position.setPpqPosition(0.0);host.position.setIsPlaying(true);
- processor.processBlock(audio,midi);record("default-disarmed",processor.producesMidi()&&midi.isEmpty());
+ midi.clear();processor.processBlock(audio,midi);record("default-disarmed",processor.producesMidi()&&midi.isEmpty());
  record("native-arm",armStyleLiveMidiQA(editor));
- audio.setSample(0,0,1.0f);processor.processBlock(audio,midi);
+ audio.setSample(0,0,1.0f);midi.clear();processor.processBlock(audio,midi);
  bool note=false,bend=false;
  for(const auto meta:midi){const auto message=meta.getMessage();note|=message.isNoteOn()&&message.getNoteNumber()==40&&meta.samplePosition==0;bend|=message.isPitchWheel();}
- record("host-block-midi-and-silence",note&&bend&&audio.getMagnitude(0,0,64)==0.0f);
- host.position.setPpqPosition(64.0/24000.0);host.position.setIsPlaying(false);
- processor.processBlock(audio,midi);
+ record("host-block-midi-and-bend",note&&bend);
+ float peak=audio.getMagnitude(0,0,64);
+ for(int block=1;block<64;++block){host.position.setPpqPosition(block*64.0/24000.0);midi.clear();processor.processBlock(audio,midi);peak=juce::jmax(peak,audio.getMagnitude(0,0,64));}
+ record("armed-midi-clip-real-audio",peak>0.0001f);
+ host.position.setPpqPosition(64*64.0/24000.0);host.position.setIsPlaying(false);
+ midi.clear();processor.processBlock(audio,midi);
  bool off=false,neutral=false;
  for(const auto meta:midi){const auto message=meta.getMessage();off|=message.isNoteOff()&&message.getNoteNumber()==40;neutral|=message.isPitchWheel()&&message.getPitchWheelValue()==8192;}
  record("transport-stop-releases",off&&neutral);
- processor.processBlock(audio,midi);record("stopped-silent",midi.isEmpty());
+ midi.clear();processor.processBlock(audio,midi);record("stopped-silent",midi.isEmpty());
  host.position.setPpqPosition(0.0);host.position.setIsPlaying(true);
- processor.processBlock(audio,midi);record("transport-restart",!midi.isEmpty());
- disarmStyleLiveMidiQA(editor);host.position.setPpqPosition(64.0/24000.0);processor.processBlock(audio,midi);
+ midi.clear();processor.processBlock(audio,midi);record("transport-restart",!midi.isEmpty());
+ disarmStyleLiveMidiQA(editor);host.position.setPpqPosition(64.0/24000.0);midi.clear();processor.processBlock(audio,midi);
  off=false;for(const auto meta:midi)off|=meta.getMessage().isNoteOff();
  record("editor-disarm-releases",off);
- host.position.setPpqPosition(0.0);processor.processBlock(audio,midi);record("disarmed-silent",midi.isEmpty());
- record("rearm",armStyleLiveMidiQA(editor));processor.processBlock(audio,midi);
+ host.position.setPpqPosition(0.0);midi.clear();processor.processBlock(audio,midi);record("disarmed-silent",midi.isEmpty());
+ record("rearm",armStyleLiveMidiQA(editor));midi.clear();processor.processBlock(audio,midi);
  juce::MemoryBlock state;processor.getStateInformation(state);processor.setStateInformation(state.getData(),int(state.getSize()));
- host.position.setPpqPosition(64.0/24000.0);processor.processBlock(audio,midi);off=false;
+ host.position.setPpqPosition(64.0/24000.0);midi.clear();processor.processBlock(audio,midi);off=false;
  for(const auto meta:midi)off|=meta.getMessage().isNoteOff();
  record("project-restore-releases",off);
- processor.processBlock(audio,midi);record("project-restore-disarmed",midi.isEmpty());
+ midi.clear();processor.processBlock(audio,midi);record("project-restore-disarmed",midi.isEmpty());
+ record("embedded-factory-complete",styleBassFactoryQA());
+ processor.releaseResources();processor.prepareToPlay(48000,64);
+ styleBassAuditionQA(editor);float previewPeak=0;bool previewMidiClean=true;
+ for(int block=0;block<75;++block){midi.clear();processor.processBlock(audio,midi);previewPeak=juce::jmax(previewPeak,audio.getMagnitude(0,0,64));previewMidiClean&=midi.isEmpty();}
+ record("native-keyboard-audible-no-midi-echo",previewPeak>0.0001f&&previewMidiClean);
  processor.releaseResources();processor.setPlayHead(nullptr);return pass;
 }
 bool seedStyleMidiProfileQA(juce::AudioProcessorEditor&);
