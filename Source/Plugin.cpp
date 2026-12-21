@@ -2000,10 +2000,12 @@ public:
    qaHdSnapshot=false;
   }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
+  // G4.5 adds three mandatory MIDI-export checks at each of three widths.
+  // Keep the exact-count guard in both configurations.
   #ifdef LIBERTY_AT_HYBRID_PREVIEW
-  return checks==1899&&failures==0;
+  return checks==1908&&failures==0;
 #else
-  return checks==1653&&failures==0;
+  return checks==1662&&failures==0;
 #endif
  }
 
