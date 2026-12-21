@@ -85,10 +85,10 @@ class Scheduler {
         cursor=0;
         if(start<=0||start>=p.end)return;
         std::array<int,128> held{};
-        int bend=8192,cc1=0,cc11=127;
+        int bend=8192,cc1=0,cc11=127,lastKey=-1;
         while(cursor<p.count&&p.events[cursor].tick<start-1e-7){
             const auto& e=p.events[cursor++];
-            if(e.status==0x90)held[e.d1]=e.d2;
+            if(e.status==0x90){if(piano::switchPitch(e.d1))lastKey=e.d1;else held[e.d1]=e.d2;}
             if(e.status==0x80)held[e.d1]=0;
             if(e.status==0xe0)bend=e.d1+128*e.d2;
             if(e.status==0xb0&&e.d1==1)cc1=e.d2;
@@ -100,6 +100,15 @@ class Scheduler {
         }
         if(p.cc1)send({0,0xb0,1,static_cast<std::uint8_t>(cc1)},0,emit);
         if(p.cc11)send({0,0xb0,11,static_cast<std::uint8_t>(cc11)},0,emit);
+        // A latched articulation must be re-established before chased bass notes,
+        // unless a new switch already occurs at the exact seek tick.
+        bool switchAtStart=false;
+        for(int i=cursor;i<p.count&&p.events[i].tick<=start+1e-7;++i)
+            switchAtStart|=p.events[i].status==0x90&&piano::switchPitch(p.events[i].d1);
+        if(lastKey>=0&&!switchAtStart){
+            const auto key=static_cast<std::uint8_t>(lastKey);
+            send({0,0x90,key,64},0,emit);send({0,0x80,key,0},0,emit);
+        }
         // Do not chase a note whose note-off is exactly at the seek point.
         for(int i=cursor;i<p.count&&p.events[i].tick<=start+1e-7;++i)if(p.events[i].status==0x80)held[p.events[i].d1]=0;
         for(int n=0;n<128;++n)if(held[n])send({0,0x90,static_cast<std::uint8_t>(n),static_cast<std::uint8_t>(held[n])},0,emit);

@@ -71,6 +71,8 @@ add_executable(RealtimeMidiQA tests/RealtimeMidiQA.cpp)
 add_test(NAME RealtimeMidiSchedulerRegression COMMAND RealtimeMidiQA)
 add_test(NAME RealtimeMidiNativeBridge COMMAND StyleUIQA --live-midi-qa)
 set_tests_properties(RealtimeMidiNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+add_test(NAME MidiProfileProjectPersistence COMMAND StyleUIQA --project-midi-qa)
+set_tests_properties(MidiProfileProjectPersistence PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 add_test(NAME StyleNativeSnapshots COMMAND StyleUIQA)
 set_tests_properties(StyleNativeSnapshots PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 

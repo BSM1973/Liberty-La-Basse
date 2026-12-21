@@ -25,6 +25,18 @@ struct Automation {
     bool operator==(const Automation&) const=default;
     bool empty() const { return std::all_of(lanes.begin(),lanes.end(),[](const auto& c){return c.empty();}); }
 };
+// Explicit latching keyswitch profile for the native editor's 22 IDs.
+struct Profile {
+    bool enabled=false;
+    int normal=24;
+    std::array<int,22> switches=[] {std::array<int,22> a{};a.fill(-1);return a;}();
+    bool operator==(const Profile&) const=default;
+    int key(int articulation)const{return switches[static_cast<std::size_t>(articulation)]<0?normal:switches[static_cast<std::size_t>(articulation)];}
+};
+inline bool switchPitch(int n){return n>=0&&n<=127&&(n<28||n>64);}
+inline bool validProfile(const Profile& p){
+    return switchPitch(p.normal)&&std::all_of(p.switches.begin(),p.switches.end(),[](int n){return n==-1||switchPitch(n);});
+}
 inline int laneDefault(int lane) { return lane==bend?8192:lane==modulation?0:127; }
 inline int laneMaximum(int lane) { return lane==bend?16383:127; }
 inline bool validAutomation(const Automation& a,int steps) {
@@ -72,11 +84,12 @@ inline int velocity(const Note& n, bool enabled) {
         h=(h^static_cast<std::uint32_t>(x))*16777619u;
     return std::clamp(n.velocity+static_cast<int>(h%13u)-6,1,127);
 }
-inline Result render(const std::vector<Note>& notes, Options o, const Automation& automation={}) {
+inline Result render(const std::vector<Note>& notes, Options o, const Automation& automation={}, const Profile& profile={}) {
     if(o.bpm<40||o.bpm>240||o.meter<0||o.meter>2||o.steps<1||o.steps>128||
        (o.steps%(o.meter==0?16:12))!=0||notes.empty()||notes.size()>256)
         return {{},"invalid export options or empty clip"};
     if(!validAutomation(automation,o.steps))return {{},"invalid MIDI automation"};
+    if(!validProfile(profile))return {{},"invalid keyswitch profile"};
     struct Event { int tick, order, pitch; Bytes data; };
     std::vector<Event> events;
     std::array<std::vector<std::pair<int,int>>,128> ranges;
@@ -100,6 +113,24 @@ inline Result render(const std::vector<Note>& notes, Options o, const Automation
         events.push_back({n.start*stepTicks,1,n.pitch,std::move(m)});
         events.push_back({n.start*stepTicks,2,n.pitch,{0x90,p,v}});
         events.push_back({(n.start+n.length)*stepTicks,0,n.pitch,{0x80,p,0}});
+    }
+    if(profile.enabled){
+        // Latching sampler state is channel-wide; conflicting overlaps are
+        // rejected, never arbitrated by order or silently retuned.
+        auto sorted=notes;
+        std::sort(sorted.begin(),sorted.end(),[](const Note& a,const Note& b){return a.start<b.start;});
+        int lastKey=-1,activeEnd=0;
+        for(const auto& n:sorted){
+            const int key=profile.key(n.articulation);
+            if(n.start<activeEnd&&lastKey!=key)return {{},"conflicting simultaneous keyswitches"};
+            if(key!=lastKey){
+                const auto k=static_cast<std::uint8_t>(key);
+                events.push_back({n.start*stepTicks,1, -1,{0x90,k,64}});
+                events.push_back({n.start*stepTicks+1,0,-1,{0x80,k,0}});
+                lastKey=key;
+            }
+            activeEnd=std::max(activeEnd,n.start+n.length);
+        }
     }
     // Channel-wide automation is opt-in. Set pitch bend sensitivity explicitly,
     // with an ordered RPN sequence before any channel automation or note-on.

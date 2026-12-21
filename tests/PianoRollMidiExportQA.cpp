@@ -119,6 +119,27 @@ int main() {
     auto edgeP=parse(render(notes,{120,0,32,false},edge).bytes);
     check(edgeP.messages.back()==std::make_tuple(32*stepTicks,0xe0,0,64),"terminal reset at clip boundary");
     check(!render(notes,{120,0,32,false},Automation{{Curve{{640,8192}},Curve{},Curve{}},2}).error.empty(),"out-of-range imported point refused");
-    if(!failures)std::cout<<"G4.5/G4.6 native MIDI export and automation: all checks passed\n";
+    Profile profile;profile.switches[5]=25;
+    check(render(notes,{120,0,32,false},{},profile).bytes==r.bytes,"disabled profile byte-exact");
+    profile.enabled=true;
+    auto monophonic=notes;monophonic[1].length=1;
+    auto neutral=parse(render(monophonic,{120,0,32,false}).bytes);
+    auto switched=render(monophonic,{120,0,32,false},{},profile);
+    check(switched.error.empty(),"valid keyswitch profile");
+    if(switched.bytes.empty())return 1;
+    auto sp=parse(switched.bytes);
+    std::vector<std::tuple<int,int,int,int>> bass,keys;
+    for(auto m:sp.messages)(switchPitch(std::get<2>(m))?keys:bass).push_back(m);
+    check(bass==neutral.messages&&sp.markers==neutral.markers,"keyswitches do not change notes or markers");
+    check(keys==std::vector<std::tuple<int,int,int,int>>{{0,0x90,24,64},{1,0x80,24,0},{5*stepTicks,0x90,25,64},{5*stepTicks+1,0x80,25,0},{8*stepTicks,0x90,24,64},{8*stepTicks+1,0x80,24,0}},"latched switch and normal reset");
+    check(sp.messages.front()==keys.front(),"switch before initial musical note");
+    check(!render({{0,3,40,90,0},{1,2,42,90,5}},{120,0,32,false},{},profile).error.empty(),"channel-wide conflict refused");
+    check(!render({{0,3,40,90,0},{0,2,42,90,5}},{120,0,32,false},{},profile).error.empty(),"same tick conflict refused");
+    check(render({{0,3,40,90,0},{1,2,42,90,0}},{120,0,32,false},{},profile).error.empty(),"same keyswitch overlap allowed");
+    auto invalidProfile=profile;invalidProfile.switches[5]=40;
+    check(!render(notes,{120,0,32,false},{},invalidProfile).error.empty(),"playing-range key refused");
+    invalidProfile=profile;invalidProfile.normal=-1;
+    check(!render(notes,{120,0,32,false},{},invalidProfile).error.empty(),"missing normal reset refused");
+    if(!failures)std::cout<<"G4.5/G4.6/G4.8 MIDI export, automation and profiles: all checks passed\n";
     return failures?1:0;
 }

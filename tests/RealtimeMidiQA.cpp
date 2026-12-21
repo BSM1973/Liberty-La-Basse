@@ -39,6 +39,14 @@ int main(){
     // Successive publishes must preserve the newest immutable plan.
     plan.epoch=2;mail.publish(plan);plan.epoch=3;mail.publish(plan);check(mail.consume()&&mail.current().epoch==3,"newest snapshot");
     auto bad=smf;bad.bytes.pop_back();live::Plan rejected;check(!live::compile(bad,rejected,2,0)&&!rejected.enabled,"malformed SMF refused");
-    if(!fails)std::cout<<"G4.7 real-time scheduler checks passed\n";
+    piano::Profile profile;profile.enabled=true;profile.switches[5]=25;
+    live::Plan ks;
+    check(live::compile(piano::render(notes,{120,0,32,false},a,profile),ks,2,0),"compile keyswitch plan");
+    live::Scheduler chase;events.clear();
+    chase.process(ks,true,true,0.625,120,48000,64,0,emit);
+    auto switchOn=std::find(events.begin(),events.end(),Row{0,0x90,25,64});
+    auto held=std::find(events.begin(),events.end(),Row{0,0x90,43,70});
+    check(switchOn!=events.end()&&held!=events.end()&&switchOn<held,"seek restores latch before chased note");
+    if(!fails)std::cout<<"G4.7/G4.8 real-time scheduler checks passed\n";
     return fails?1:0;
 }
