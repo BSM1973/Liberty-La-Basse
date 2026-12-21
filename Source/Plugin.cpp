@@ -1,5 +1,6 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PianoRollMidiExport.h"
+#include "RealtimeMidi.h"
 #include <array>
 #include <functional>
 #include <vector>
@@ -38,9 +39,10 @@ juce::String u(const char* s){return juce::String::fromUTF8(s);}
 using R=juce::Rectangle<float>;
 struct UiStateStore {
  juce::CriticalSection mutex; juce::String json; uint64_t revision=0;
+ liberty::live::Mailbox liveMidi;
  std::pair<juce::String,uint64_t> read(){const juce::ScopedLock l(mutex);return {json,revision};}
  bool publish(const juce::String& value,uint64_t& seen){const juce::ScopedLock l(mutex);if(seen!=revision)return false;if(json!=value){json=value;++revision;}seen=revision;return true;}
- void restore(const juce::String& value){const juce::ScopedLock l(mutex);json=value;++revision;}
+ void restore(const juce::String& value){const juce::ScopedLock l(mutex);liveMidi.epoch.fetch_add(1,std::memory_order_release);json=value;++revision;}
 };
 class FoundationEditor final: public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private juce::Timer {
 public:
@@ -55,6 +57,7 @@ public:
  search.setColour(juce::TextEditor::backgroundColourId,bg);search.setColour(juce::TextEditor::textColourId,ink);search.setColour(juce::TextEditor::outlineColourId,border);search.setTextToShowWhenEmpty(u("Rechercher un preset..."),muted);search.onTextChange=[this]{repaint();};addChildComponent(search);
  setupGrooves();setSize(1542,960);syncUi();publishUi();startTimerHz(30);
  }
+ ~FoundationEditor()override{stopTimer();editorLiveDisarm();}
  void resized() override {search.setBounds(juce::Rectangle<float>(402,287,656,30).transformedBy(juce::AffineTransform::scale(getWidth()/1542.0f,getHeight()/960.0f)).toNearestInt());search.setFont(juce::Font(juce::FontOptions("Arial",juce::jlimit(10.0f,22.0f,14.0f*getHeight()/960.0f),juce::Font::plain)));grooveSearch.setBounds(R(307,249,563,27).transformedBy(juce::AffineTransform::scale(getWidth()/1542.0f,getHeight()/960.0f)).toNearestInt());grooveSearch.setFont(juce::Font(juce::FontOptions("Arial",juce::jlimit(10.0f,22.0f,14.0f*getHeight()/960.0f),juce::Font::plain)));}
  void paint(juce::Graphics& g) override {
   g.fillAll(bg);g.addTransform(juce::AffineTransform::scale(getWidth()/1542.0f,getHeight()/960.0f));
@@ -1139,6 +1142,13 @@ public:
   for(const auto& event:atUnpitchedEvents()){auto row=std::make_unique<juce::DynamicObject>();row->setProperty("start_ms",event.start*atDuration/256.0);row->setProperty("end_ms",event.end*atDuration/256.0);row->setProperty("score",event.score);events.add(juce::var(row.release()));}
   const double cpuEnd=qaProcessCpuMs();const double elapsed=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-timeStart).count();root->setProperty("analysis_wall_ms",elapsed);root->setProperty("peak_process_resident_bytes",qaPeakResidentBytes());if(cpuStart>=0&&cpuEnd>=cpuStart)root->setProperty("analysis_process_cpu_ms",cpuEnd-cpuStart);else root->setProperty("analysis_process_cpu_ms",juce::var());root->setProperty("notes",rows);root->setProperty("unpitched_candidates",events);report=juce::JSON::toString(juce::var(root.release()),true);atReset();return true;
  }
+ bool qaArmLiveMidi(){
+  qaState(8);editorDetach();editorNotes=demoEditorNotes();editorCapacity=64;editorMeter=0;editorAutomationClear();editorExportHumanize=false;
+  editorAutomationView=false;editorAutomationLane=liberty::piano::bend;editorAutomationSet(0,8192);editorAutomationSet(20,12288);
+  if(!createComponentSnapshot(getLocalBounds(),true,1.0f).isValid())return false;
+  dispatchClick({1210,165});publishUi();return editorLiveArmed;
+ }
+ void qaDisarmLiveMidi(){editorLiveDisarm();publishUi();}
  bool qaInteractions(juce::String& report){
   report="width,test,result\n";int failures=0,checks=0;
   auto record=[&](int w,const juce::String& name,bool ok){++checks;if(!ok)++failures;report<<w<<","<<name<<","<<(ok?"PASS":"FAIL")<<"\n";};
@@ -2051,7 +2061,7 @@ private:
  }
  void restoreUi(const juce::String& json){
   auto root=juce::JSON::parse(json);auto* o=root.getDynamicObject();if(!o||int(o->getProperty("schema"))!=1)return;
-  editorAutomationClear();editorAutomationView=false;
+  editorLiveDisarm();editorAutomationClear();editorAutomationView=false;
   auto number=[&](const char* name,int current,int lo,int hi){const auto v=o->getProperty(name);return v.isInt()||v.isInt64()?juce::jlimit(lo,hi,int(v)):current;};
   auto flag=[&](const char* name,bool current){const auto v=o->getProperty(name);return v.isBool()?bool(v):current;};
   preset=number("preset",preset,0,6);art=number("articulation",art,0,21);
@@ -2077,7 +2087,7 @@ private:
   undoTrack.clear();redoTrack.clear();play=false;beatPosition=0;activeDrag=-1;allArts=false;closePresets();repaint();
  }
  void syncUi(){auto state=uiStore.read();if(state.second==uiRevision)return;uiRevision=state.second;if(state.first.isNotEmpty())restoreUi(state.first);}
- void publishUi(){if(!uiStore.publish(captureUi(),uiRevision))syncUi();}
+ void publishUi(){editorLiveCheck();if(!uiStore.publish(captureUi(),uiRevision))syncUi();}
  struct Hit{R r;std::function<void()> fn;};struct Drag{R r;int index;};
  std::vector<Hit> hits;std::vector<Drag> dragZones;
  static constexpr std::array<const char*,9> tabs={"BASS","GROOVES","ÉDITEUR","DRUMS & KEYS","AUDIO TRACKER","MIXEUR","EFFETS","BIBLIOTHÈQUES","RÉGLAGES"};
@@ -2854,6 +2864,32 @@ private:
   if(!editorAutomationMatches())return {{}, "stale MIDI automation"};
   return liberty::piano::render(notes,{editorBindingValid()?editorBoundClip.tempo:bpm,editorMeter,editorCapacity,editorExportHumanize},editorAutomation);
  }
+ bool editorLiveArmed=false,editorLiveNuance=false;
+ EditNotes editorLiveNotes;
+ liberty::piano::Automation editorLiveAutomation;
+ juce::String editorLiveClip;
+ int editorLiveMeter=0,editorLiveCapacity=0;
+ void editorLiveDisarm(){
+  if(!editorLiveArmed)return;
+  uiStore.liveMidi.disarm();editorLiveArmed=false;
+ }
+ void editorLiveCheck(){
+  if(editorLiveArmed&&(editorLiveNotes!=editorNotes||editorLiveAutomation!=editorAutomation||editorLiveNuance!=editorExportHumanize||
+   editorLiveMeter!=editorMeter||editorLiveCapacity!=editorCapacity||editorLiveClip!=editorAutomationClipKey()||(editorBoundBar>=0&&!editorBindingValid()))){
+   editorLiveDisarm();editorExportNotice=u("MIDI hôte désarmé : brouillon modifié.");repaint();
+  }
+ }
+ bool editorLiveArm(){
+  if(editorLiveArmed){editorLiveDisarm();editorExportNotice.clear();return false;}
+  if(editorBoundBar>=0&&!editorBindingValid()){editorExportNotice=u("MIDI hôte refusé : liaison invalide.");return false;}
+  liberty::live::Plan plan;
+  if(!liberty::live::compile(editorRenderMidi(),plan,editorAutomation.bendRange,uiStore.liveMidi.epoch.load(std::memory_order_acquire))){
+   editorExportNotice=u("MIDI hôte refusé : brouillon invalide.");return false;
+  }
+  editorLiveNotes=editorNotes;editorLiveAutomation=editorAutomation;editorLiveNuance=editorExportHumanize;
+  editorLiveMeter=editorMeter;editorLiveCapacity=editorCapacity;editorLiveClip=editorAutomationClipKey();
+  uiStore.liveMidi.publish(plan);editorLiveArmed=true;editorExportNotice=u("MIDI hôte armé · départ PPQ 0.");return true;
+ }
  void editorExportMidi(){
   if(editorExportPending)return;
   auto result=editorRenderMidi();
@@ -2876,6 +2912,7 @@ private:
  void noteEditor(juce::Graphics& g){
   box(g,{20,138,1500,550},bg,border,4);tracked(g,"03 / ARRANGEMENT",{42,151,170,23},11,copper);box(g,{213,152,75,18},bg,border,3);g.setColour(ice);g.fillEllipse(220,159,4,4);tracked(g,u("APERÇU"),{228,152,56,18},9,muted);
   label(g,u("Éditeur de grille"),{42,176,680,39},28,ink,true);label(g,u("Façonnez chaque note, geste et nuance de votre ligne de basse."),{42,216,680,20},14,muted);
+  button(g,{1125,151,186,29},editorLiveArmed?u("MIDI hôte : armé"):u("MIDI hôte : arrêt"),editorLiveArmed,[this]{editorLiveArm();});
   button(g,{740,190,204,35},u("Courbes MIDI"),editorAutomationView,[this]{editorAutomationView=!editorAutomationView;});
   button(g,{952,190,167,35},editorExportHumanize?u("Nuance MIDI : oui"):u("Nuance MIDI : non"),editorExportHumanize,[this]{editorExportHumanize=!editorExportHumanize;editorExportNotice.clear();});
   button(g,{1125,190,186,35},"Exporter MIDI",false,(editorNotes.empty()||editorExportPending)?std::function<void()>{}:std::function<void()>([this]{editorExportMidi();}));
@@ -2893,7 +2930,7 @@ private:
   button(g,{1091,247,64,31},"Multi",editorMulti,[this]{editorMulti=!editorMulti;editorSelection.clear();if(editorMulti&&editorHasNote())editorSelection.push_back(editorSelected);editorTool=0;});button(g,{1160,247,76,31},"Tout",editorMulti&&editorSelection.size()==editorNotes.size(),[this]{editorMulti=true;editorTool=0;editorSelection.clear();for(int i=0;i<int(editorNotes.size());++i)editorSelection.push_back(i);editorSelected=editorNotes.empty()?-1:0;});
   for(int axis=0;axis<2;++axis){R r(1244+126.0f*axis,247,118,31);int v=axis==0?editorH:editorV;box(g,r,bg,border,3);label(g,axis==0?"H":"V",{r.getX()+5,247,14,31},10,muted,true);g.setColour(border);g.fillRoundedRectangle(R(r.getX()+22,261,40,3),1);g.setColour(copper);g.fillRoundedRectangle(R(r.getX()+22+17.0f*v,258,6,9),2);label(g,juce::String(axis==0?100*(1<<v):juce::roundToInt(1600.0f/editorRows()))+"%",{r.getX()+68,247,46,31},10,copper,true,juce::Justification::centredRight);hit(r,[this,axis]{editorZoom(axis==0);});}
   if(editorAutomationView)editorAutomationPane(g);else if(editorFretboard)editorFretView(g);else editorRoll(g);editorInspector(g);
-  g.setColour(ice);g.fillEllipse(42,675,4,4);label(g,editorBoundBar>=0?(editorBindingValid()?u("Clip : ")+editorBoundClip.name+u(" · mesure ")+juce::String(editorBoundBar+1)+(editorDraftDirty()?u(" · brouillon modifié"):u(" · lié")):u("Clip remplacé ou supprimé · brouillon conservé · délier pour continuer")):u("Brouillon indépendant · sélectionnez un clip de 2, 4 ou 8 mesures puis Charger clip"),{52,661,850,28},12,muted);label(g,editorExportNotice.isEmpty()?u("Export grille MIDI · pas de sortie live"):editorExportNotice,{905,661,290,28},11,muted);tracked(g,juce::String(int(editorNotes.size()))+" NOTES / "+juce::String(editorCapacity/editorStepsPerBar())+" MES. · "+editorMeterLabel(),{1200,661,298,28},10,muted,juce::Justification::centredRight);
+  g.setColour(ice);g.fillEllipse(42,675,4,4);label(g,editorBoundBar>=0?(editorBindingValid()?u("Clip : ")+editorBoundClip.name+u(" · mesure ")+juce::String(editorBoundBar+1)+(editorDraftDirty()?u(" · brouillon modifié"):u(" · lié")):u("Clip remplacé ou supprimé · brouillon conservé · délier pour continuer")):u("Brouillon indépendant · sélectionnez un clip de 2, 4 ou 8 mesures puis Charger clip"),{52,661,850,28},12,muted);label(g,editorExportNotice.isEmpty()?u("Export grille MIDI · hôte sur demande"):editorExportNotice,{905,661,290,28},11,muted);tracked(g,juce::String(int(editorNotes.size()))+" NOTES / "+juce::String(editorCapacity/editorStepsPerBar())+" MES. · "+editorMeterLabel(),{1200,661,298,28},10,muted,juce::Justification::centredRight);
  }
 
 
@@ -3679,12 +3716,25 @@ class Processor final : public juce::AudioProcessor {
 public:
     Processor() : AudioProcessor(BusesProperties().withOutput("Output",juce::AudioChannelSet::stereo(),true)) {}
     const juce::String getName() const override { return "LA BASSE"; }
-    void prepareToPlay(double,int) override {}
-    void releaseResources() override {}
+    void prepareToPlay(double rate,int) override {sampleRate=rate;scheduler.reset();}
+    void releaseResources() override {scheduler.reset();}
     bool isBusesLayoutSupported(const BusesLayout& l) const override { return l.getMainOutputChannelSet()==juce::AudioChannelSet::stereo(); }
-    void processBlock(juce::AudioBuffer<float>& b,juce::MidiBuffer& m) override { b.clear(); m.clear(); }
+    void processBlock(juce::AudioBuffer<float>& b,juce::MidiBuffer& m) override {
+        b.clear();m.clear();
+        if(b.getNumSamples()<=0)return;
+        const bool changed=uiState.liveMidi.consume();
+        bool playing=false;double ppq=0,tempo=0;
+        if(auto* host=getPlayHead())if(auto position=host->getPosition()){
+            auto beat=position->getPpqPosition(),bpm=position->getBpm();
+            if(beat&&bpm){playing=position->getIsPlaying();ppq=*beat;tempo=*bpm;}
+        }
+        scheduler.process(uiState.liveMidi.current(),changed,playing,ppq,tempo,sampleRate,b.getNumSamples(),
+            uiState.liveMidi.epoch.load(std::memory_order_acquire),[&m](const liberty::live::Event& e,int sample){
+                const std::uint8_t data[]={e.status,e.d1,e.d2};m.addEvent(data,3,sample);
+            });
+    }
     bool acceptsMidi() const override { return true; }
-    bool producesMidi() const override { return false; }
+    bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 0; }
     bool hasEditor() const override { return true; }
@@ -3698,6 +3748,8 @@ public:
     void setStateInformation(const void* data,int bytes) override {if(data==nullptr||bytes<=0||bytes>524288)return;auto json=juce::String::fromUTF8(static_cast<const char*>(data),bytes);auto parsed=juce::JSON::parse(json);if(auto* o=parsed.getDynamicObject();o&&int(o->getProperty("schema"))==1)uiState.restore(json);}
 private:
     UiStateStore uiState;
+    liberty::live::Scheduler scheduler;
+    double sampleRate=0;
 };
 }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new Processor(); }
@@ -3709,6 +3761,8 @@ bool styleHasArtwork(juce::AudioProcessorEditor& e){return static_cast<Foundatio
 bool styleHasReferenceArtwork(juce::AudioProcessorEditor& e){return static_cast<FoundationEditor&>(e).qaReferenceArtwork();}
 bool runStyleFretClickQA(juce::AudioProcessorEditor& e,juce::String& report){return static_cast<FoundationEditor&>(e).qaFretClicks(report);}
 bool runStyleAcousticExport(juce::AudioProcessorEditor& e,const juce::File& file,juce::String& report,int windowMs){return static_cast<FoundationEditor&>(e).qaExportAcoustic(file,report,windowMs);}
+bool armStyleLiveMidiQA(juce::AudioProcessorEditor& e){return static_cast<FoundationEditor&>(e).qaArmLiveMidi();}
+void disarmStyleLiveMidiQA(juce::AudioProcessorEditor& e){static_cast<FoundationEditor&>(e).qaDisarmLiveMidi();}
 bool runStyleInteractionQA(juce::AudioProcessorEditor& e,juce::String& report){return static_cast<FoundationEditor&>(e).qaInteractions(report);}
 void seedStyleUiState(juce::AudioProcessorEditor& e){static_cast<FoundationEditor&>(e).qaSeedState();}
 juce::String snapshotStyleUiState(juce::AudioProcessorEditor& e){return static_cast<FoundationEditor&>(e).qaStateSnapshot();}

@@ -1,0 +1,15 @@
+# G4.7 — Professional real-time MIDI output & DAW integration (first host bridge)
+
+Base: G4.6 native automation. The standard plugin advertises MIDI output (CMake and AudioProcessor::producesMidi). Existing audio behavior is unchanged: stereo buffer cleared; no audio processing, no tracker detector changes.
+
+## How to use
+Open ÉDITEUR; edit the draft and optional Courbes MIDI, then click **MIDI hôte : armé**. This publishes an immutable snapshot, not an acoustic-input stream. Play the DAW transport. The draft is anchored at absolute host PPQ 0, plays once per host timeline traversal, follows host BPM and PPQ, and has no independent clock. Host looping or seeking is followed; there is no automatic repeating of the draft beyond its boundary. MIDI output is off by default. Change notes, curves, meter, draft binding or velocity nuance to disarm; re-arm consciously. Closing the editor disarms, as does a valid project restore. The button and outgoing data do not persist across recalls. Missing/invalid host transport is silent (and releases active notes on the next nonempty callback).
+
+## Implementation and safety
+- Shared G4.5/G4.6 SMF renderer provides note and controller byte order. On the editor thread the internal SMF is converted to a bounded 9000-event plan; meta markers are not injected as realtime host events. Pitch/velocity, explicit pitch wheel, CC1/CC11 and RPN bend sensitivity use channel 1. No automatic keyswitch/ghost mapping.
+- Preallocated three-slot single-producer/single-consumer mailbox: immutable audio read slot, latest snapshot wins. Lock-free atomic index and restore epoch. Scheduler has fixed-size note state, no locks, heap allocations or JSON parsing; JUCE/host MidiBuffer may allocate when adding messages.
+- Half-open block scheduling from host PPQ and tempo, sample offsets bounded within each callback, note-off before same-tick note-on. Seek chases held notes/controllers; stop/seek/disarm/epoch invalidation releases owned notes and resets used CC/bend values on the next callback. Host teardown without another callback cannot deliver MIDI note-offs and relies on host cleanup.
+- Historic incoming MIDI behavior (not passed through) and silent audio behavior preserved. Standalone has no guaranteed host PPQ; no MIDI hardware/device output is added. No automatic live DI tracking.
+
+## Qualification
+Pure C++ scheduler regression: shared plan content, default disarmed, 257-sample block timing, event ordering, seek/chase, stop/restart/disarm, epoch guard and latest snapshot; previous expression tests remain. Native JUCE bridge regression uses actual processor with a simulated AudioPlayHead, tests arm button, outgoing note/bend, audio silence, host stop/restart, explicit disarm and state restore. Physical Mac/Windows DAW (AU/VST3 host routing) and real played DI remain unqualified. AU/VST3 hosts may differ in MIDI-out routing; no tested compatibility claimed. G4.3 native profile import, keyswitch playback, per-note expression, persistent curves and playback with closed editor remain follow-up work.

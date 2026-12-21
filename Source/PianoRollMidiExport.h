@@ -22,6 +22,7 @@ using Curve=std::vector<CurvePoint>;
 struct Automation {
     std::array<Curve,3> lanes;
     int bendRange=2; // explicit RPN 0,0 only when a bend is present
+    bool operator==(const Automation&) const=default;
     bool empty() const { return std::all_of(lanes.begin(),lanes.end(),[](const auto& c){return c.empty();}); }
 };
 inline int laneDefault(int lane) { return lane==bend?8192:lane==modulation?0:127; }

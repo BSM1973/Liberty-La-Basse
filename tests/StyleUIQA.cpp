@@ -12,6 +12,44 @@ bool runStyleAcousticExport(juce::AudioProcessorEditor&,const juce::File&,juce::
 void seedStyleUiState(juce::AudioProcessorEditor&);
 juce::String snapshotStyleUiState(juce::AudioProcessorEditor&);
 void syncStyleUiState(juce::AudioProcessorEditor&);
+bool armStyleLiveMidiQA(juce::AudioProcessorEditor&);
+void disarmStyleLiveMidiQA(juce::AudioProcessorEditor&);
+bool liveMidiQA(juce::AudioProcessor& processor,juce::AudioProcessorEditor& editor){
+ struct Host final:juce::AudioPlayHead{
+  PositionInfo position;
+  juce::Optional<PositionInfo> getPosition()const override{return position;}
+ } host;
+ bool pass=true;
+ auto record=[&](const char* name,bool ok){std::cout<<name<<": "<<(ok?"PASS":"FAIL")<<"\n";pass=pass&&ok;};
+ processor.setPlayHead(&host);processor.prepareToPlay(48000,64);
+ juce::AudioBuffer<float> audio(2,64);juce::MidiBuffer midi;
+ host.position.setBpm(120.0);host.position.setPpqPosition(0.0);host.position.setIsPlaying(true);
+ processor.processBlock(audio,midi);record("default-disarmed",processor.producesMidi()&&midi.isEmpty());
+ record("native-arm",armStyleLiveMidiQA(editor));
+ audio.setSample(0,0,1.0f);processor.processBlock(audio,midi);
+ bool note=false,bend=false;
+ for(const auto meta:midi){const auto message=meta.getMessage();note|=message.isNoteOn()&&message.getNoteNumber()==40&&meta.samplePosition==0;bend|=message.isPitchWheel();}
+ record("host-block-midi-and-silence",note&&bend&&audio.getMagnitude(0,0,64)==0.0f);
+ host.position.setPpqPosition(64.0/24000.0);host.position.setIsPlaying(false);
+ processor.processBlock(audio,midi);
+ bool off=false,neutral=false;
+ for(const auto meta:midi){const auto message=meta.getMessage();off|=message.isNoteOff()&&message.getNoteNumber()==40;neutral|=message.isPitchWheel()&&message.getPitchWheelValue()==8192;}
+ record("transport-stop-releases",off&&neutral);
+ processor.processBlock(audio,midi);record("stopped-silent",midi.isEmpty());
+ host.position.setPpqPosition(0.0);host.position.setIsPlaying(true);
+ processor.processBlock(audio,midi);record("transport-restart",!midi.isEmpty());
+ disarmStyleLiveMidiQA(editor);host.position.setPpqPosition(64.0/24000.0);processor.processBlock(audio,midi);
+ off=false;for(const auto meta:midi)off|=meta.getMessage().isNoteOff();
+ record("editor-disarm-releases",off);
+ host.position.setPpqPosition(0.0);processor.processBlock(audio,midi);record("disarmed-silent",midi.isEmpty());
+ record("rearm",armStyleLiveMidiQA(editor));processor.processBlock(audio,midi);
+ juce::MemoryBlock state;processor.getStateInformation(state);processor.setStateInformation(state.getData(),int(state.getSize()));
+ host.position.setPpqPosition(64.0/24000.0);processor.processBlock(audio,midi);off=false;
+ for(const auto meta:midi)off|=meta.getMessage().isNoteOff();
+ record("project-restore-releases",off);
+ processor.processBlock(audio,midi);record("project-restore-disarmed",midi.isEmpty());
+ processor.releaseResources();processor.setPlayHead(nullptr);return pass;
+}
 bool stateQA(juce::String& report){
  report="test,result\n";bool pass=true;auto record=[&](const char* name,bool ok){report+=juce::String(name)+","+(ok?"PASS":"FAIL")+"\n";pass=pass&&ok;};
  std::unique_ptr<juce::AudioProcessor> first(createPluginFilter()),second(createPluginFilter());
@@ -37,6 +75,7 @@ int main(int argc,char** argv){
  std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
  std::unique_ptr<juce::AudioProcessorEditor> editor(processor->createEditor());
  if(!editor)return 1;
+ if(argc==2&&juce::String(argv[1])=="--live-midi-qa")return liveMidiQA(*processor,*editor)?0:17;
  if((argc==3||argc==4)&&juce::String(argv[1])=="--analyse-di"){int windowMs=120;if(argc==4){if(juce::String(argv[3])=="100")windowMs=100;else if(juce::String(argv[3])=="adaptive")windowMs=0;else if(juce::String(argv[3])=="adaptive100")windowMs=1;else if(juce::String(argv[3])=="adaptive100fast")windowMs=2;else if(juce::String(argv[3])=="recovery70")windowMs=3;else if(juce::String(argv[3])=="recovery50")windowMs=4;else if(juce::String(argv[3])=="recovery40")windowMs=5;else if(juce::String(argv[3])=="dense")windowMs=6;else if(juce::String(argv[3])=="denseguarded")windowMs=7;else if(juce::String(argv[3])=="densefast")windowMs=8;else if(juce::String(argv[3])=="densearticulation")windowMs=9;else if(juce::String(argv[3])=="default")windowMs=-1;else return 14;}juce::String result;if(!runStyleAcousticExport(*editor,juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(argv[2])),result,windowMs)){std::cerr<<"DI import failed\n";return 13;}std::cout<<result.toRawUTF8()<<"\n";return 0;}
  if(argc!=1)return 14;
  auto out=juce::File::getCurrentWorkingDirectory().getChildFile("style-ui-qa");
