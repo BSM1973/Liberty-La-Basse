@@ -31,6 +31,11 @@ jobs:
         run: cmake -S . -B build ${{ matrix.flags }} -DLIBERTY_AT_HYBRID_PREVIEW=OFF
       - name: Compile
         run: cmake --build build --config Release --parallel 3
+      - name: G4.9 final MIDI host matrix and real VST3 binary loading
+        run: ctest --test-dir build -C Release -R "MidiFinalLockHostMatrix|MidiVst3BinaryHost" --verbose --no-tests=error
+      - name: G4.9 macOS AU bundle contract (metadata only)
+        if: matrix.os == 'macos-26'
+        run: ctest --test-dir build -C Release -R MidiAUBundleContract --verbose --no-tests=error
       - name: G4.8 native MIDI profile and project persistence
         run: ctest --test-dir build -C Release -R MidiProfileProjectPersistence --verbose --no-tests=error
       - name: G4.7 real-time MIDI scheduler and simulated DAW bridge

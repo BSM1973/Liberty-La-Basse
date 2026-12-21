@@ -27,17 +27,31 @@ inline bool compile(const piano::Result& result, Plan& out, int bendRange, unsig
         return false;
     };
     Plan p;unsigned tick=0;
+    std::array<bool,128> held{};int rpnIndex=0,notesOn=0;
+    const std::array<std::pair<int,int>,6> rpn{{{101,0},{100,0},{6,bendRange},{38,0},{101,127},{100,127}}};
     while(i<b.size()){
         unsigned delta=0;if(!readVlq(delta)||delta>128u*piano::stepTicks-tick||i>=b.size())return false;
         tick+=delta;const auto status=b[i++];
         if(status==0xff){
             if(i>=b.size())return false;
             const auto type=b[i++];unsigned length=0;if(!readVlq(length)||length>b.size()-i)return false;
-            if(type==0x2f){if(length!=0||i!=b.size()||tick==0||p.count==0)return false;p.end=int(tick);p.enabled=true;p.range=bendRange;p.epoch=epoch;out=p;return true;}
+            if(type==0x2f){if(length!=0||i!=b.size()||tick==0||tick%piano::stepTicks!=0||notesOn==0||std::any_of(held.begin(),held.end(),[](bool v){return v;})||rpnIndex!=(p.bend?6:0))return false;p.end=int(tick);p.enabled=true;p.range=bendRange;p.epoch=epoch;out=p;return true;}
             i+=length;continue;
         }
         if((status!=0x80&&status!=0x90&&status!=0xb0&&status!=0xe0)||i+2>b.size()||p.count>=maxEvents)return false;
         auto d1=b[i++],d2=b[i++];if(d1>127||d2>127)return false;
+        if(status==0x90){
+            if(d2==0||held[d1])return false;
+            held[d1]=true;if(!piano::switchPitch(d1))++notesOn;
+        }else if(status==0x80){
+            if(d2!=0||!held[d1])return false;
+            held[d1]=false;
+        }else if(status==0xb0&&d1!=1&&d1!=11){
+            // Pitch sensitivity must be the exact ordered RPN prefix at tick 0.
+            if(tick!=0||rpnIndex>=6||p.count!=rpnIndex||rpn[static_cast<std::size_t>(rpnIndex)]!=std::pair<int,int>{d1,d2})return false;
+            ++rpnIndex;
+        }else if(status==0xe0&&rpnIndex!=6)return false;
+
         p.events[static_cast<size_t>(p.count++)]={int(tick),status,d1,d2};
         p.bend|=status==0xe0;p.cc1|=status==0xb0&&d1==1;p.cc11|=status==0xb0&&d1==11;
     }
@@ -117,10 +131,14 @@ public:
     void reset()noexcept{*this=Scheduler{};}
     template<class Emit> void process(const Plan& p,bool changed,bool playing,double ppq,double bpm,double rate,int samples,unsigned epoch,Emit&& emit){
         if(samples<=0)return;
-        const double start=ppq*piano::ppq,delta=bpm*piano::ppq/(60.0*rate);
-        const bool valid=playing&&p.enabled&&p.epoch==epoch&&std::isfinite(start)&&std::isfinite(delta)&&rate>0&&bpm>=1&&bpm<=1000&&delta>0&&std::abs(start)<1e12;
+        const double observed=ppq*piano::ppq,delta=bpm*piano::ppq/(60.0*rate);
+        const bool valid=playing&&p.enabled&&p.epoch==epoch&&std::isfinite(observed)&&std::isfinite(delta)&&std::isfinite(rate)&&rate>0&&bpm>=1&&bpm<=1000&&delta>0&&std::abs(observed)<1e12;
         if(!valid){if(running)flush(emit);return;}
-        if(changed||!running||std::abs(start-expected)>1e-5){
+        // Hosts may round PPQ positions. Snap sub-quarter-sample jitter to the
+        // previous half-open boundary, not to an artificial seek/chase.
+        const bool discontinuity=changed||!running||std::abs(observed-expected)>std::max(1e-5,delta*0.25);
+        const double start=discontinuity?observed:expected;
+        if(discontinuity){
             if(running)flush(emit);
             seek(p,start,emit);running=true;
         }

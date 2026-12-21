@@ -64,7 +64,17 @@ if(TARGET StyleArtwork)
   endif()
 endif()
 
+# Binary-format host smoke is separate from direct processor tests.
+juce_add_console_app(Vst3BinaryHostQA PRODUCT_NAME "VST3 Binary Host QA")
+target_sources(Vst3BinaryHostQA PRIVATE tests/Vst3BinaryHostQA.cpp)
+target_compile_definitions(Vst3BinaryHostQA PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+target_link_libraries(Vst3BinaryHostQA PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)
+add_dependencies(Vst3BinaryHostQA LaBasse_VST3)
 enable_testing()
+add_executable(MidiFinalLockQA tests/MidiFinalLockQA.cpp)
+add_test(NAME MidiFinalLockHostMatrix COMMAND MidiFinalLockQA)
+add_test(NAME MidiVst3BinaryHost COMMAND Vst3BinaryHostQA "${CMAKE_BINARY_DIR}/LaBasse_artefacts/$<CONFIG>/VST3/LA BASSE.vst3")
+set_tests_properties(MidiVst3BinaryHost PROPERTIES TIMEOUT 120)
 add_executable(PianoRollMidiExportQA tests/PianoRollMidiExportQA.cpp)
 add_test(NAME PianoRollMidiExportRegression COMMAND PianoRollMidiExportQA)
 add_executable(RealtimeMidiQA tests/RealtimeMidiQA.cpp)
@@ -78,6 +88,9 @@ set_tests_properties(StyleNativeSnapshots PROPERTIES WORKING_DIRECTORY "${CMAKE_
 
 # Metrics self-test and synthetic audio smoke test are distinct from real DI validation.
 find_package(Python3 COMPONENTS Interpreter QUIET)
+if(APPLE AND Python3_Interpreter_FOUND)
+  add_test(NAME MidiAUBundleContract COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/au_bundle_check.py" "${CMAKE_BINARY_DIR}/LaBasse_artefacts/$<CONFIG>/AU/LA BASSE.component")
+endif()
 if(Python3_Interpreter_FOUND)
   add_test(NAME TrackerAcousticMetrics COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/di_benchmark.py" --self-test --exe "$<TARGET_FILE:StyleUIQA>")
   set_tests_properties(TrackerAcousticMetrics PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
