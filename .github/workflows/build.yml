@@ -835,3 +835,40 @@ jobs:
           name: La-Basse-G41-Ghost-Multi-Concordance
           path: ghost-multi/di-g41-ghost-multi-concordance.json
           if-no-files-found: error
+
+  midi-gold-master:
+    needs: [build, articulation-cross-platform]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-G410-PHYSICAL-MIDI-RC-macOS-ARM64
+          path: g411/mac-kit
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-G410-PHYSICAL-MIDI-RC-Windows-x64
+          path: g411/windows-kit
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-macOS-ARM64
+          path: g411/mac-bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: La-Basse-Windows-x64
+          path: g411/windows-bin
+      - name: G4.11 verify locked MIDI source, identical native references and standard binaries
+        run: >-
+          python tests/midi_gold_master.py
+          --sha ${{ github.sha }}
+          --mac-kit g411/mac-kit --windows-kit g411/windows-kit
+          --mac-bin g411/mac-bin --windows-bin g411/windows-bin
+          --report g411/gold-master-candidate.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-G411-MIDI-GOLD-MASTER-CANDIDATE
+          path: g411/gold-master-candidate.json
+          if-no-files-found: error

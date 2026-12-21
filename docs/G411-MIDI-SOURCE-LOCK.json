@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "validated_base_commit": "8b496f02a568e286c80c74e1e6834dc6a0ecfcc4",
+  "validated_base_run": 50828920373,
+  "reference_sha256": "82859d6a46ff885a0eef16d63e8dd6c06de01f7675a7b6e5ab16214d30173c7e",
+  "source_sha256": {
+    "CMakeLists.txt": "dfd52c82349a0efa4154033099884c659cdb3f40be4ec8bf1808cab3df283b74",
+    "Source/Plugin.cpp": "379fab2dd57d276a0ae4dae2f31ef5fa0d9a57af20fec140e772d4714fe5706b",
+    "Source/PianoRollMidiExport.h": "6cd4ef743c7da16a5bfa49cd84b8753cc2b5ad011a333ee80e6bccfa5fdb61c3",
+    "Source/RealtimeMidi.h": "c2834c0134ce66b542b41dff4d3ccc5b09fe64c737f80634fd9c987af326f6ba"
+  },
+  "physical_approval": false
+}
