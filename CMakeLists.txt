@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(LibertyLaBasse VERSION 0.1.6.19 LANGUAGES C CXX)
+project(LibertyLaBasse VERSION 0.1.6.20 LANGUAGES C CXX)
 option(LIBERTY_AT_HYBRID_PREVIEW "Opt-in offline Audio Tracker hybrid preview; never enable for standard distribution" OFF)
 if(LIBERTY_AT_HYBRID_PREVIEW)
   message(STATUS "Audio Tracker experimental hybrid preview enabled (no short-note recovery)")
@@ -95,6 +95,18 @@ endif()
 juce_add_binary_data(BassPerformanceData HEADER_NAME BassPerformanceData.h NAMESPACE BassPerformanceData
   SOURCES ${BASS_PERFORMANCE_FILES} "${BASS_PERFORMANCE_DIR}/LICENSE-muted.txt" "${BASS_PERFORMANCE_DIR}/CREDITS-performance.txt" "${BASS_PERFORMANCE_DIR}/manifest-performance.json")
 target_link_libraries(LaBasse PRIVATE BassPerformanceData)
+# G5.6: one verified recorded harmonic, embedded separately from prior banks.
+set(BASS_HARMONICS_DIR "${CMAKE_BINARY_DIR}/bass-harmonics")
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/prepare_bass_harmonics.py"
+  --out "${BASS_HARMONICS_DIR}" --cache "${CMAKE_BINARY_DIR}/bass-harmonics-cache"
+  RESULT_VARIABLE BASS_HARMONICS_RESULT)
+if(NOT BASS_HARMONICS_RESULT EQUAL 0)
+  message(FATAL_ERROR "G5.6 harmonic source not verified")
+endif()
+juce_add_binary_data(BassHarmonicsData HEADER_NAME BassHarmonicsData.h NAMESPACE BassHarmonicsData
+  SOURCES "${BASS_HARMONICS_DIR}/harmonic_60.wav" "${BASS_HARMONICS_DIR}/LICENSE-harmonics.txt" "${BASS_HARMONICS_DIR}/manifest-harmonics.json")
+target_link_libraries(LaBasse PRIVATE BassHarmonicsData)
+
 
 
 
@@ -117,7 +129,7 @@ endif()
 juce_add_console_app(StyleUIQA PRODUCT_NAME "Style UI QA")
 target_sources(StyleUIQA PRIVATE tests/StyleUIQA.cpp Source/Plugin.cpp)
 target_compile_definitions(StyleUIQA PRIVATE STYLE_UI_QA=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
-target_link_libraries(StyleUIQA PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags BassFactorySamples BassMultisampleData BassArticulationData BassPerformanceData)
+target_link_libraries(StyleUIQA PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags BassFactorySamples BassMultisampleData BassArticulationData BassPerformanceData BassHarmonicsData)
 if(LIBERTY_AT_HYBRID_PREVIEW)
   target_compile_definitions(LaBasse PRIVATE LIBERTY_AT_HYBRID_PREVIEW=1)
   target_compile_definitions(StyleUIQA PRIVATE LIBERTY_AT_HYBRID_PREVIEW=1)
@@ -150,6 +162,8 @@ add_executable(BassPerformanceQA tests/BassPerformanceQA.cpp)
 add_test(NAME BassPerformanceRecorded COMMAND BassPerformanceQA "${BASS_PERFORMANCE_DIR}")
 add_executable(BassTransitionQA tests/BassTransitionQA.cpp)
 add_test(NAME BassTransitionRecorded COMMAND BassTransitionQA "${BASS_MULTISAMPLE_DIR}")
+add_executable(BassExpressionQA tests/BassExpressionQA.cpp)
+add_test(NAME BassExpressionRecorded COMMAND BassExpressionQA "${BASS_MULTISAMPLE_DIR}" "${BASS_HARMONICS_DIR}")
 
 add_executable(MidiFinalLockQA tests/MidiFinalLockQA.cpp)
 add_test(NAME MidiFinalLockHostMatrix COMMAND MidiFinalLockQA)

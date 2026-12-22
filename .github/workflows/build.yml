@@ -35,6 +35,15 @@ jobs:
         run: cmake --build build --config Release --parallel 3
       - name: G5.1 recorded bass sample playback and engine regression
         run: ctest --test-dir build -C Release -R BassSoundEngineRecorded --verbose --no-tests=error
+      - name: G5.6 expressive replay and recorded harmonic
+        run: ctest --test-dir build -C Release -R BassExpressionRecorded --verbose --no-tests=error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-G56-Harmonic-Provenance-${{ matrix.arch }}
+          path: |
+            build/bass-harmonics/manifest-harmonics.json
+            build/bass-harmonics/LICENSE-harmonics.txt
+          if-no-files-found: error
       - name: G5.5 continuous transitions over recorded samples
         run: ctest --test-dir build -C Release -R BassTransitionRecorded --verbose --no-tests=error
       - name: G5.4 authentic slap pop and muted performance recordings
@@ -904,15 +913,15 @@ jobs:
         with:
           name: La-Basse-Windows-x64
           path: g411/windows-bin
-      - name: G5.5 preserve G4.11 historical and MIDI source, identical native references and standard binaries
+      - name: G5.6 preserve G4.11 historical and MIDI source, identical native references and standard binaries
         run: >-
-          python tests/midi_gold_master.py --g55
+          python tests/midi_gold_master.py --g56
           --sha ${{ github.sha }}
           --mac-kit g411/mac-kit --windows-kit g411/windows-kit
           --mac-bin g411/mac-bin --windows-bin g411/windows-bin
           --report g411/gold-master-candidate.json
       - uses: actions/upload-artifact@v4
         with:
-          name: La-Basse-G55-SOUND-CANDIDATE
+          name: La-Basse-G56-SOUND-CANDIDATE
           path: g411/gold-master-candidate.json
           if-no-files-found: error

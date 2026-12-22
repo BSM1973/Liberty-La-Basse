@@ -6,6 +6,7 @@
 #include "BassMultisampleData.h"
 #include "BassArticulationData.h"
 #include "BassPerformanceData.h"
+#include "BassHarmonicsData.h"
 #include "BassArticulationPlan.h"
 #include <array>
 #include <functional>
@@ -1154,9 +1155,9 @@ public:
  }
  void qaBassAudition(){chooseNote(28);}
  void qaBassArtSelect(int id){art=juce::jlimit(0,21,id);publishUi();}
- void qaBassArtPreview(int id){uiStore.audition(id==3?40:28,100,id);}
+ void qaBassArtPreview(int id){uiStore.audition(id==14?60:id==3?40:28,100,id);}
  bool qaBassArtClip(int id){
-  editorLiveDisarm();editorDetach();editorNotes={{0,4,id==3?40:28,100,id,0}};editorCapacity=64;editorMeter=0;
+  editorLiveDisarm();editorDetach();editorNotes={{0,4,id==14?60:id==3?40:28,100,id,0}};editorCapacity=64;editorMeter=0;
   editorAutomationClear();editorProfile={};editorExportHumanize=false;art=0;publishUi();
   const bool armed=editorLiveArm();publishUi();return armed;
  }
@@ -2503,7 +2504,8 @@ private:
   tracked(g,"ARTICULATION ACTIVE",{1246,193,190,18},9,copper);label(g,u(arts[size_t(art)]),{1246,210,190,22},15,ink,true);
   const bool hasPerformanceBank=liberty::bass::Bank::perfIndex(art)>=0;
   const bool recorded=art==0||art==1||liberty::bass::Bank::artIndex(art)>=0||(hasPerformanceBank&&liberty::bass::Bank::perfRoot(art,note)>=0);
-  const auto status=art==4?u("Mute partagé, paume non certifiée"):
+  const auto status=art==14?(liberty::bass::Bank::harmonicRange(note)?u("Harmonique DI enregistrée"):u("Hors zone : son normal")):
+      art==15||art==16?u("Expression sur prise réelle"):art==4?u("Mute partagé, paume non certifiée"):
       recorded?u("Prises réelles intégrées"):liberty::bass::Engine::isTransition(art)?u("Transition sur prise réelle"):hasPerformanceBank?u("Hors zone : son normal"):u("Échantillon dédié à venir");
   label(g,status,{1246,233,239,14},11,recorded?muted:copper);
   box(g,{1451,201,34,32},bg,copper.darker(.45f),3);label(g,art<16?noteName(12+art):"UI",{1451,201,34,32},11,copper,true,juce::Justification::centred);
@@ -3882,6 +3884,9 @@ const liberty::bass::Bank& factoryBassBank(){
                 b.putPerformance(id,root,layer,rr,liberty::bass::Sample::wav(data,bytes>0?std::size_t(bytes):0));
               }
         b.sealPerformance();
+        int harmonicBytes=0;
+        const char* harmonicData=BassHarmonicsData::getNamedResource("harmonic_60_wav",harmonicBytes);
+        b.putHarmonic(liberty::bass::Sample::wav(harmonicData,harmonicBytes>0?std::size_t(harmonicBytes):0));
         return b;
     }();
     return bank;
@@ -3967,7 +3972,7 @@ private:
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new Processor(); }
 
 #ifdef STYLE_UI_QA
-bool styleBassFactoryQA(){return factoryBassBank().complete()&&factoryBassBank().multisampleReady()&&factoryBassBank().articulationReady()&&factoryBassBank().performanceReady();}
+bool styleBassFactoryQA(){return factoryBassBank().complete()&&factoryBassBank().multisampleReady()&&factoryBassBank().articulationReady()&&factoryBassBank().performanceReady()&&factoryBassBank().harmonicReady();}
 void styleBassArtSelectQA(juce::AudioProcessorEditor& e,int id){static_cast<FoundationEditor&>(e).qaBassArtSelect(id);}
 void styleBassArtPreviewQA(juce::AudioProcessorEditor& e,int id){static_cast<FoundationEditor&>(e).qaBassArtPreview(id);}
 bool styleBassArtClipQA(juce::AudioProcessorEditor& e,int id){return static_cast<FoundationEditor&>(e).qaBassArtClip(id);}

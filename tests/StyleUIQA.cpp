@@ -70,7 +70,7 @@ bool bassArticulationNativeQA(){
  };
  bool pass=true;
  auto record=[&](const char* n,bool ok){std::cout<<n<<": "<<(ok?"PASS":"FAIL")<<"\n";pass&=ok;};
- auto capture=[&](int art,int route){
+ auto capture=[&](int art,int route,int target=-1,int blocks=64){
   std::unique_ptr<juce::AudioProcessor> p(createPluginFilter());
   std::unique_ptr<juce::AudioProcessorEditor> editor(p->createEditor());
   std::vector<float> result;
@@ -81,9 +81,9 @@ bool bassArticulationNativeQA(){
   if(route==1)styleBassArtPreviewQA(*editor,art);
   if(route==2)record("arm per-note articulation",styleBassArtClipQA(*editor,art));
   bool expectedMidi=false,unexpectedMidi=false;
-  int pitch=art==3?40:28;
+  int pitch=target>=0?target:art==14?60:art==3?40:28;
   juce::AudioBuffer<float> audio(2,64);juce::MidiBuffer midi;
-  for(int block=0;block<64;++block){
+  for(int block=0;block<blocks;++block){
    host.position.setPpqPosition(block*64./24000.);
    midi.clear();if(route==0&&block==0)midi.addEvent(juce::MidiMessage::noteOn(1,pitch,juce::uint8(100)),0);
    p->processBlock(audio,midi);
@@ -94,10 +94,13 @@ bool bassArticulationNativeQA(){
   p->releaseResources();p->setPlayHead(nullptr);return result;
  };
  const auto regular=capture(0,0);
- for(int art:{5,18,20,2,3,4,19}){
-  auto host=capture(art,0),preview=capture(art,1),clip=capture(art,2);
+ for(int art:{5,18,20,2,3,4,19,14,15,16}){
+  const int blocks=(art==15||art==16)?160:64;
+  const int pitch=art==14?60:art==3?40:28;
+  auto baseline=(pitch==28&&blocks==64)?regular:capture(0,0,pitch,blocks);
+  auto host=capture(art,0,-1,blocks),preview=capture(art,1,-1,blocks),clip=capture(art,2,-1,blocks);
   double energy=0,difference=0;
-  for(std::size_t i=0;i<host.size();++i){energy+=std::abs(host[i]);if(i<regular.size())difference+=std::abs(host[i]-regular[i]);}
+  for(std::size_t i=0;i<host.size();++i){energy+=std::abs(host[i]);if(i<baseline.size())difference+=std::abs(host[i]-baseline[i]);}
   record("recorded articulation audible and distinct",energy>.001&&difference>.001);
   record("host / virtual keyboard / piano roll same actual recording",!host.empty()&&host==preview&&host==clip);
  }

@@ -59,6 +59,7 @@ class Bank {
     using PerfLayers=std::array<Takes,3>;
     std::array<std::array<PerfLayers,37>,3> performance{};
     bool perfReady=false;
+    Sample harmonic{};
 public:
     inline static constexpr std::array<int,8> roots{28,33,38,43,47,53,58,63};
     // Native piano articulation IDs. Unsupported articulations use the normal bank.
@@ -120,6 +121,16 @@ public:
         if(!perfReady||a<0||r<0)return nullptr;
         root=r;return &performance[std::size_t(a)][std::size_t(r-28)][std::size_t(perfLayer(id,velocity))][rr%unsigned(perfTakes(id))];
     }
+    static constexpr bool harmonicRange(int note)noexcept{return note>=54&&note<=64;}
+    bool putHarmonic(Sample sample)noexcept{
+        if(!sample.pcm||sample.frames<2)return false;
+        harmonic=sample;return true;
+    }
+    bool harmonicReady()const noexcept{return harmonic.pcm!=nullptr;}
+    const Sample* selectHarmonic(int note,int& root)const noexcept{
+        if(!harmonicReady()||!harmonicRange(note))return nullptr;
+        root=60;return &harmonic;
+    }
     static constexpr int layers(Touch t)noexcept{return t==Touch::finger?4:2;}
     static constexpr int layerFor(Touch t,int v)noexcept{
         return t==Touch::finger?(v<=31?0:v<=63?1:v<=95?2:3):(v<=63?0:1);
@@ -172,8 +183,11 @@ class Engine {
         int autoOff=0;std::uint64_t age=0;bool noise=false;
         bool transitionSource=false; int gap=-1;
         double glidePitch=0,glideFrom=0;int glideLength=0,glideElapsed=0;
+        int expressiveArt=-1;unsigned expressionAge=0;
+        double autoPitch=0,vibratoPhase=0,vibratoDepth=0;
+        bool autoBendDisabled=false;
     };
-    struct Channel { int bend=8192,range=2,rpnMsb=127,rpnLsb=127;float expression=1;bool sustain=false; };
+    struct Channel { int bend=8192,range=2,rpnMsb=127,rpnLsb=127,modulation=-1;float expression=1;bool sustain=false; };
     const Bank& bank; std::array<Voice,12> voices{};std::array<Channel,16> channels{};
     std::array<std::array<std::array<std::array<unsigned,4>,8>,2>,16> roundRobin{};
     std::array<std::array<std::array<std::array<unsigned,2>,8>,3>,16> articulationRR{};
@@ -182,9 +196,32 @@ class Engine {
     double step(const Voice& v)const noexcept {
         auto& c=channels[std::size_t(v.channel)];
         if(v.noise)return double(v.sample->rate)/rate;
-        return (double(v.sample->rate)/rate)*std::exp2((v.glidePitch-v.root+(c.bend-8192)*c.range/8192.0)/12.0);
+        return (double(v.sample->rate)/rate)*std::exp2((v.glidePitch-v.root+v.autoPitch+(c.bend-8192)*c.range/8192.0)/12.0);
     }
     void bend(int ch)noexcept{for(auto& v:voices)if(v.sample&&v.channel==ch)v.step=step(v);}
+    // Expressive replay of recorded samples. Explicit MIDI pitch-wheel input
+    // takes priority over the automatic bend gesture; CC1 controls vibrato.
+    void advanceExpression(Voice& v)noexcept{
+        if(v.expressiveArt!=15&&v.expressiveArt!=16)return;
+        auto& c=channels[std::size_t(v.channel)];
+        if(v.expressionAge<400000000u)++v.expressionAge;
+        const double seconds=double(v.expressionAge)/rate;
+        if(v.expressiveArt==15){
+            const double fade=std::clamp((seconds-.08)/.16,0.,1.);
+            const double target=(c.modulation<0?.32:.60*c.modulation/127.)*fade;
+            const double slew=1./(rate*.020);
+            v.vibratoDepth+=std::clamp(target-v.vibratoDepth,-slew,slew);
+            v.vibratoPhase+=6.283185307179586*5.2/rate;
+            if(v.vibratoPhase>=6.283185307179586)v.vibratoPhase-=6.283185307179586;
+            v.autoPitch=std::sin(v.vibratoPhase)*v.vibratoDepth;
+        }else if(v.autoBendDisabled){
+            v.autoPitch=std::max(0.,v.autoPitch-2./(rate*.020));
+        }else{
+            const double t=std::clamp((seconds-.04)/.18,0.,1.);
+            v.autoPitch=2.*t*t*(3.-2.*t);
+        }
+        v.step=step(v);
+    }
     // Explicit monophonic transitions only: preserve the recorded waveform
     // and envelope, with a bounded pitch ramp instead of a new attack.
     bool tryTransition(int ch,int note,int id,int autoOff)noexcept{
@@ -241,7 +278,11 @@ public:
         bool recordedPerformance=false, singleTake=false;
         const auto r=std::size_t(Bank::rootIndex(note));
         const int pr=Bank::perfRoot(id,note);
-        if(bank.performanceReady()&&pr>=0){
+        if(id==14){
+            sample=bank.selectHarmonic(note,root);
+            singleTake=sample!=nullptr;
+        }
+        if(!sample&&bank.performanceReady()&&pr>=0){
             unsigned rr=0;
             if(Bank::perfIndex(id)==2){
                 auto& counter=mutedRR[std::size_t(ch)][std::size_t(pr-28)][std::size_t(Bank::perfLayer(id,velocity))];
@@ -268,6 +309,8 @@ public:
         }
         *v={sample,note,ch,root,0,0,0,((!singleTake&&(recordedPerformance||bank.multisampleReady()||(bank.articulationReady()&&Bank::artIndex(id)>=0)))?0.65f+0.35f*float(velocity)/127.0f:float(velocity)/127.0f),false,true,autoOff,++clock,noise};
         v->glidePitch=note;
+        v->expressiveArt=(id==15||id==16)?id:-1;
+        v->autoBendDisabled=channels[std::size_t(ch)].bend!=8192;
         v->transitionSource=(id==-1||id==0||id==1||isTransition(id));
         v->step=step(*v);
     }
@@ -286,9 +329,13 @@ public:
         switch(status&0xf0){
         case 0x90: if(b)noteOn(ch,int(a),int(b));else noteOff(ch,int(a));break;
         case 0x80: noteOff(ch,int(a));break;
-        case 0xe0: c.bend=int(a+128*b);bend(ch);break;
+        case 0xe0:
+            c.bend=int(a+128*b);
+            for(auto& v:voices)if(v.sample&&v.channel==ch&&v.expressiveArt==16)v.autoBendDisabled=true;
+            bend(ch);break;
         case 0xb0:
-            if(a==11)c.expression=float(b)/127.0f;
+            if(a==1)c.modulation=int(b);
+            else if(a==11)c.expression=float(b)/127.0f;
             else if(a==101)c.rpnMsb=int(b);
             else if(a==100)c.rpnLsb=int(b);
             else if(a==6&&c.rpnMsb==0&&c.rpnLsb==0){c.range=std::clamp(int(b),0,24);bend(ch);}
@@ -310,6 +357,7 @@ public:
                 v.glidePitch=v.glideFrom+(v.note-v.glideFrom)*double(v.glideElapsed)/v.glideLength;
                 v.step=step(v);
             }
+            advanceExpression(v);
             if(v.release)v.level=std::max(0.0f,v.level-release);else v.level=std::min(1.0f,v.level+attack);
             if((v.release&&v.level<=0)||v.pos>=double(v.sample->frames-1)){v={};continue;}
             const auto idx=std::size_t(v.pos);const float f=float(v.pos-double(idx));
