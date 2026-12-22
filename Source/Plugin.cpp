@@ -2504,7 +2504,7 @@ private:
   const bool hasPerformanceBank=liberty::bass::Bank::perfIndex(art)>=0;
   const bool recorded=art==0||art==1||liberty::bass::Bank::artIndex(art)>=0||(hasPerformanceBank&&liberty::bass::Bank::perfRoot(art,note)>=0);
   const auto status=art==4?u("Mute partagé, paume non certifiée"):
-      recorded?u("Prises réelles intégrées"):hasPerformanceBank?u("Hors zone : son normal"):u("Échantillon dédié à venir");
+      recorded?u("Prises réelles intégrées"):liberty::bass::Engine::isTransition(art)?u("Transition sur prise réelle"):hasPerformanceBank?u("Hors zone : son normal"):u("Échantillon dédié à venir");
   label(g,status,{1246,233,239,14},11,recorded?muted:copper);
   box(g,{1451,201,34,32},bg,copper.darker(.45f),3);label(g,art<16?noteName(12+art):"UI",{1451,201,34,32},11,copper,true,juce::Justification::centred);
   for(int i=0;i<6;++i){R r(1189.0f+(i%3)*103,255.0f+(i/3)*36,100,32);bool active=art==i;box(g,r,active?panel.overlaidWith(copper.withAlpha(.14f)):(r.contains(hover)?panel.brighter(.05f):panel),active?copper.darker(.25f):border,4);articulationIcon(g,i,r.getX()+11,r.getCentreY(),active?copper:muted);label(g,u(arts[size_t(i)]),r.withTrimmedLeft(21).withTrimmedRight(3),11.5f,active?copper:ink,active,juce::Justification::centredLeft);hit(r,[this,i]{art=i;});}
@@ -3934,10 +3934,10 @@ public:
         render(clipBass,clipPos,b.getNumSamples());
         const auto request=uiState.preview.load(std::memory_order_acquire);
         if(request!=seenPreview){
-            seenPreview=request;previewBass.releaseAll();
+            seenPreview=request;
             const int previewArt=int((request>>14)&31u);
             previewBass.setTouch(previewArt==1?liberty::bass::Touch::pick:liberty::bass::Touch::finger);
-            previewBass.noteOnArt(0,int(request&127u),int((request>>7)&127u),previewArt,int(sampleRate*.65));
+            previewBass.audition(0,int(request&127u),int((request>>7)&127u),previewArt,int(sampleRate*.65));
         }
         render(previewBass,0,b.getNumSamples());
         for(int ch=0;ch<b.getNumChannels();++ch)for(int i=0;i<b.getNumSamples();++i)

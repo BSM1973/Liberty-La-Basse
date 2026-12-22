@@ -170,6 +170,8 @@ class Engine {
     struct Voice { const Sample* sample=nullptr; int note=0,channel=0,root=0;
         double pos=0,step=0;float level=0,velocity=0;bool release=false,held=false;
         int autoOff=0;std::uint64_t age=0;bool noise=false;
+        bool transitionSource=false; int gap=-1;
+        double glidePitch=0,glideFrom=0;int glideLength=0,glideElapsed=0;
     };
     struct Channel { int bend=8192,range=2,rpnMsb=127,rpnLsb=127;float expression=1;bool sustain=false; };
     const Bank& bank; std::array<Voice,12> voices{};std::array<Channel,16> channels{};
@@ -180,10 +182,47 @@ class Engine {
     double step(const Voice& v)const noexcept {
         auto& c=channels[std::size_t(v.channel)];
         if(v.noise)return double(v.sample->rate)/rate;
-        return (double(v.sample->rate)/rate)*std::exp2((v.note-v.root+(c.bend-8192)*c.range/8192.0)/12.0);
+        return (double(v.sample->rate)/rate)*std::exp2((v.glidePitch-v.root+(c.bend-8192)*c.range/8192.0)/12.0);
     }
     void bend(int ch)noexcept{for(auto& v:voices)if(v.sample&&v.channel==ch)v.step=step(v);}
+    // Explicit monophonic transitions only: preserve the recorded waveform
+    // and envelope, with a bounded pitch ramp instead of a new attack.
+    bool tryTransition(int ch,int note,int id,int autoOff)noexcept{
+        if(!isTransition(id))return false;
+        Voice* source=nullptr; int heldCount=0;
+        for(auto& v:voices)if(v.sample&&v.channel==ch&&v.held){
+            ++heldCount;source=&v;
+        }
+        if(heldCount>1)return false;
+        if(!source){
+            for(auto& v:voices)if(v.sample&&v.channel==ch&&v.transitionSource&&v.gap>=0&&v.gap<=int(rate*.025)){
+                if(source)return false;
+                source=&v;
+            }
+        }
+        if(!source||!source->transitionSource||source->level<.20f)return false;
+        auto& v=*source;
+        const int interval=note-v.note;
+        if(!interval||std::abs(interval)>12||std::abs(note-v.root)>12)return false;
+        if((id==7||id==10)&&interval<0)return false;
+        if((id==8||id==11)&&interval>0)return false;
+        if((id==7||id==8)&&std::abs(interval)>5)return false;
+        const double seconds=id==7||id==8?.012:id==9?.022:id==12?.18:id==13?.045:
+            std::clamp(.035+.009*std::abs(interval),.045,.14);
+        const int samples=std::max(1,int(rate*seconds));
+        // Ensure enough actual sampled tail for the entire ramp and a short
+        // destination sustain, taking current bend into account.
+        const auto& c=channels[std::size_t(ch)];
+        const double maxStep=double(v.sample->rate)/rate*std::exp2(
+            (std::max(v.glidePitch,double(note))-v.root+(c.bend-8192)*c.range/8192.)/12.);
+        if(double(v.sample->frames-1)-v.pos<maxStep*(samples+rate*.04))return false;
+        v.glideFrom=v.glidePitch;v.glideLength=samples;v.glideElapsed=0;
+        v.note=note;v.held=true;v.release=false;v.gap=-1;
+        v.autoOff=autoOff;v.age=++clock;
+        return true;
+    }
 public:
+    static constexpr bool isTransition(int id)noexcept{return id>=7&&id<=13;}
     explicit Engine(const Bank& b):bank(b){}
     void reset(double sr)noexcept{
         rate=std::isfinite(sr)&&sr>=8000&&sr<=384000?sr:48000;
@@ -197,6 +236,7 @@ public:
     }
     void noteOnArt(int ch,int note,int velocity,int id,int autoOff=0)noexcept{
         if(ch<0||ch>=16||note<28||note>64||velocity<1||velocity>127)return;
+        if(tryTransition(ch,note,id,autoOff))return;
         int root=note;const Sample* sample=nullptr;bool noise=false;
         bool recordedPerformance=false, singleTake=false;
         const auto r=std::size_t(Bank::rootIndex(note));
@@ -220,18 +260,25 @@ public:
         }
         if(!sample||!sample->pcm)return;
         // A reattack releases the previous voice instead of resetting its tail.
-        for(auto& v:voices)if(v.sample&&v.channel==ch&&v.note==note){v.release=true;v.held=false;}
+        for(auto& v:voices)if(v.sample&&v.channel==ch&&v.note==note){v.release=true;v.held=false;v.transitionSource=false;v.gap=-1;}
         auto* v=&voices[0];
         for(auto& candidate:voices){
             if(!candidate.sample){v=&candidate;break;}
             if((candidate.release&&!v->release)||(candidate.release==v->release&&candidate.age<v->age))v=&candidate;
         }
         *v={sample,note,ch,root,0,0,0,((!singleTake&&(recordedPerformance||bank.multisampleReady()||(bank.articulationReady()&&Bank::artIndex(id)>=0)))?0.65f+0.35f*float(velocity)/127.0f:float(velocity)/127.0f),false,true,autoOff,++clock,noise};
+        v->glidePitch=note;
+        v->transitionSource=(id==-1||id==0||id==1||isTransition(id));
         v->step=step(*v);
+    }
+    void audition(int ch,int note,int velocity,int id,int autoOff)noexcept{
+        if(ch<0||ch>=16||note<28||note>64||velocity<1||velocity>127)return;
+        if(tryTransition(ch,note,id,autoOff))return;
+        releaseAll();noteOnArt(ch,note,velocity,id,autoOff);
     }
     void noteOff(int ch,int note)noexcept{
         if(ch<0||ch>=16)return;
-        for(auto& v:voices)if(v.sample&&v.channel==ch&&v.note==note&&v.held){v.held=false;if(!v.noise&&!channels[std::size_t(ch)].sustain)v.release=true;}
+        for(auto& v:voices)if(v.sample&&v.channel==ch&&v.note==note&&v.held){v.held=false;v.gap=0;if(!v.noise&&!channels[std::size_t(ch)].sustain)v.release=true;}
     }
     void event(unsigned status,unsigned a,unsigned b)noexcept{
         if(a>127||b>127)return;
@@ -247,7 +294,7 @@ public:
             else if(a==6&&c.rpnMsb==0&&c.rpnLsb==0){c.range=std::clamp(int(b),0,24);bend(ch);}
             else if(a==64){c.sustain=b>=64;if(!c.sustain)for(auto& v:voices)if(v.sample&&v.channel==ch&&!v.held&&!v.noise)v.release=true;}
             else if(a==120){for(auto& v:voices)if(v.channel==ch)v={};}
-            else if(a==123){c.sustain=false;for(auto& v:voices)if(v.sample&&v.channel==ch){v.held=false;v.release=true;}}
+            else if(a==123){c.sustain=false;for(auto& v:voices)if(v.sample&&v.channel==ch){v.held=false;v.release=true;v.transitionSource=false;v.gap=-1;}}
             break;
         default: break;
         }
@@ -256,7 +303,13 @@ public:
         float output=0;
         const float attack=float(1.0/(rate*0.003)),release=float(1.0/(rate*0.080));
         for(auto& v:voices)if(v.sample){
-            if(v.autoOff>0&&--v.autoOff==0){v.release=true;v.held=false;}
+            if(v.autoOff>0&&--v.autoOff==0){v.release=true;v.held=false;v.gap=0;}
+            if(v.gap>=0){if(v.gap>int(rate*.025))v.gap=-1;else ++v.gap;}
+            if(v.glideElapsed<v.glideLength){
+                ++v.glideElapsed;
+                v.glidePitch=v.glideFrom+(v.note-v.glideFrom)*double(v.glideElapsed)/v.glideLength;
+                v.step=step(v);
+            }
             if(v.release)v.level=std::max(0.0f,v.level-release);else v.level=std::min(1.0f,v.level+attack);
             if((v.release&&v.level<=0)||v.pos>=double(v.sample->frames-1)){v={};continue;}
             const auto idx=std::size_t(v.pos);const float f=float(v.pos-double(idx));
@@ -268,7 +321,7 @@ public:
         }
         return output;
     }
-    void releaseAll()noexcept{for(auto& v:voices)if(v.sample){v.held=false;v.release=true;}}
+    void releaseAll()noexcept{for(auto& v:voices)if(v.sample){v.held=false;v.release=true;v.transitionSource=false;v.gap=-1;}}
     bool active()const noexcept{return std::any_of(voices.begin(),voices.end(),[](auto& v){return v.sample!=nullptr;});}
 };
 }
