@@ -77,7 +77,9 @@ def main():
     p.add_argument("--g54", action="store_true")
     p.add_argument("--g55", action="store_true")
     p.add_argument("--g56", action="store_true")
+    p.add_argument("--g57", action="store_true")
     args = p.parse_args()
+    if args.g57: args.g56 = True
     if args.g56: args.g55 = True
     if args.g55: args.g54 = True
     require(re.fullmatch(r"[a-f0-9]{40}", args.sha), "Invalid commit SHA")
@@ -103,7 +105,7 @@ def main():
               "platforms": [mac, win], "physical_approval": False,
               "commercial_release_authorized": False, "notarization_verified": False}
     if args.g51 or args.g52 or args.g53 or args.g54:
-        report["status"]="AUTOMATED_G56_SOUND_CANDIDATE" if args.g56 else "AUTOMATED_G55_SOUND_CANDIDATE" if args.g55 else "AUTOMATED_G54_SOUND_CANDIDATE" if args.g54 else "AUTOMATED_G53_SOUND_CANDIDATE" if args.g53 else "AUTOMATED_G52_SOUND_CANDIDATE" if args.g52 else "AUTOMATED_G51_SOUND_CANDIDATE"
+        report["status"]="AUTOMATED_G57_SOUND_CANDIDATE" if args.g57 else "AUTOMATED_G56_SOUND_CANDIDATE" if args.g56 else "AUTOMATED_G55_SOUND_CANDIDATE" if args.g55 else "AUTOMATED_G54_SOUND_CANDIDATE" if args.g54 else "AUTOMATED_G53_SOUND_CANDIDATE" if args.g53 else "AUTOMATED_G52_SOUND_CANDIDATE" if args.g52 else "AUTOMATED_G51_SOUND_CANDIDATE"
         report["g411_historical_commit"]="51e7ccd716f4de02fb562a6485b33e26cd2b2969"
         report["g411_midi_headers_preserved"]=True
         report["source_sha256"]={path:sha((ROOT/path).read_bytes()) for path in (*lock["source_sha256"],"Source/BassSoundEngine.h")}
@@ -115,11 +117,14 @@ def main():
                 report["source_sha256"][path]=sha((ROOT/path).read_bytes())
         if args.g56:
             report["source_sha256"]["scripts/prepare_bass_harmonics.py"]=sha((ROOT/"scripts/prepare_bass_harmonics.py").read_bytes())
+        if args.g57:
+            for path in ("scripts/bass_noise_sources.json","scripts/prepare_bass_noise.py"):
+                report["source_sha256"][path]=sha((ROOT/path).read_bytes())
     args.report.parent.mkdir(parents=True, exist_ok=True)
     tmp = args.report.with_suffix(".tmp")
     tmp.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     tmp.replace(args.report)
-    print(("G5.6: " if args.g56 else "G5.5: " if args.g55 else "G5.4: " if args.g54 else "G5.3: " if args.g53 else "G5.2: " if args.g52 else "G5.1: ")+"historical G4.11 source, preserved MIDI headers, identical native MIDI reference, five binary checks PASS" if args.g51 or args.g52 or args.g53 or args.g54 else "G4.11: locked source, identical native MIDI reference, five binary architecture/hash checks PASS")
+    print(("G5.7: " if args.g57 else "G5.6: " if args.g56 else "G5.5: " if args.g55 else "G5.4: " if args.g54 else "G5.3: " if args.g53 else "G5.2: " if args.g52 else "G5.1: ")+"historical G4.11 source, preserved MIDI headers, identical native MIDI reference, five binary checks PASS" if args.g51 or args.g52 or args.g53 or args.g54 else "G4.11: locked source, identical native MIDI reference, five binary architecture/hash checks PASS")
     print("Physical DAW approval and commercial release remain pending.")
 
 if __name__ == "__main__":

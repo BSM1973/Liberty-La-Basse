@@ -94,7 +94,7 @@ bool bassArticulationNativeQA(){
   p->releaseResources();p->setPlayHead(nullptr);return result;
  };
  const auto regular=capture(0,0);
- for(int art:{5,18,20,2,3,4,19,14,15,16}){
+ for(int art:{5,18,20,2,3,4,19,14,15,16,21}){
   const int blocks=(art==15||art==16)?160:64;
   const int pitch=art==14?60:art==3?40:28;
   auto baseline=(pitch==28&&blocks==64)?regular:capture(0,0,pitch,blocks);

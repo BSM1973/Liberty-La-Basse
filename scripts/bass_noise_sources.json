@@ -1,0 +1,88 @@
+{
+  "repo": "sfzinstruments/karoryfer.fashionbass",
+  "commit": "0703973b300a6bacb837602be9b588ab64732a72",
+  "license": "CC0-1.0",
+  "license_blob": "0e259d42c996742e9e3cba14c677129b2c1b6311",
+  "samples": [
+    {
+      "path": "noises/noise_fingeringall_rr1.wav",
+      "sha": "f0b93dd9e110a7738c5d5d84046b941c0477c796",
+      "size": 135102,
+      "kind": "fret",
+      "rr": 0,
+      "file": "fret_0.wav"
+    },
+    {
+      "path": "noises/noise_fingeringall_rr2.wav",
+      "sha": "f075fc48275c6858a61e263c96de3965ccf6ebb4",
+      "size": 135098,
+      "kind": "fret",
+      "rr": 1,
+      "file": "fret_1.wav"
+    },
+    {
+      "path": "noises/noise_fingeringall_rr3.wav",
+      "sha": "3f3cb934abb18e61387add3da73b09fdc64b22f4",
+      "size": 135098,
+      "kind": "fret",
+      "rr": 2,
+      "file": "fret_2.wav"
+    },
+    {
+      "path": "noises/noise_fingeringall_rr4.wav",
+      "sha": "796c14cca25155d02a31dac25b25a5120acfd1ca",
+      "size": 135098,
+      "kind": "fret",
+      "rr": 3,
+      "file": "fret_3.wav"
+    },
+    {
+      "path": "noises/noise_fingeringall_rr5.wav",
+      "sha": "50f41772aab7983123ef6d861669aaabb6dc6542",
+      "size": 135098,
+      "kind": "fret",
+      "rr": 4,
+      "file": "fret_4.wav"
+    },
+    {
+      "path": "noises/noise_mutedpalm_rr1.wav",
+      "sha": "f81da3647f50e0e6590cfe5cba6656b770866d83",
+      "size": 135102,
+      "kind": "contact",
+      "rr": 0,
+      "file": "contact_0.wav"
+    },
+    {
+      "path": "noises/noise_mutedpalm_rr2.wav",
+      "sha": "70d703c8eaefe96d8b5f4d7f2218ca9f0b7e366a",
+      "size": 135102,
+      "kind": "contact",
+      "rr": 1,
+      "file": "contact_1.wav"
+    },
+    {
+      "path": "noises/noise_mutedpalm_rr3.wav",
+      "sha": "0e24f80671935624cb19663825bbb6b323171ff8",
+      "size": 135102,
+      "kind": "contact",
+      "rr": 2,
+      "file": "contact_2.wav"
+    },
+    {
+      "path": "noises/noise_mutedpalm_rr4.wav",
+      "sha": "41573355eb3aa36b2f2c89a628cc859bb42cbb6e",
+      "size": 126282,
+      "kind": "contact",
+      "rr": 3,
+      "file": "contact_3.wav"
+    },
+    {
+      "path": "noises/noise_mutedpalm_rr5.wav",
+      "sha": "3b82c3ea3bf455e8aed1c1dc341127084219a1b6",
+      "size": 135102,
+      "kind": "contact",
+      "rr": 4,
+      "file": "contact_4.wav"
+    }
+  ]
+}

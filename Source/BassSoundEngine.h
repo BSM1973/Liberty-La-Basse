@@ -60,6 +60,8 @@ class Bank {
     std::array<std::array<PerfLayers,37>,3> performance{};
     bool perfReady=false;
     Sample harmonic{};
+    std::array<std::array<Sample,5>,2> noises{};
+    bool noisesReady=false;
 public:
     inline static constexpr std::array<int,8> roots{28,33,38,43,47,53,58,63};
     // Native piano articulation IDs. Unsupported articulations use the normal bank.
@@ -84,6 +86,12 @@ public:
         int a=artIndex(id);if(!artReady||a<0)return nullptr;
         int r=rootIndex(note);root=roots[std::size_t(r)];
         return &articulation[std::size_t(a)][std::size_t(r)][std::size_t(artLayer(id,velocity))][rr%2];
+    }
+    // Contextual releases use the same authentic takes, with their own RR.
+    // Require both takes for this root; explicit articulations still seal the full matrix.
+    const Sample* selectRelease(int note,unsigned rr)const noexcept{
+        const auto& takes=articulation[std::size_t(artIndex(20))][std::size_t(rootIndex(note))][0];
+        return takes[0].pcm&&takes[1].pcm?&takes[rr%2]:nullptr;
     }
     // Distinct recorded techniques. Slap/pop have only one original take
     // per note; muted playing has three velocity layers and two takes.
@@ -130,6 +138,20 @@ public:
     const Sample* selectHarmonic(int note,int& root)const noexcept{
         if(!harmonicReady()||!harmonicRange(note))return nullptr;
         root=60;return &harmonic;
+    }
+    // 0: muted string contact, 1: finger movement (source labels).
+    bool putNoise(int kind,int rr,Sample sample)noexcept{
+        if(kind<0||kind>1||rr<0||rr>=5||!sample.pcm||sample.frames<2)return false;
+        noises[std::size_t(kind)][std::size_t(rr)]=sample;noisesReady=false;return true;
+    }
+    bool sealNoise()noexcept{
+        for(auto& group:noises)for(auto& sample:group)if(!sample.pcm){noisesReady=false;return false;}
+        noisesReady=true;return true;
+    }
+    bool noiseReady()const noexcept{return noisesReady;}
+    const Sample* selectNoise(int kind,unsigned rr)const noexcept{
+        if(!noisesReady||kind<0||kind>1)return nullptr;
+        return &noises[std::size_t(kind)][rr%5];
     }
     static constexpr int layers(Touch t)noexcept{return t==Touch::finger?4:2;}
     static constexpr int layerFor(Touch t,int v)noexcept{
@@ -186,12 +208,19 @@ class Engine {
         int expressiveArt=-1;unsigned expressionAge=0;
         double autoPitch=0,vibratoPhase=0,vibratoDepth=0;
         bool autoBendDisabled=false;
+        bool releaseEligible=false;int pendingRelease=-1;unsigned playedFrames=0;
     };
     struct Channel { int bend=8192,range=2,rpnMsb=127,rpnLsb=127,modulation=-1;float expression=1;bool sustain=false; };
     const Bank& bank; std::array<Voice,12> voices{};std::array<Channel,16> channels{};
     std::array<std::array<std::array<std::array<unsigned,4>,8>,2>,16> roundRobin{};
     std::array<std::array<std::array<std::array<unsigned,2>,8>,3>,16> articulationRR{};
     std::array<std::array<std::array<unsigned,3>,37>,16> mutedRR{};
+    struct NoiseVoice {const Sample* sample=nullptr; int channel=0;double pos=0,step=0;float gain=0;std::uint64_t age=0;};
+    std::array<NoiseVoice,8> noiseVoices{};
+    std::array<std::array<unsigned,2>,16> noiseRR{};
+    std::array<std::array<unsigned,8>,16> releaseRR{};
+    std::array<int,16> recentNote{},recentGap{};
+    float stringMix=0,fretMix=0;
     double rate=48000;std::uint64_t clock=0; Touch touch=Touch::finger;int selectedArt=-1;
     double step(const Voice& v)const noexcept {
         auto& c=channels[std::size_t(v.channel)];
@@ -221,6 +250,44 @@ class Engine {
             v.autoPitch=2.*t*t*(3.-2.*t);
         }
         v.step=step(v);
+    }
+    void startNoise(const Sample* s,int ch,float gain)noexcept{
+        if(!s||!s->pcm||gain<=0)return;
+        auto* v=&noiseVoices[0];
+        for(auto& candidate:noiseVoices){if(!candidate.sample){v=&candidate;break;}if(candidate.age<v->age)v=&candidate;}
+        *v={s,ch,0,double(s->rate)/rate,gain,++clock};
+    }
+    void contact(int ch,int kind,float gain)noexcept{
+        if(gain<=0||!bank.noiseReady())return;
+        auto& rr=noiseRR[std::size_t(ch)][std::size_t(kind)];
+        startNoise(bank.selectNoise(kind,rr),ch,gain);rr=(rr+1)%5;
+    }
+    void beginRelease(Voice& v)noexcept{
+        if(v.release)return;
+        v.release=true;
+        if(!v.releaseEligible||v.playedFrames<unsigned(rate*.020))return;
+        if(stringMix>0&&bank.selectRelease(v.note,0))v.pendingRelease=std::max(1,int(rate*.025));
+        const auto ch=std::size_t(v.channel);
+        for(const auto& other:voices)if(&other!=&v&&other.sample&&other.channel==v.channel&&
+            (other.held||(other.gap>=0&&other.gap<=int(rate*.025)))){
+            recentGap[ch]=-1;return;
+        }
+        recentNote[ch]=v.note;recentGap[ch]=0;
+    }
+    void contextAttack(int ch,int note,int id,int velocity)noexcept{
+        if(id==5||id==6||id==20||id==21)return;
+        int previous=-1,heldCount=0;
+        for(auto& v:voices)if(v.sample&&v.channel==ch&&v.held){
+            ++heldCount;if(v.releaseEligible&&v.playedFrames>=unsigned(rate*.020))previous=v.note;
+        }
+        const auto c=std::size_t(ch);
+        if(heldCount==0&&recentGap[c]>=0&&recentGap[c]<=int(rate*.120))previous=recentNote[c];
+        const float strength=.5f+.5f*float(velocity)/127.f;
+        if(heldCount<=1&&previous>=0){
+            if(previous==note)contact(ch,0,.25f*stringMix*strength);
+            else if(!heldCount&&std::abs(note-previous)>=5)contact(ch,1,1.3f*fretMix*strength);
+        }
+        recentGap[c]=-1;
     }
     // Explicit monophonic transitions only: preserve the recorded waveform
     // and envelope, with a bounded pitch ramp instead of a new attack.
@@ -253,6 +320,8 @@ class Engine {
         const double maxStep=double(v.sample->rate)/rate*std::exp2(
             (std::max(v.glidePitch,double(note))-v.root+(c.bend-8192)*c.range/8192.)/12.);
         if(double(v.sample->frames-1)-v.pos<maxStep*(samples+rate*.04))return false;
+        if(id>=10&&std::abs(interval)>=3)contact(ch,1,1.3f*fretMix*v.velocity);
+        v.pendingRelease=-1;recentGap[std::size_t(ch)]=-1;
         v.glideFrom=v.glidePitch;v.glideLength=samples;v.glideElapsed=0;
         v.note=note;v.held=true;v.release=false;v.gap=-1;
         v.autoOff=autoOff;v.age=++clock;
@@ -263,7 +332,16 @@ public:
     explicit Engine(const Bank& b):bank(b){}
     void reset(double sr)noexcept{
         rate=std::isfinite(sr)&&sr>=8000&&sr<=384000?sr:48000;
-        voices={};channels={};roundRobin={};articulationRR={};mutedRR={};clock=0;selectedArt=-1;
+        voices={};channels={};roundRobin={};articulationRR={};mutedRR={};
+        noiseVoices={};noiseRR={};releaseRR={};recentNote.fill(-1);recentGap.fill(-1);clock=0;selectedArt=-1;
+    }
+    void setNoiseMix(float strings,float frets)noexcept{
+        stringMix=std::isfinite(strings)?std::clamp(strings,0.f,1.f):0.f;
+        fretMix=std::isfinite(frets)?std::clamp(frets,0.f,1.f):0.f;
+    }
+    void clearNoise()noexcept{
+        noiseVoices={};recentGap.fill(-1);
+        for(auto& v:voices)v.pendingRelease=-1;
     }
     void setTouch(Touch t)noexcept{touch=t;selectedArt=-1;}
     void setArticulation(int id)noexcept{selectedArt=id;}
@@ -274,10 +352,15 @@ public:
     void noteOnArt(int ch,int note,int velocity,int id,int autoOff=0)noexcept{
         if(ch<0||ch>=16||note<28||note>64||velocity<1||velocity>127)return;
         if(tryTransition(ch,note,id,autoOff))return;
+        contextAttack(ch,note,id,velocity);
         int root=note;const Sample* sample=nullptr;bool noise=false;
         bool recordedPerformance=false, singleTake=false;
         const auto r=std::size_t(Bank::rootIndex(note));
         const int pr=Bank::perfRoot(id,note);
+        if(id==21&&bank.noiseReady()){
+            auto& rr=noiseRR[std::size_t(ch)][1];
+            sample=bank.selectNoise(1,rr);rr=(rr+1)%5;noise=true;singleTake=true;
+        }
         if(id==14){
             sample=bank.selectHarmonic(note,root);
             singleTake=sample!=nullptr;
@@ -301,7 +384,7 @@ public:
         }
         if(!sample||!sample->pcm)return;
         // A reattack releases the previous voice instead of resetting its tail.
-        for(auto& v:voices)if(v.sample&&v.channel==ch&&v.note==note){v.release=true;v.held=false;v.transitionSource=false;v.gap=-1;}
+        for(auto& v:voices)if(v.sample&&v.channel==ch&&v.note==note){v.release=true;v.held=false;v.transitionSource=false;v.gap=-1;v.pendingRelease=-1;}
         auto* v=&voices[0];
         for(auto& candidate:voices){
             if(!candidate.sample){v=&candidate;break;}
@@ -309,6 +392,9 @@ public:
         }
         *v={sample,note,ch,root,0,0,0,((!singleTake&&(recordedPerformance||bank.multisampleReady()||(bank.articulationReady()&&Bank::artIndex(id)>=0)))?0.65f+0.35f*float(velocity)/127.0f:float(velocity)/127.0f),false,true,autoOff,++clock,noise};
         v->glidePitch=note;
+        v->releaseEligible=!noise&&id!=6&&id!=21;
+        if(id==21&&noise)v->velocity*=3.f; // quiet original finger-movement take
+
         v->expressiveArt=(id==15||id==16)?id:-1;
         v->autoBendDisabled=channels[std::size_t(ch)].bend!=8192;
         v->transitionSource=(id==-1||id==0||id==1||isTransition(id));
@@ -317,11 +403,13 @@ public:
     void audition(int ch,int note,int velocity,int id,int autoOff)noexcept{
         if(ch<0||ch>=16||note<28||note>64||velocity<1||velocity>127)return;
         if(tryTransition(ch,note,id,autoOff))return;
-        releaseAll();noteOnArt(ch,note,velocity,id,autoOff);
+        contextAttack(ch,note,id,velocity);
+        for(auto& v:voices)if(v.sample){v.held=false;v.release=true;v.transitionSource=false;v.gap=-1;v.pendingRelease=-1;}
+        recentGap.fill(-1);noteOnArt(ch,note,velocity,id,autoOff);
     }
     void noteOff(int ch,int note)noexcept{
         if(ch<0||ch>=16)return;
-        for(auto& v:voices)if(v.sample&&v.channel==ch&&v.note==note&&v.held){v.held=false;v.gap=0;if(!v.noise&&!channels[std::size_t(ch)].sustain)v.release=true;}
+        for(auto& v:voices)if(v.sample&&v.channel==ch&&v.note==note&&v.held){v.held=false;v.gap=0;if(!v.noise&&!channels[std::size_t(ch)].sustain)beginRelease(v);}
     }
     void event(unsigned status,unsigned a,unsigned b)noexcept{
         if(a>127||b>127)return;
@@ -339,9 +427,9 @@ public:
             else if(a==101)c.rpnMsb=int(b);
             else if(a==100)c.rpnLsb=int(b);
             else if(a==6&&c.rpnMsb==0&&c.rpnLsb==0){c.range=std::clamp(int(b),0,24);bend(ch);}
-            else if(a==64){c.sustain=b>=64;if(!c.sustain)for(auto& v:voices)if(v.sample&&v.channel==ch&&!v.held&&!v.noise)v.release=true;}
-            else if(a==120){for(auto& v:voices)if(v.channel==ch)v={};}
-            else if(a==123){c.sustain=false;for(auto& v:voices)if(v.sample&&v.channel==ch){v.held=false;v.release=true;v.transitionSource=false;v.gap=-1;}}
+            else if(a==64){c.sustain=b>=64;if(!c.sustain)for(auto& v:voices)if(v.sample&&v.channel==ch&&!v.held&&!v.noise)beginRelease(v);}
+            else if(a==120){for(auto& v:voices)if(v.channel==ch)v={};for(auto& v:noiseVoices)if(v.channel==ch)v={};recentGap[std::size_t(ch)]=-1;}
+            else if(a==123){c.sustain=false;for(auto& v:voices)if(v.sample&&v.channel==ch){v.held=false;v.release=true;v.transitionSource=false;v.gap=-1;v.pendingRelease=-1;}for(auto& v:noiseVoices)if(v.channel==ch)v={};recentGap[std::size_t(ch)]=-1;}
             break;
         default: break;
         }
@@ -349,8 +437,18 @@ public:
     float next()noexcept{
         float output=0;
         const float attack=float(1.0/(rate*0.003)),release=float(1.0/(rate*0.080));
+        for(auto& gap:recentGap)if(gap>=0){if(gap>=int(rate*.120))gap=-1;else ++gap;}
         for(auto& v:voices)if(v.sample){
-            if(v.autoOff>0&&--v.autoOff==0){v.release=true;v.held=false;v.gap=0;}
+            if(v.playedFrames<400000000u)++v.playedFrames;
+            if(v.autoOff>0&&--v.autoOff==0){beginRelease(v);v.held=false;v.gap=0;}
+            if(v.pendingRelease>0&&--v.pendingRelease==0){
+                if(stringMix>0){
+                    auto& rr=releaseRR[std::size_t(v.channel)][std::size_t(Bank::rootIndex(v.note))];
+                    const auto* sample=bank.selectRelease(v.note,rr);
+                    startNoise(sample,v.channel,.60f*stringMix*v.velocity);rr=(rr+1)%2;
+                }
+                v.pendingRelease=-1;
+            }
             if(v.gap>=0){if(v.gap>int(rate*.025))v.gap=-1;else ++v.gap;}
             if(v.glideElapsed<v.glideLength){
                 ++v.glideElapsed;
@@ -367,9 +465,18 @@ public:
             output+=x*v.level*v.velocity*channels[std::size_t(v.channel)].expression*end*.22f;
             v.pos+=v.step;
         }
+        for(auto& v:noiseVoices)if(v.sample){
+            if(v.pos>=double(v.sample->frames-1)){v={};continue;}
+            const auto idx=std::size_t(v.pos);const float f=float(v.pos-double(idx));
+            const float x=v.sample->at(idx)+(v.sample->at(idx+1)-v.sample->at(idx))*f;
+            const float fade=std::clamp(float(v.pos/(v.sample->rate*.002)),0.f,1.f)*
+                std::clamp(float((double(v.sample->frames-1)-v.pos)/(v.sample->rate*.010)),0.f,1.f);
+            output+=x*fade*v.gain*channels[std::size_t(v.channel)].expression*.22f;
+            v.pos+=v.step;
+        }
         return output;
     }
-    void releaseAll()noexcept{for(auto& v:voices)if(v.sample){v.held=false;v.release=true;v.transitionSource=false;v.gap=-1;}}
-    bool active()const noexcept{return std::any_of(voices.begin(),voices.end(),[](auto& v){return v.sample!=nullptr;});}
+    void releaseAll()noexcept{clearNoise();for(auto& v:voices)if(v.sample){v.held=false;v.release=true;v.transitionSource=false;v.gap=-1;}}
+    bool active()const noexcept{return std::any_of(voices.begin(),voices.end(),[](auto& v){return v.sample!=nullptr;})||std::any_of(noiseVoices.begin(),noiseVoices.end(),[](auto& v){return v.sample!=nullptr;});}
 };
 }

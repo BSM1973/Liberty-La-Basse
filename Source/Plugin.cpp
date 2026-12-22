@@ -7,6 +7,7 @@
 #include "BassArticulationData.h"
 #include "BassPerformanceData.h"
 #include "BassHarmonicsData.h"
+#include "BassNoiseData.h"
 #include "BassArticulationPlan.h"
 #include <array>
 #include <functional>
@@ -48,6 +49,11 @@ struct UiStateStore {
  juce::CriticalSection mutex; juce::String json; uint64_t revision=0;
  liberty::bass::ArtMailbox liveMidi;
  std::atomic<unsigned> preview{0};std::atomic<int> bassArt{0};
+ std::atomic<unsigned> noiseMix{30u|(50u<<8)};
+ void setNoiseMix(float strings,float frets)noexcept{
+  auto pct=[](float v){return unsigned(juce::roundToInt(100.f*(std::isfinite(v)?juce::jlimit(0.f,1.f,v):0.f)));};
+  noiseMix.store(pct(strings)|(pct(frets)<<8),std::memory_order_release);
+ }
  static_assert(std::atomic<unsigned>::is_always_lock_free);
  void audition(int n,int v,int art) noexcept {if(n<28||n>64||v<1||v>127||art<0||art>21)return;const unsigned data=unsigned(n)|(unsigned(v)<<7)|(unsigned(art)<<14);preview.store(((preview.load(std::memory_order_relaxed)+(1u<<19))&0xfff80000u)|data,std::memory_order_release);}
  bool liveArmed=false;unsigned liveArmEpoch=0;liberty::piano::Bytes liveArmBytes;juce::String liveArmClip;
@@ -114,7 +120,7 @@ public:
   if(tab==1&&!presetOpen&&grooveDragItem>=0){updateGrooveDrag(pos);return;}
   if(activeDrag==13){setVelocity(pos.x);repaint();return;}
   if(activeDrag==12){values[12]=1.0f-juce::jlimit(0.0f,1.0f,(pos.x-1203)/278);repaint();return;}
-  if(activeDrag>=0){values[size_t(activeDrag)]=juce::jlimit(0.0f,1.0f,dragValue+(dragStart-pos.y)/160.0f);repaint();}
+  if(activeDrag>=0){values[size_t(activeDrag)]=juce::jlimit(0.0f,1.0f,dragValue+(dragStart-pos.y)/160.0f);if(activeDrag==8||activeDrag==9)uiStore.setNoiseMix(values[8],values[9]);repaint();}
  }
  void mouseUp(const juce::MouseEvent& e) override{
 #if defined(STYLE_UI_QA) || defined(LIBERTY_AT_HYBRID_PREVIEW)
@@ -2130,6 +2136,7 @@ private:
   }
   if(!uiStore.publish(next,uiRevision))syncUi();
   uiStore.bassArt.store(art,std::memory_order_release);
+  uiStore.setNoiseMix(values[8],values[9]);
  }
  struct Hit{R r;std::function<void()> fn;};struct Drag{R r;int index;};
  std::vector<Hit> hits;std::vector<Drag> dragZones;
@@ -2504,7 +2511,7 @@ private:
   tracked(g,"ARTICULATION ACTIVE",{1246,193,190,18},9,copper);label(g,u(arts[size_t(art)]),{1246,210,190,22},15,ink,true);
   const bool hasPerformanceBank=liberty::bass::Bank::perfIndex(art)>=0;
   const bool recorded=art==0||art==1||liberty::bass::Bank::artIndex(art)>=0||(hasPerformanceBank&&liberty::bass::Bank::perfRoot(art,note)>=0);
-  const auto status=art==14?(liberty::bass::Bank::harmonicRange(note)?u("Harmonique DI enregistrée"):u("Hors zone : son normal")):
+  const auto status=art==21?u("Bruit de doigté DI enregistré"):art==14?(liberty::bass::Bank::harmonicRange(note)?u("Harmonique DI enregistrée"):u("Hors zone : son normal")):
       art==15||art==16?u("Expression sur prise réelle"):art==4?u("Mute partagé, paume non certifiée"):
       recorded?u("Prises réelles intégrées"):liberty::bass::Engine::isTransition(art)?u("Transition sur prise réelle"):hasPerformanceBank?u("Hors zone : son normal"):u("Échantillon dédié à venir");
   label(g,status,{1246,233,239,14},11,recorded?muted:copper);
@@ -3887,6 +3894,12 @@ const liberty::bass::Bank& factoryBassBank(){
         int harmonicBytes=0;
         const char* harmonicData=BassHarmonicsData::getNamedResource("harmonic_60_wav",harmonicBytes);
         b.putHarmonic(liberty::bass::Sample::wav(harmonicData,harmonicBytes>0?std::size_t(harmonicBytes):0));
+        for(int kind=0;kind<2;++kind)for(int rr=0;rr<5;++rr){
+            const auto key=juce::String(kind?"fret_":"contact_")+juce::String(rr)+"_wav";
+            int bytes=0;const char* data=BassNoiseData::getNamedResource(key.toRawUTF8(),bytes);
+            b.putNoise(kind,rr,liberty::bass::Sample::wav(data,bytes>0?std::size_t(bytes):0));
+        }
+        b.sealNoise();
         return b;
     }();
     return bank;
@@ -3895,7 +3908,7 @@ class Processor final : public juce::AudioProcessor {
 public:
     Processor() : AudioProcessor(BusesProperties().withOutput("Output",juce::AudioChannelSet::stereo(),true)) {}
     const juce::String getName() const override { return "LA BASSE"; }
-    void prepareToPlay(double rate,int) override {sampleRate=rate;scheduler.reset();hostBass.reset(rate);clipBass.reset(rate);previewBass.reset(rate);seenPreview=uiState.preview.load(std::memory_order_acquire);audioEpoch=uiState.liveMidi.epoch.load(std::memory_order_acquire);}
+    void prepareToPlay(double rate,int) override {sampleRate=rate;scheduler.reset();hostBass.reset(rate);clipBass.reset(rate);previewBass.reset(rate);clipNoiseWasPlaying=false;seenPreview=uiState.preview.load(std::memory_order_acquire);audioEpoch=uiState.liveMidi.epoch.load(std::memory_order_acquire);}
     void releaseResources() override {scheduler.reset();hostBass.reset(sampleRate);clipBass.reset(sampleRate);previewBass.reset(sampleRate);}
     bool isBusesLayoutSupported(const BusesLayout& l) const override { return l.getMainOutputChannelSet()==juce::AudioChannelSet::stereo(); }
     void processBlock(juce::AudioBuffer<float>& b,juce::MidiBuffer& m) override {
@@ -3903,6 +3916,9 @@ public:
         if(b.getNumSamples()<=0){m.clear();return;}
         const unsigned epoch=uiState.liveMidi.epoch.load(std::memory_order_acquire);
         if(epoch!=audioEpoch){audioEpoch=epoch;clipBass.releaseAll();}
+        const unsigned mix=uiState.noiseMix.load(std::memory_order_acquire);
+        const float strings=float(mix&255u)/100.f,frets=float((mix>>8)&255u)/100.f;
+        hostBass.setNoiseMix(strings,frets);previewBass.setNoiseMix(strings,frets);
         const int art=uiState.bassArt.load(std::memory_order_acquire);
         const auto touch=art==1?liberty::bass::Touch::pick:liberty::bass::Touch::finger;
         hostBass.setTouch(touch);hostBass.setArticulation(art);clipBass.setTouch(touch);
@@ -3925,6 +3941,11 @@ public:
             auto beat=position->getPpqPosition(),bpm=position->getBpm();
             if(beat&&bpm){playing=position->getIsPlaying();ppq=*beat;tempo=*bpm;}
         }
+        const bool continuous=playing&&clipNoiseWasPlaying&&std::abs(ppq-clipNoiseExpected)<.0001;
+        if(!continuous)clipBass.clearNoise();
+        clipBass.setNoiseMix(continuous?strings:0.f,continuous?frets:0.f);
+        clipNoiseWasPlaying=playing;
+        clipNoiseExpected=sampleRate>0?ppq+b.getNumSamples()*tempo/(60.*sampleRate):ppq;
         const auto& soundPlan=uiState.liveMidi.current();
         int clipPos=0;
         scheduler.process(soundPlan.midi,changed,playing,ppq,tempo,sampleRate,b.getNumSamples(),
@@ -3937,6 +3958,7 @@ public:
                 else clipBass.event(e.status,e.d1,e.d2);
             });
         render(clipBass,clipPos,b.getNumSamples());
+        if(!continuous)clipBass.clearNoise();
         const auto request=uiState.preview.load(std::memory_order_acquire);
         if(request!=seenPreview){
             seenPreview=request;
@@ -3951,7 +3973,7 @@ public:
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.1; }
+    double getTailLengthSeconds() const override { return 1.5; }
     bool hasEditor() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override { return new FoundationEditor(*this,uiState); }
     int getNumPrograms() override { return 1; }
@@ -3960,19 +3982,24 @@ public:
     const juce::String getProgramName(int) override { return "Style"; }
     void changeProgramName(int,const juce::String&) override {}
     void getStateInformation(juce::MemoryBlock& b) override {const auto json=uiState.read().first;b.replaceAll(json.toRawUTF8(),size_t(json.getNumBytesAsUTF8()));}
-    void setStateInformation(const void* data,int bytes) override {if(data==nullptr||bytes<=0||bytes>524288)return;auto json=juce::String::fromUTF8(static_cast<const char*>(data),bytes);auto parsed=juce::JSON::parse(json);if(auto* o=parsed.getDynamicObject();o&&int(o->getProperty("schema"))==1){uiState.bassArt.store(juce::jlimit(0,21,int(o->getProperty("articulation"))),std::memory_order_release);uiState.restore(json);}}
+    void setStateInformation(const void* data,int bytes) override {if(data==nullptr||bytes<=0||bytes>524288)return;auto json=juce::String::fromUTF8(static_cast<const char*>(data),bytes);auto parsed=juce::JSON::parse(json);if(auto* o=parsed.getDynamicObject();o&&int(o->getProperty("schema"))==1){uiState.bassArt.store(juce::jlimit(0,21,int(o->getProperty("articulation"))),std::memory_order_release);auto vals=o->getProperty("values");float strings=.30f,frets=.50f;
+        if(auto* a=vals.getArray();a&&a->size()==13){
+            auto read=[&](int i,float fallback){const auto& v=a->getReference(i);return (v.isInt()||v.isInt64()||v.isDouble())&&std::isfinite(double(v))?float(juce::jlimit(0.,1.,double(v))):fallback;};
+            strings=read(8,strings);frets=read(9,frets);
+        }uiState.setNoiseMix(strings,frets);uiState.restore(json);}}
 private:
     UiStateStore uiState;
     liberty::live::Scheduler scheduler;
     liberty::bass::Engine hostBass{factoryBassBank()},clipBass{factoryBassBank()},previewBass{factoryBassBank()};
     unsigned seenPreview=0,audioEpoch=0;
     double sampleRate=0;
+    bool clipNoiseWasPlaying=false;double clipNoiseExpected=0;
 };
 }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new Processor(); }
 
 #ifdef STYLE_UI_QA
-bool styleBassFactoryQA(){return factoryBassBank().complete()&&factoryBassBank().multisampleReady()&&factoryBassBank().articulationReady()&&factoryBassBank().performanceReady()&&factoryBassBank().harmonicReady();}
+bool styleBassFactoryQA(){return factoryBassBank().complete()&&factoryBassBank().multisampleReady()&&factoryBassBank().articulationReady()&&factoryBassBank().performanceReady()&&factoryBassBank().harmonicReady()&&factoryBassBank().noiseReady();}
 void styleBassArtSelectQA(juce::AudioProcessorEditor& e,int id){static_cast<FoundationEditor&>(e).qaBassArtSelect(id);}
 void styleBassArtPreviewQA(juce::AudioProcessorEditor& e,int id){static_cast<FoundationEditor&>(e).qaBassArtPreview(id);}
 bool styleBassArtClipQA(juce::AudioProcessorEditor& e,int id){return static_cast<FoundationEditor&>(e).qaBassArtClip(id);}
