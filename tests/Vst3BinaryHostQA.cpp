@@ -1,5 +1,6 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <iostream>
+#include <cmath>
 
 int main(int argc,char** argv){
     juce::ScopedJuceInitialiser_GUI gui;
@@ -49,11 +50,26 @@ int main(int argc,char** argv){
             clean=clean&&audio.getMagnitude(0,0,256)==audio.getMagnitude(1,0,256);
         }
         record("real-binary-audible-stereo",peak>0.0001f&&peak<=0.98f&&clean);
-        for(int block=0;block<100;++block){
-            midi.clear();if(block==0)midi.addEvent(juce::MidiMessage::noteOff(1,28),0);
+        // G5.7 includes real release recordings. Verify audible release past
+        // the old 80 ms voice fade, then require exact silence at a fixed
+        // wall-clock deadline, independently of block size/sample rate.
+        constexpr double releaseDeadline=1.5;
+        const double declaredTail=plugin->getTailLengthSeconds();
+        record("real-binary-declared-tail",std::isfinite(declaredTail)
+            &&std::abs(declaredTail-releaseDeadline)<=1.0/sampleRate);
+        const int stopBlock=int(std::ceil(releaseDeadline*sampleRate/256.0));
+        bool releaseClean=true,afterDeadlineSilent=true;
+        float recordedTailPeak=0;
+        for(int block=0;block<stopBlock+4;++block){
+            audio.clear();midi.clear();if(block==0)midi.addEvent(juce::MidiMessage::noteOff(1,28),0);
             plugin->processBlock(audio,midi);
+            const float left=audio.getMagnitude(0,0,256),right=audio.getMagnitude(1,0,256);
+            releaseClean=releaseClean&&midi.isEmpty()&&std::isfinite(left)&&left==right&&left<=.98f;
+            if(block*256>=int(.100*sampleRate)&&block<stopBlock)recordedTailPeak=std::max(recordedTailPeak,left);
+            if(block>=stopBlock)afterDeadlineSilent=afterDeadlineSilent&&left==0.f&&right==0.f;
         }
-        record("real-binary-note-release",audio.getMagnitude(0,0,256)==0.0f&&audio.getMagnitude(1,0,256)==0.0f);
+        record("real-binary-recorded-release-tail",recordedTailPeak>0.000001f);
+        record("real-binary-note-release",releaseClean&&afterDeadlineSilent);
         juce::MemoryBlock state;plugin->getStateInformation(state);
         record("vst3-state-block",state.getSize()>0);
         if(state.getSize()>0)plugin->setStateInformation(state.getData(),int(state.getSize()));

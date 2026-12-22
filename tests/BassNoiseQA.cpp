@@ -52,7 +52,7 @@ int main(int argc,char** argv){
             a.noteOnArt(0,28,100,0);z.noteOnArt(0,28,100,0);
             check("no noise on isolated onset",advance(a,z,int(rate*.1))==0);
             a.noteOff(0,28);z.noteOff(0,28);
-            check("actual delayed release identity",matches(a,z,*b.selectRelease(28,rr),rate,int(rate*.025)-1,.60f*velocity,int(rate*1.6)));
+            check("actual delayed release identity",matches(a,z,*b.selectRelease(28,rr),rate,int(rate*.025)-1,.60f*velocity,int(rate*1.5)));
             check("release ends",!a.active()&&!z.active());
         }
         a.reset(rate);z.reset(rate);
