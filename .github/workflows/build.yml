@@ -35,6 +35,8 @@ jobs:
         run: cmake --build build --config Release --parallel 3
       - name: G5.1 recorded bass sample playback and engine regression
         run: ctest --test-dir build -C Release -R BassSoundEngineRecorded --verbose --no-tests=error
+      - name: G5.8 modeled bass tone and recorded DI regression
+        run: ctest --test-dir build -C Release -R BassToneRecorded --verbose --no-tests=error
       - name: G5.7 recorded contextual release and string noises
         run: ctest --test-dir build -C Release -R BassNoiseRecorded --verbose --no-tests=error
       - uses: actions/upload-artifact@v4
@@ -922,15 +924,15 @@ jobs:
         with:
           name: La-Basse-Windows-x64
           path: g411/windows-bin
-      - name: G5.7 preserve G4.11 historical and MIDI source, identical native references and standard binaries
+      - name: G5.8 preserve G4.11 historical and MIDI source, identical native references and standard binaries
         run: >-
-          python tests/midi_gold_master.py --g57
+          python tests/midi_gold_master.py --g58
           --sha ${{ github.sha }}
           --mac-kit g411/mac-kit --windows-kit g411/windows-kit
           --mac-bin g411/mac-bin --windows-bin g411/windows-bin
           --report g411/gold-master-candidate.json
       - uses: actions/upload-artifact@v4
         with:
-          name: La-Basse-G57-SOUND-CANDIDATE
+          name: La-Basse-G58-SOUND-CANDIDATE
           path: g411/gold-master-candidate.json
           if-no-files-found: error

@@ -15,6 +15,7 @@ void syncStyleUiState(juce::AudioProcessorEditor&);
 bool armStyleLiveMidiQA(juce::AudioProcessorEditor&);
 bool styleBassFactoryQA();
 void styleBassAuditionQA(juce::AudioProcessorEditor&);
+bool styleBassToneQA(juce::AudioProcessorEditor&,int);
 void styleBassArtSelectQA(juce::AudioProcessorEditor&,int);
 void styleBassArtPreviewQA(juce::AudioProcessorEditor&,int);
 bool styleBassArtClipQA(juce::AudioProcessorEditor&,int);
@@ -70,11 +71,12 @@ bool bassArticulationNativeQA(){
  };
  bool pass=true;
  auto record=[&](const char* n,bool ok){std::cout<<n<<": "<<(ok?"PASS":"FAIL")<<"\n";pass&=ok;};
- auto capture=[&](int art,int route,int target=-1,int blocks=64){
+ auto capture=[&](int art,int route,int target=-1,int blocks=64,int tonePreset=-1){
   std::unique_ptr<juce::AudioProcessor> p(createPluginFilter());
   std::unique_ptr<juce::AudioProcessorEditor> editor(p->createEditor());
   std::vector<float> result;
   if(!editor)return result;
+  if(tonePreset>=0)record("native amp preset UI and mixer",styleBassToneQA(*editor,tonePreset));
   Host host;p->setPlayHead(&host);p->prepareToPlay(48000,64);
   host.position.setBpm(120.);host.position.setIsPlaying(route==2);
   if(route==0)styleBassArtSelectQA(*editor,art);
@@ -103,6 +105,13 @@ bool bassArticulationNativeQA(){
   for(std::size_t i=0;i<host.size();++i){energy+=std::abs(host[i]);if(i<baseline.size())difference+=std::abs(host[i]-baseline[i]);}
   record("recorded articulation audible and distinct",energy>.001&&difference>.001);
   record("host / virtual keyboard / piano roll same actual recording",!host.empty()&&host==preview&&host==clip);
+ }
+ for(int preset=1;preset<=4;++preset){
+  auto host=capture(0,0,-1,160,preset),preview=capture(0,1,-1,160,preset),clip=capture(0,2,-1,160,preset);
+  auto dry=capture(0,0,-1,160);double diff=0;
+  for(std::size_t i=0;i<host.size()&&i<dry.size();++i)diff+=std::abs(host[i]-dry[i]);
+  record("native tone changes rendered DI",diff>.001);
+  record("tone host / preview / clip exact",!host.empty()&&host==preview&&host==clip);
  }
  return pass;
 }
