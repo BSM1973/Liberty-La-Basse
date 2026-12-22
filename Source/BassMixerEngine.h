@@ -62,11 +62,15 @@ class Engine {
     tone::Engine ampL,ampR;
     float slew=.001f,master=1,masterTarget=1,fx=0,fxTarget=0;
     std::uint64_t key=~std::uint64_t(0);
+    unsigned silent=0,tailStart=4320,tailEnd=5520;
     static void smooth(float& x,float y,float a)noexcept{const float next=x+(y-x)*a;x=(next==x||std::abs(next-y)<1e-6f)?y:next;}
 public:
     void reset(double sr,Settings initial={})noexcept{
         const double rate=std::isfinite(sr)&&sr>=8000&&sr<=384000?sr:48000;
         slew=float(1.-std::exp(-1./(.012*rate)));pre.reset(rate);post.reset(rate);
+        // Longest pinned release is <1.358 s, delayed by 25 ms. Leave
+        // a 115 ms post-generator budget within the locked 1.5 s host tail.
+        silent=0;tailStart=unsigned(rate*.090);tailEnd=unsigned(rate*.115);
         ampL.reset(rate);ampR.reset(rate);key=~std::uint64_t(0);set(initial,tone::Settings{});
         current=target;route=routeTarget;master=masterTarget;fx=fxTarget;peak={};
     }
@@ -95,12 +99,14 @@ public:
         if(!std::isfinite(dry.r))dry.r=0;
         for(int i=0;i<4;++i)smooth(route[i],routeTarget[i],slew);
         smooth(fx,fxTarget,slew);smooth(master,masterTarget,slew);
+        if(dry.l==0.f&&dry.r==0.f){if(silent<tailEnd)++silent;}else silent=0;
+        const float tail=silent<=tailStart?1.f:float(tailEnd-silent)/float(tailEnd-tailStart);
         const auto room=pre.next(dry);
         const float a=fx*route[beforeAmp],b=fx*route[afterAmp],c=fx*route[parallel];
         Stereo signal{ampL.next(dry.l+a*room.l),ampR.next(dry.r+a*room.r)};
         const auto wet=post.next(signal);
-        return {std::clamp((signal.l+b*wet.l+c*room.l)*master,-.98f,.98f),
-                std::clamp((signal.r+b*wet.r+c*room.r)*master,-.98f,.98f)};
+        return {std::clamp((signal.l+b*wet.l+c*room.l)*master*tail,-.98f,.98f),
+                std::clamp((signal.r+b*wet.r+c*room.r)*master*tail,-.98f,.98f)};
     }
 };
 }

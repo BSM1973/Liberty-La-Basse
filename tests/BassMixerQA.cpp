@@ -34,6 +34,19 @@ int main(){
    for(int n=0;n<int(sr*.2);++n){float input=n<int(sr*.04)?.32f*std::sin(float(n)*.014f):0.f;auto o=e->finish({input,input*.4f});sums[r]+=std::abs(o.r)+std::abs(o.l);if(!std::isfinite(o.l)||!std::isfinite(o.r)||std::abs(o.l)>.98f||std::abs(o.r)>.98f){check(false,"finite bounded");break;}}
    auto silent=e->finish({0,0});check(silent.l==0&&silent.r==0,"bounded tails");
   }
+  // Conservative dry release envelope: maximum pinned WAV size / PCM
+  // byte rate (1.358 seconds), plus the 25 ms contextual delay.
+  // All routes, maximum FX and driven amp must be exactly silent at 1.5 s.
+  for(int r=0;r<4;++r){
+   s={};s.route=r;s.fx=100;e->reset(sr,s);e->set(s,tone::Settings::preset(4));
+   bool silent=true,audible=false;
+   for(int n=0;n<int(sr*1.52);++n){
+    const float v=n<int(sr*1.383)?.2f*std::cos(float(n)*.037f):0.f;
+    auto o=e->finish({v,v});if(n>=int(sr*1.5))silent&=o.l==0&&o.r==0;
+    if(n>=int(sr*1.35)&&n<int(sr*1.38))audible|=std::abs(o.l)>.001f;
+   }
+   check(silent&&audible,"locked 1.5 second release with routed FX");
+  }
   for(int a=0;a<4;++a)for(int b=a+1;b<4;++b)check(std::abs(sums[a]-sums[b])>.0001,"distinct routing");
   e->reset(sr);s={};s.mute=1;e->set(s,{});auto first=e->strip(0,.5f);check(first.l>.49f,"smoothed mute");
   auto bad=e->finish({std::numeric_limits<float>::quiet_NaN(),std::numeric_limits<float>::infinity()});check(std::isfinite(bad.l)&&std::isfinite(bad.r),"nonfinite input");

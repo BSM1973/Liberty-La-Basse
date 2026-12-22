@@ -4118,7 +4118,7 @@ public:
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 1.6; }
+    double getTailLengthSeconds() const override { return 1.5; }
     bool hasEditor() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override { return new FoundationEditor(*this,uiState); }
     int getNumPrograms() override { return 1; }
