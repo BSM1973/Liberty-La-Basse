@@ -1,6 +1,8 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <memory>
 #include <iostream>
+#include <cmath>
+#include <algorithm>
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 void setStyleQAState(juce::AudioProcessorEditor&,int);
 bool runStyleFretQA(juce::AudioProcessorEditor&,juce::String&);
@@ -129,6 +131,46 @@ bool bassArticulationNativeQA(){
  }
  return pass;
 }
+
+// G5.10: render a repeatable stereo reference from the native processor.
+// This is automated playback of factory recordings, not a physical DAW test.
+bool bassPhysicalReferenceQA(const juce::File& folder){
+ if(folder.createDirectory().failed())return false;
+ constexpr int rate=48000,block=64,frames=108800;
+ auto render=[&](int art,int preset,const juce::String& name){
+  std::unique_ptr<juce::AudioProcessor> p(createPluginFilter());
+  std::unique_ptr<juce::AudioProcessorEditor> editor(p->createEditor());
+  if(!editor||!styleBassMixQA(*editor,preset,-1))return false;
+  styleBassArtSelectQA(*editor,art);
+  p->prepareToPlay(rate,block);
+  juce::AudioBuffer<float> audio(2,block);juce::MidiBuffer midi;
+  juce::MemoryOutputStream pcm;
+  // 0.1s and 0.35s note-on, overlap 25ms, final note-off at 0.65s.
+  int first=art==14?60:art==3?40:28,second=art==14?62:art==3?43:33;
+  if(art==8||art==11)std::swap(first,second);
+  int positions[]={4800,16800,18000,31200};
+  juce::MidiMessage events[]={juce::MidiMessage::noteOn(1,first,juce::uint8(100)),juce::MidiMessage::noteOn(1,second,juce::uint8(85)),juce::MidiMessage::noteOff(1,first),juce::MidiMessage::noteOff(1,second)};
+  float peak=0.f;bool ok=true;
+  for(int start=0;start<frames;start+=block){
+   midi.clear();for(int k=0;k<4;++k)if(positions[k]>=start&&positions[k]<start+block)midi.addEvent(events[k],positions[k]-start);
+   p->processBlock(audio,midi);ok&=midi.isEmpty();
+   for(int i=0;i<block;++i)for(int ch=0;ch<2;++ch){
+    const float x=audio.getSample(ch,i);
+    if(!std::isfinite(x)||std::abs(x)>.980001f){ok=false;pcm.writeShort(0);continue;}
+    peak=std::max(peak,std::abs(x));
+    if(start+i<4800||start+i>=103200)ok&=x==0.f;
+    pcm.writeShort(static_cast<short>(std::lround(x*32767.f)));
+   }
+  }
+  p->releaseResources();
+  std::cout<<name.toRawUTF8()<<": peak="<<peak<<" "<<(ok&&peak>.0001f?"PASS":"FAIL")<<"\n";
+  return ok&&peak>.0001f&&pcm.getDataSize()==size_t(frames*4)&&folder.getChildFile(name+".pcm").replaceWithData(pcm.getData(),pcm.getDataSize());
+ };
+ for(int art=0;art<22;++art)if(!render(art,0,"art-"+juce::String(art)))return false;
+ for(int preset=0;preset<5;++preset)if(!render(0,preset,"preset-"+juce::String(preset)))return false;
+ return true;
+}
+
 bool seedStyleMidiProfileQA(juce::AudioProcessorEditor&);
 std::vector<std::uint8_t> styleMidiProfileBytesQA(juce::AudioProcessorEditor&);
 bool styleMidiProfileArmedQA(juce::AudioProcessorEditor&);
@@ -206,6 +248,7 @@ int main(int argc,char** argv){
  std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
  std::unique_ptr<juce::AudioProcessorEditor> editor(processor->createEditor());
  if(!editor)return 1;
+ if(argc==3&&juce::String(argv[1])=="--physical-audio-reference")return bassPhysicalReferenceQA(juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(argv[2])))?0:21;
  if(argc==3&&juce::String(argv[1])=="--physical-midi-reference"){
   const auto bytes=styleMidiProfileBytesQA(*editor);
   const auto out=juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(argv[2]));

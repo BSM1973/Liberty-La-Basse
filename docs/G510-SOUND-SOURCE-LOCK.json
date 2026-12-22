@@ -1,0 +1,980 @@
+{
+  "schema": 1,
+  "baseline_commit": "36742ccdac79239f1581cb826b9d1e149f83775e",
+  "baseline_run": 51117266675,
+  "physical_approval": false,
+  "allowed_baseline_edits": [
+    ".github/workflows/build.yml",
+    "tests/StyleUIQA.cpp"
+  ],
+  "files": {
+    ".gitignore": {
+      "sha": "1b71ba5539fd4a78df4fa2fce1efe36ed65d1224",
+      "mode": "100644"
+    },
+    "Assets/README.md": {
+      "sha": "55878281bae2dd3c3240835f0c9fdab4efc454d7",
+      "mode": "100644"
+    },
+    "Assets/StyleArtwork.png": {
+      "sha": "9c5b85e351cd9c425463fc398e6d8c9cd8d3b9d9",
+      "mode": "100644"
+    },
+    "CMakeLists.txt": {
+      "sha": "77a4aca02f6d3e81589b99e108ae9298b19c8661",
+      "mode": "100644"
+    },
+    "README.md": {
+      "sha": "05b05bfce29cc6e4263e105903f434b67b705678",
+      "mode": "100644"
+    },
+    "Source/AudioTrackerArticulationEvidence.h": {
+      "sha": "289ee7ccd0e0d9ef2a01bfd8aac6cfae516634e5",
+      "mode": "100644"
+    },
+    "Source/AudioTrackerFusionEvidence.h": {
+      "sha": "12a94362d2775c225abbf3e05c8d8b6e470a2620",
+      "mode": "100644"
+    },
+    "Source/AudioTrackerLegatoEvidence.h": {
+      "sha": "d166b3c351eed84a949f4513987fb4ac164b5e3d",
+      "mode": "100644"
+    },
+    "Source/AudioTrackerOriginEvidence.h": {
+      "sha": "09298a0e871d70ae8f0f5d625757dc13a3523eae",
+      "mode": "100644"
+    },
+    "Source/AudioTrackerPianoRoll.h": {
+      "sha": "ab49890e0d1529c2426cd26edb0473f9f3ef3f76",
+      "mode": "100644"
+    },
+    "Source/AudioTrackerQuietPartition.h": {
+      "sha": "aa5c38396353314f9ee3b65aabff3b4e965612a2",
+      "mode": "100644"
+    },
+    "Source/AudioTrackerReattackEvidence.h": {
+      "sha": "515e152063f7b70dadef77b8acea988e4b3dcdd7",
+      "mode": "100644"
+    },
+    "Source/AudioTrackerSlideEvidence.h": {
+      "sha": "9a7db7d73eff4a5a804140051d5c462023584e2b",
+      "mode": "100644"
+    },
+    "Source/AudioTrackerTimeline.h": {
+      "sha": "28df3707219cc11ea71017b60a440ed63ff9909a",
+      "mode": "100644"
+    },
+    "Source/AudioTrackerUnpitchedEvidence.h": {
+      "sha": "084ac5c836c643d0707ce021d04873659011c818",
+      "mode": "100644"
+    },
+    "Source/BassArticulationPlan.h": {
+      "sha": "bd7a986271dbbf916996d55c571aa84e56e89c91",
+      "mode": "100644"
+    },
+    "Source/BassMixerEngine.h": {
+      "sha": "d0aeac0cfa8707cfdd4b81d2e1ef11a1ce7681cd",
+      "mode": "100644"
+    },
+    "Source/BassSoundEngine.h": {
+      "sha": "1706005d90b3c8290a7b39ff8a6a53e9228afcce",
+      "mode": "100644"
+    },
+    "Source/BassToneEngine.h": {
+      "sha": "619f1f878debf99ce54550039693b8c5bf8b5669",
+      "mode": "100644"
+    },
+    "Source/PianoRollMidiExport.h": {
+      "sha": "0686c0e27126ed152df0011ab4b3ef82a799d695",
+      "mode": "100644"
+    },
+    "Source/Plugin.cpp": {
+      "sha": "bc4b12233f0d7fad3ed65813b49541946b5dcc06",
+      "mode": "100644"
+    },
+    "Source/RealtimeMidi.h": {
+      "sha": "0e80080a39ba5f28363acf69836b8a0853c78045",
+      "mode": "100644"
+    },
+    "docs/G410-PHYSICAL-MIDI-RC.md": {
+      "sha": "bc07aa17422194e85321838186003f7f3a1d7b0c",
+      "mode": "100644"
+    },
+    "docs/G411-MIDI-GOLD-MASTER.md": {
+      "sha": "347c24aec5c34b8a8f7b12ce8abac9b1b2f64061",
+      "mode": "100644"
+    },
+    "docs/G411-MIDI-SOURCE-LOCK.json": {
+      "sha": "4be5db439caa8ccd6fd9cf604464c6b54e9e982e",
+      "mode": "100644"
+    },
+    "docs/G45-PIANO-ROLL-MIDI.md": {
+      "sha": "712ddf50f10a5aa9caeca4a8120ce960879e234f",
+      "mode": "100644"
+    },
+    "docs/G46-MIDI-AUTOMATION.md": {
+      "sha": "2f54d145f1a23c489975b751daad11ddb77ca689",
+      "mode": "100644"
+    },
+    "docs/G47-REALTIME-MIDI.md": {
+      "sha": "27b4dd772d6bb2d92c72f3369cdff24ee7a46dec",
+      "mode": "100644"
+    },
+    "docs/G48-MIDI-PROFILE-PERSISTENCE.md": {
+      "sha": "93c4b1f995f83c09210c5a3fcec460985ec55c62",
+      "mode": "100644"
+    },
+    "docs/G49-MIDI-FINAL-LOCK-HOST.md": {
+      "sha": "8b4b968ce4886aaf1a8c05565c9dd18283856230",
+      "mode": "100644"
+    },
+    "docs/G51-BASS-SOUND-ENGINE.md": {
+      "sha": "b450de0acd80f2d23e6ca183f3ed086223998526",
+      "mode": "100644"
+    },
+    "docs/G52-MULTISAMPLE-ENGINE.md": {
+      "sha": "83fc82a79b5eb6c431fef9b8cdb0f414ba977ab0",
+      "mode": "100644"
+    },
+    "docs/G53-ARTICULATION-SAMPLE-ENGINE.md": {
+      "sha": "2058f3c9501751c18d6560a8cec812773aec39f3",
+      "mode": "100644"
+    },
+    "docs/G54-SLAP-POP-MUTED-SAMPLE-ENGINE.md": {
+      "sha": "7e7e14eb789cf8467cbd94f64b63da8f146b0d66",
+      "mode": "100644"
+    },
+    "docs/G55-LEGATO-TRANSITION-SAMPLE-ENGINE.md": {
+      "sha": "edb1e2b23dec407ad73abff1600158f0adedb78b",
+      "mode": "100644"
+    },
+    "docs/G56-VIBRATO-BEND-HARMONICS-SAMPLE-ENGINE.md": {
+      "sha": "7689739f01328e2eded0a501526f9b7ffe32ff71",
+      "mode": "100644"
+    },
+    "docs/G57-RELEASE-STRING-FRET-NOISE-ENGINE.md": {
+      "sha": "413e33ea046623c85b9a3a254017a372f709714a",
+      "mode": "100644"
+    },
+    "docs/G58-BASS-AMP-CABINET-TONE-ENGINE.md": {
+      "sha": "549c03b5b8a6c4172c5bb30f4ef7a49c3c92797e",
+      "mode": "100644"
+    },
+    "docs/G59-BASS-MIXER-FX-ROUTING.md": {
+      "sha": "dfe6dddcdd35ddec8f93aebade4d55fac6945118",
+      "mode": "100644"
+    },
+    "docs/ROADMAP.md": {
+      "sha": "636bdaa89ed8af7caf3db4b8529ad080505e19fa",
+      "mode": "100644"
+    },
+    "docs/UI-REFERENCE.md": {
+      "sha": "759717f842a70dcd87a12b938a5791d34573b7c6",
+      "mode": "100644"
+    },
+    "docs/di-baseline-addendum.md": {
+      "sha": "91c8e9bbb7510122f4b999d24c8db05e92879d8f",
+      "mode": "100644"
+    },
+    "docs/g4-performed-articulation-manifest.template.json": {
+      "sha": "e368eb3a0bb7c666df5c47d59e286aeead93562d",
+      "mode": "100644"
+    },
+    "docs/qa-g3-articulation-evidence.md": {
+      "sha": "769177823c003ce2b4238a4210a63d02c705db3e",
+      "mode": "100644"
+    },
+    "docs/qa-g4-performed-articulation.md": {
+      "sha": "0692192ba2d8348ebab8353ac2e62856d38b149e",
+      "mode": "100644"
+    },
+    "docs/qa-g42-midi-expression.md": {
+      "sha": "e5026f45620e5f60ea45188a143d3a5d1d774083",
+      "mode": "100644"
+    },
+    "docs/qa-g43-articulation-mapping.md": {
+      "sha": "67da3a7ce98bea3541f0ac15f201b563272347d1",
+      "mode": "100644"
+    },
+    "docs/qa-g44-midi-humanization.md": {
+      "sha": "df82a21d97911a7effdc71e23e6bb56e762373da",
+      "mode": "100644"
+    },
+    "docs/qa-global-sub10-master-consolidation.md": {
+      "sha": "b105a1f7142c203f501365985e599b0e8fbc3529",
+      "mode": "100644"
+    },
+    "docs/qa-sub10-absolute-precision.md": {
+      "sha": "d1b199f62278a157518b0e58a580017fd8794a3a",
+      "mode": "100644"
+    },
+    "docs/v0.1.2.1.md": {
+      "sha": "372c0ea9cfd2e1485426e5538fff4195e2bea6c2",
+      "mode": "100644"
+    },
+    "docs/v0.1.2.10.md": {
+      "sha": "d05feb6e7ba96effa40b280a373b6db40fedd408",
+      "mode": "100644"
+    },
+    "docs/v0.1.2.11.md": {
+      "sha": "af220d1e8d59708fabf1270b6b9ec3c63edeb837",
+      "mode": "100644"
+    },
+    "docs/v0.1.2.12.md": {
+      "sha": "134f618d8ee1a0deed092114abbc3c87bb1d41f4",
+      "mode": "100644"
+    },
+    "docs/v0.1.2.13.md": {
+      "sha": "6904be7f3df41994449983bfae83002dd90a7903",
+      "mode": "100644"
+    },
+    "docs/v0.1.2.14.md": {
+      "sha": "87df259fe7e72c036c8931d4a0b1edc306eceb56",
+      "mode": "100644"
+    },
+    "docs/v0.1.2.15.md": {
+      "sha": "bfe0b148a3a2fb359f3a0ea122d3afd2ec927932",
+      "mode": "100644"
+    },
+    "docs/v0.1.2.16.md": {
+      "sha": "3427ba617b8de8ab36664af467bc1f33cec97194",
+      "mode": "100644"
+    },
+    "docs/v0.1.2.17.md": {
+      "sha": "2ac00d1f2ccb2ed38354cfb46682dcc9ae7a37e7",
+      "mode": "100644"
+    },
+    "docs/v0.1.2.18.md": {
+      "sha": "7fe40532a145fda424a65cab989ed75c365a3779",
+      "mode": "100644"
+    },
+    "docs/v0.1.2.19.md": {
+      "sha": "b5c1ac28a6ea56385ef9b5e63739925fae030f5d",
+      "mode": "100644"
+    },
+    "docs/v0.1.2.2.md": {
+      "sha": "bafd39d5bf9233afd28e432cb562722fac8d3d23",
+      "mode": "100644"
+    },
+    "docs/v0.1.2.3.md": {
+      "sha": "98ad553e66ebe8aee7042992220b145da815bea1",
+      "mode": "100644"
+    },
+    "docs/v0.1.2.4.md": {
+      "sha": "9468abe37ad953e5dd0c3d41aa2cae8c5a45993a",
+      "mode": "100644"
+    },
+    "docs/v0.1.2.5.md": {
+      "sha": "0ddf5062823f3069a3c52d422f958be08bba9067",
+      "mode": "100644"
+    },
+    "docs/v0.1.2.6.md": {
+      "sha": "35c80c4fe138c88523ca03a4f2a7dc7b9cca03e7",
+      "mode": "100644"
+    },
+    "docs/v0.1.2.7.md": {
+      "sha": "07a9a7344d72a48ac203cc0ade7089a67e341010",
+      "mode": "100644"
+    },
+    "docs/v0.1.2.8.md": {
+      "sha": "8aa12a2a2a7f05ccd808e2900ddd791545963fa3",
+      "mode": "100644"
+    },
+    "docs/v0.1.2.9.md": {
+      "sha": "98664fc2eace56dff2f8c9f0f083c6ba326c729b",
+      "mode": "100644"
+    },
+    "docs/v0.1.2.md": {
+      "sha": "3720e30aa42c565ef80222c6e281b3ce2b33115f",
+      "mode": "100644"
+    },
+    "docs/v0.1.3.0.md": {
+      "sha": "28e359aed6c1d46e2b01a0439474efc442cfcf41",
+      "mode": "100644"
+    },
+    "docs/v0.1.3.1.md": {
+      "sha": "e8a46b5ade9d7af0a72002cbdd7c9a4ed8f49fda",
+      "mode": "100644"
+    },
+    "docs/v0.1.3.2.md": {
+      "sha": "994eca62ba9af87a3c6514aa982e83883d4f4c91",
+      "mode": "100644"
+    },
+    "docs/v0.1.3.3.md": {
+      "sha": "e7fd66cd626c8b83dacce12c588cf7ee645111e0",
+      "mode": "100644"
+    },
+    "docs/v0.1.4.0.md": {
+      "sha": "41b52a4a6b815aafbc8df2e2aeaf556178bf07b3",
+      "mode": "100644"
+    },
+    "docs/v0.1.4.1.md": {
+      "sha": "12ae82caf845c9779b58bb93ce628b9bcb0de50f",
+      "mode": "100644"
+    },
+    "docs/v0.1.4.2.md": {
+      "sha": "a5d6bfdc470b77fe90e4f3e7c06b69ef699513ca",
+      "mode": "100644"
+    },
+    "docs/v0.1.4.3.md": {
+      "sha": "d15f4344a4c223b514928d78e0dc0069401ef1f7",
+      "mode": "100644"
+    },
+    "docs/v0.1.4.4.md": {
+      "sha": "3e8638ace12dad97e98e998a602ce1ffa22771ce",
+      "mode": "100644"
+    },
+    "docs/v0.1.5.0.md": {
+      "sha": "e39c202cb5473be3a6b1d2eeb03d7222c92e3bb0",
+      "mode": "100644"
+    },
+    "docs/v0.1.5.1.md": {
+      "sha": "7b9b711da2e517de5ae751458e474ac412512ca3",
+      "mode": "100644"
+    },
+    "docs/v0.1.5.2.md": {
+      "sha": "bb6d13c7429996eec6f5af1c90a0f2b931261023",
+      "mode": "100644"
+    },
+    "docs/v0.1.5.3.md": {
+      "sha": "cacfbd445a697e4e90b396db36de93867441c42d",
+      "mode": "100644"
+    },
+    "docs/v0.1.5.4.md": {
+      "sha": "36748dad40a473b96e0f186b69e02429516f6981",
+      "mode": "100644"
+    },
+    "docs/v0.1.6.0.md": {
+      "sha": "69011fd22ad51c592ca738d2dd9abaca6712ce38",
+      "mode": "100644"
+    },
+    "docs/v0.1.6.1.md": {
+      "sha": "fea831df9e9a1f55b21ed0246ec7eb8b488a1a7a",
+      "mode": "100644"
+    },
+    "docs/v0.1.6.10.md": {
+      "sha": "dcf5ab8f7a5b880e68252e472d045a7a4d22d227",
+      "mode": "100644"
+    },
+    "docs/v0.1.6.11.md": {
+      "sha": "46b88f5817e0a869c2606cf4d263475d0f28262c",
+      "mode": "100644"
+    },
+    "docs/v0.1.6.12.md": {
+      "sha": "55eb2f20f7f252c05032e90edc5f19f6985395f5",
+      "mode": "100644"
+    },
+    "docs/v0.1.6.13.md": {
+      "sha": "ea55cd1d10caf88e38bbaabbb88e3fd4e36313ef",
+      "mode": "100644"
+    },
+    "docs/v0.1.6.2.md": {
+      "sha": "16e031b4be5baca352b3f00f527067e36bbaf5d6",
+      "mode": "100644"
+    },
+    "docs/v0.1.6.3.md": {
+      "sha": "06048fd59dcca4df4cb4c053f3bc6be488418d17",
+      "mode": "100644"
+    },
+    "docs/v0.1.6.4.md": {
+      "sha": "f710b2c57c5c4d814e0905936f2f2f8bb872e92f",
+      "mode": "100644"
+    },
+    "docs/v0.1.6.5.md": {
+      "sha": "98cccafff2bb97ede96e999a30768f431b55f067",
+      "mode": "100644"
+    },
+    "docs/v0.1.6.6.md": {
+      "sha": "f09c1b054961106529eefad7da780077bdca7cea",
+      "mode": "100644"
+    },
+    "docs/v0.1.6.7.md": {
+      "sha": "fe557509e31b25ee128e361ddefb2dbd6e9bd775",
+      "mode": "100644"
+    },
+    "docs/v0.1.6.8.md": {
+      "sha": "ccaff8fdea46e7e91ebcaea4ebdc5da28aa0464e",
+      "mode": "100644"
+    },
+    "docs/v0.1.6.9.md": {
+      "sha": "bb07b4df9fbdb5e9664dba28bed5d201a5734e9d",
+      "mode": "100644"
+    },
+    "scripts/bass_articulation_sources.json": {
+      "sha": "7b708f7408494835dbb400a6bfaba3f2f363832e",
+      "mode": "100644"
+    },
+    "scripts/bass_multisample_sources.json": {
+      "sha": "aab9f833420233c7373df5ca662bf8ba98c200ce",
+      "mode": "100644"
+    },
+    "scripts/bass_muted_sources.json": {
+      "sha": "ae4cb4e6654d47e5f27209c89122edf4220adbc4",
+      "mode": "100644"
+    },
+    "scripts/bass_noise_sources.json": {
+      "sha": "594a1a8dfd91e0b5c52779a3edbe2c85170ca857",
+      "mode": "100644"
+    },
+    "scripts/prepare_bass_articulation.py": {
+      "sha": "23ef259bd5b41f4c709e5e4afcb6cda9290105e9",
+      "mode": "100644"
+    },
+    "scripts/prepare_bass_factory.py": {
+      "sha": "7cd054566fbae994a0b1aaabff59433aa53e8f00",
+      "mode": "100644"
+    },
+    "scripts/prepare_bass_harmonics.py": {
+      "sha": "60a158ba26832b4cfc26baa02377bcbd8cc90575",
+      "mode": "100644"
+    },
+    "scripts/prepare_bass_multisample.py": {
+      "sha": "b50ff67f3af9a2c632b0fe31f2f0b6a00bdefb5c",
+      "mode": "100644"
+    },
+    "scripts/prepare_bass_noise.py": {
+      "sha": "2c2d93d38b4b87c99f038754a747909abd17cd09",
+      "mode": "100644"
+    },
+    "scripts/prepare_bass_performance.py": {
+      "sha": "41aea0bbdc86613fa138d5d8a085bfd63fbdbee4",
+      "mode": "100644"
+    },
+    "tests/ArticulationEvidenceQA.cpp": {
+      "sha": "37bcf93f8ddfebd55a54e0f5952ab3e9f24b2d62",
+      "mode": "100644"
+    },
+    "tests/ArticulationFusionQA.cpp": {
+      "sha": "2da138a58102eb6d6c0b31d4df2711f0f73bc1e4",
+      "mode": "100644"
+    },
+    "tests/ArticulationLegatoQA.cpp": {
+      "sha": "a675306e6131aad38aaeb1b2ed0e386361765156",
+      "mode": "100644"
+    },
+    "tests/ArticulationMixedPhraseQA.cpp": {
+      "sha": "8bb5341b67a444c24604ddf4dc8647797a368364",
+      "mode": "100644"
+    },
+    "tests/ArticulationNegativeQA.cpp": {
+      "sha": "048eb46b1aa8df44cea0143d7f2faa0b78aa534c",
+      "mode": "100644"
+    },
+    "tests/ArticulationOriginQA.cpp": {
+      "sha": "1384c9c1831fe93d3efe2c12ec14a58c905eee2f",
+      "mode": "100644"
+    },
+    "tests/ArticulationQuietPartitionQA.cpp": {
+      "sha": "dffe706fdb446738627515e3946a5ac019285dea",
+      "mode": "100644"
+    },
+    "tests/ArticulationReattackQA.cpp": {
+      "sha": "df930f9130dbe8c3db1c5a20b2981cfde048848d",
+      "mode": "100644"
+    },
+    "tests/ArticulationSlideQA.cpp": {
+      "sha": "1963946737557c5d76cf6754813b03eedcd0f996",
+      "mode": "100644"
+    },
+    "tests/ArticulationTimbreQA.cpp": {
+      "sha": "46937a2d1939079a4332dbbfb2f840e6725a9180",
+      "mode": "100644"
+    },
+    "tests/ArticulationUnpitchedQA.cpp": {
+      "sha": "de9d901d42a842e0724bd9696c75a036cbd65659",
+      "mode": "100644"
+    },
+    "tests/BassArticulationQA.cpp": {
+      "sha": "f642de4a8fbb82cc29cdbe9cb0c0a9be9b59be99",
+      "mode": "100644"
+    },
+    "tests/BassExpressionQA.cpp": {
+      "sha": "f4a4fd15917150bd7ec1b87f5649ab88f3dacad1",
+      "mode": "100644"
+    },
+    "tests/BassMixerQA.cpp": {
+      "sha": "96b35b2e238965e67e50c1a8663991ce9007bee4",
+      "mode": "100644"
+    },
+    "tests/BassMultisampleQA.cpp": {
+      "sha": "9cfa5de7bde9296100a6af49f2221115b5030a04",
+      "mode": "100644"
+    },
+    "tests/BassNoiseQA.cpp": {
+      "sha": "da86b36ff6c0f6bdc13bf03f820039f832ed0340",
+      "mode": "100644"
+    },
+    "tests/BassPerformanceQA.cpp": {
+      "sha": "f2421cdfa7dd286ffb5dd6d05ff499143765ffd9",
+      "mode": "100644"
+    },
+    "tests/BassSoundEngineQA.cpp": {
+      "sha": "824462f9b8a0821550c67625cf04f14c8cb39ed4",
+      "mode": "100644"
+    },
+    "tests/BassToneQA.cpp": {
+      "sha": "3d78e5326840267e37755d3ad9b4826e2db90c8e",
+      "mode": "100644"
+    },
+    "tests/BassTransitionQA.cpp": {
+      "sha": "31ef21c9f9776e76a973cd094f6b52b4718d61f5",
+      "mode": "100644"
+    },
+    "tests/MidiFinalLockQA.cpp": {
+      "sha": "4a8a30f5163fe52e2a4203d4b61c100d4d1228b7",
+      "mode": "100644"
+    },
+    "tests/PianoRollGestures.h": {
+      "sha": "973c920ffc4eb1776aa7fcd6e705fb0cd02a0c1f",
+      "mode": "100644"
+    },
+    "tests/PianoRollMidiExportQA.cpp": {
+      "sha": "b40948c23a40af6360cee45899b27c6dc38141c9",
+      "mode": "100644"
+    },
+    "tests/RealtimeMidiQA.cpp": {
+      "sha": "639d9f4bf65911fb00652b050548a056c5b33a1d",
+      "mode": "100644"
+    },
+    "tests/Sub10TimelineQA.cpp": {
+      "sha": "7eb5e32e62f9b2b7cc562cfa76212d15dd7b29ef",
+      "mode": "100644"
+    },
+    "tests/Vst3BinaryHostQA.cpp": {
+      "sha": "7c262f3e4013c0d262cdd5b44af2b3f630e2e83e",
+      "mode": "100644"
+    },
+    "tests/au_bundle_check.py": {
+      "sha": "15556eb480c65e23411f81536391050d893d8d69",
+      "mode": "100644"
+    },
+    "tests/di-articulation-qualification-manifest.template.json": {
+      "sha": "306f83122daf14d32cb8bbdee0c32a99823d1247",
+      "mode": "100644"
+    },
+    "tests/di-heldout-sources.json": {
+      "sha": "aa71cc6a9c19d19f817d8173018849c5044a10dc",
+      "mode": "100644"
+    },
+    "tests/di-independent-manifest.template.json": {
+      "sha": "501327d0ec65ffe75cf5a43c76f7c21aeea42bae",
+      "mode": "100644"
+    },
+    "tests/di-isolated-bass-vi.json": {
+      "sha": "e335405d65059d8dee7cbd544626f0920d4e9bc9",
+      "mode": "100644"
+    },
+    "tests/di-isolated-five-string.json": {
+      "sha": "e798829e0ace3bc4645fb71f60ee995a990d3fb9",
+      "mode": "100644"
+    },
+    "tests/di-isolated-reference.json": {
+      "sha": "09acbd3461bdb54df84d2be90728d06f30620d32",
+      "mode": "100644"
+    },
+    "tests/di-manifest.example.json": {
+      "sha": "95e3eb11d1c6144db8011b00f5a4eef22ff987f8",
+      "mode": "100644"
+    },
+    "tests/di-performed-manifest.template.json": {
+      "sha": "7c8a9594350fc00567b7dcc2247b9b1c0f80f939",
+      "mode": "100644"
+    },
+    "tests/di_articulation_acquire.py": {
+      "sha": "0629006cb97c27405106f81164fa5553bee087b5",
+      "mode": "100644"
+    },
+    "tests/di_articulation_compare.py": {
+      "sha": "ec6a8dbe71d6c12e0665ba7534d9fd590d4037b5",
+      "mode": "100644"
+    },
+    "tests/di_articulation_dynamic.py": {
+      "sha": "02675a561dac25c51cc306a7d9608b20bd4872e9",
+      "mode": "100644"
+    },
+    "tests/di_articulation_final_lock.py": {
+      "sha": "cdb4284bd9b8cb31bbfe9de38493f6998998225d",
+      "mode": "100644"
+    },
+    "tests/di_articulation_ghost_adaptive.py": {
+      "sha": "0598bb5a247ace58c4b8e581aedc0a5bfe410d90",
+      "mode": "100644"
+    },
+    "tests/di_articulation_ghost_context.py": {
+      "sha": "f1283acd4401d7169a890a1f606b2a820c6cccdd",
+      "mode": "100644"
+    },
+    "tests/di_articulation_ghost_finger.py": {
+      "sha": "21594d534016dd0866e11ae9d8895c238fdb070e",
+      "mode": "100644"
+    },
+    "tests/di_articulation_ghost_investigation.py": {
+      "sha": "6e1b5aa9a62709770994cfa0c8a7b31204f679e5",
+      "mode": "100644"
+    },
+    "tests/di_articulation_ghost_multi.py": {
+      "sha": "135830fd6f73e623301b5ddeb0f1fcb5b01b1c3c",
+      "mode": "100644"
+    },
+    "tests/di_articulation_ghost_spectral.py": {
+      "sha": "10bacfdd8e76d18cc94e3d460e8c4a46fe835ca2",
+      "mode": "100644"
+    },
+    "tests/di_articulation_independent.py": {
+      "sha": "eb132aa9088c9271fb3a3a5edb41240e235da7b4",
+      "mode": "100644"
+    },
+    "tests/di_articulation_legato_dc.py": {
+      "sha": "cef99a8cb52315fda8bf276fdeeff3b3d2827fdb",
+      "mode": "100644"
+    },
+    "tests/di_articulation_low_legato.py": {
+      "sha": "122c09d397e767762a4da7376e39893b61a719d1",
+      "mode": "100644"
+    },
+    "tests/di_articulation_low_register.py": {
+      "sha": "003f312329a3add4534a187852f55adf6e87db2b",
+      "mode": "100644"
+    },
+    "tests/di_articulation_low_slide.py": {
+      "sha": "b196e843af353f7b94f9fb31298f9e10b2724fa3",
+      "mode": "100644"
+    },
+    "tests/di_articulation_mapping.py": {
+      "sha": "9e22e81941f47ad17eb79607ca4686785c9aa87c",
+      "mode": "100644"
+    },
+    "tests/di_articulation_mixed_compare.py": {
+      "sha": "0cc77f8a48b557db5b47c9bc7ea2b7404adbd301",
+      "mode": "100644"
+    },
+    "tests/di_articulation_mixed_native.py": {
+      "sha": "fdacb6a981d282d5d187d9bb61059804d475776e",
+      "mode": "100644"
+    },
+    "tests/di_articulation_negative.py": {
+      "sha": "c6bf11c4cb8680e0a21283641048fbb25e437ff3",
+      "mode": "100644"
+    },
+    "tests/di_articulation_origin.py": {
+      "sha": "729bac3b703c10e67b99facfd686f66d2c15939d",
+      "mode": "100644"
+    },
+    "tests/di_articulation_performed.py": {
+      "sha": "8978cfe3a409a83ee15ae3edb82ef0193f7fd637",
+      "mode": "100644"
+    },
+    "tests/di_articulation_public_recorded.py": {
+      "sha": "2e97563e810a296a119d493f445098c362f0349e",
+      "mode": "100644"
+    },
+    "tests/di_articulation_qualification.py": {
+      "sha": "24177e9bcba08b6e1da5234f83073e59dfe0a796",
+      "mode": "100644"
+    },
+    "tests/di_articulation_qualification_bridge.py": {
+      "sha": "6a1d19f0f6a0029ebdeeea6708e55c6a5e19c73a",
+      "mode": "100644"
+    },
+    "tests/di_articulation_reattack_dc.py": {
+      "sha": "51161544ec68b7c50beb7be30408b3190f779b79",
+      "mode": "100644"
+    },
+    "tests/di_articulation_register.py": {
+      "sha": "df36680c181526cc570b1b69a8475fc81708b428",
+      "mode": "100644"
+    },
+    "tests/di_articulation_timbre.py": {
+      "sha": "7bfbcf767bfef8aa7c152f52aa0958838c2b3f3b",
+      "mode": "100644"
+    },
+    "tests/di_articulation_translated.py": {
+      "sha": "8642490f1b0de0f1423d9f15593a14325a9c7e31",
+      "mode": "100644"
+    },
+    "tests/di_articulation_unpitched_dc.py": {
+      "sha": "31722d08d753bceae55988f8bae6dde6b9b23801",
+      "mode": "100644"
+    },
+    "tests/di_articulation_vibrato_timbre.py": {
+      "sha": "e9422a89ef7dce6ed7db265b5c742b03c7380876",
+      "mode": "100644"
+    },
+    "tests/di_attack_experiment.py": {
+      "sha": "1e14004a21e68ac118aed2fde2377f02e9331ae5",
+      "mode": "100644"
+    },
+    "tests/di_benchmark.py": {
+      "sha": "a05243228d6bb4db4e13a03669c4f2b0ebe26650",
+      "mode": "100644"
+    },
+    "tests/di_controlled_phrases.py": {
+      "sha": "4504e7218e7ba3d89b763563dc30adaa6164e0a7",
+      "mode": "100644"
+    },
+    "tests/di_default_import.py": {
+      "sha": "12b9a4c98951cfcfc29e4c4a13d044356449409a",
+      "mode": "100644"
+    },
+    "tests/di_fusion_origin.py": {
+      "sha": "faac3951a5467e07f0bbe22bd34e11e07c6788ed",
+      "mode": "100644"
+    },
+    "tests/di_heldout_phrases.py": {
+      "sha": "357cdde740abb236c4ebe36286e1b6a0a776e34a",
+      "mode": "100644"
+    },
+    "tests/di_isolated_reference.py": {
+      "sha": "cd0cb04a01225ff3fec95e1c77a98a47c09b0db6",
+      "mode": "100644"
+    },
+    "tests/di_legato_origin.py": {
+      "sha": "ace49ba1070c60034c77566b851e91ae926af0c5",
+      "mode": "100644"
+    },
+    "tests/di_midi_expression.py": {
+      "sha": "993e302b2cfd430fe2a85810a1641fc932367673",
+      "mode": "100644"
+    },
+    "tests/di_midi_humanization.py": {
+      "sha": "e4547a4601dc12464dd930adf14d17bbe261a72e",
+      "mode": "100644"
+    },
+    "tests/di_package_qa.py": {
+      "sha": "f82fe2dbed23c9f577a44937708f79fec6fa3cc9",
+      "mode": "100644"
+    },
+    "tests/di_performed_compare.py": {
+      "sha": "fd73beb0c58c591fd22ed433986645f455193471",
+      "mode": "100644"
+    },
+    "tests/di_performed_local.py": {
+      "sha": "22de1e7db1e1ecdc0452dbc0cff6b4a3a4ad3c65",
+      "mode": "100644"
+    },
+    "tests/di_performed_native_smoke.py": {
+      "sha": "f4d684bd1e1ef7e46f3f026cbe878665b3922e74",
+      "mode": "100644"
+    },
+    "tests/di_reattack_origin.py": {
+      "sha": "9e062b97a7b02775dc484c4e6445126dcc915c2e",
+      "mode": "100644"
+    },
+    "tests/di_report_summary.py": {
+      "sha": "0928a199989995a14b225b84e128c9d5a9faa1d3",
+      "mode": "100644"
+    },
+    "tests/di_resolution_stress.py": {
+      "sha": "69b1e88240316517cdec9736a969f6633dfd9eaf",
+      "mode": "100644"
+    },
+    "tests/di_slide_origin.py": {
+      "sha": "0aaa875365288b60d0629427414e255843b35344",
+      "mode": "100644"
+    },
+    "tests/di_spectral_reference.py": {
+      "sha": "2a20c9586789fbf03fc12d2d745920d0d7b102c4",
+      "mode": "100644"
+    },
+    "tests/di_sub10_timeline.py": {
+      "sha": "152f122efd469ad65f4599a7cd930221093bfccf",
+      "mode": "100644"
+    },
+    "tests/di_unpitched_origin.py": {
+      "sha": "8805a2017674bd62e325636148e5ce57e34af0ad",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-fashionbass-di/.gitattributes": {
+      "sha": "d016126fc411fd1cee0309bb68994eae81c2cc53",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-fashionbass-di/NOTICE.md": {
+      "sha": "37b8d16e8d6106965d591cb2da0d7f16d5f7a333",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-fashionbass-di/manifest.json": {
+      "sha": "0d50b5202a41a67d41aee336253989c485f89990",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-fashionbass-di/noise_fingeringc_rr1.wav": {
+      "sha": "1c0dd4f682b2424893cf9c88369f079b10085335",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-fashionbass-di/noise_fingeringc_rr3.wav": {
+      "sha": "1781b72564a38e786dc835e5b98e434cea3b9d05",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-fashionbass-di/noise_fingeringg_rr2.wav": {
+      "sha": "ac8259ffbc30b1dd4c705c4f59feb9d1c7551c0b",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-fashionbass-di/noise_muteda_rr4.wav": {
+      "sha": "afc9eecb431ab32ea2af07531165b61243ba5afd",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-fashionbass-di/noise_mutedc_rr1.wav": {
+      "sha": "c9e47c1b2ecdc80558488fc548c9186cb96f8183",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-fashionbass-di/noise_mutedd_rr3.wav": {
+      "sha": "4d58ddf84bc2d121abc7890889ab6d81fb09a164",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-fashionbass-di/noise_mutedg_rr2.wav": {
+      "sha": "4a9717dafa25439bfd76e295fbf878b6d0cc5435",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-fashionbass-di/noise_mutedstrumdown_rr1.wav": {
+      "sha": "4e7dfb268fcb6f30941ff75722c1db6b85758447",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-public-cc0/.gitattributes": {
+      "sha": "70b7ca59cb95b405138bfaed5187864614c1324c",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-public-cc0/NOTICE.md": {
+      "sha": "bc2b0f1c7f9955b74df26fd5aaac3de77d3001fa",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-public-cc0/darkblack_b1_ghost_p_rr3.wav": {
+      "sha": "6b64e696030bf3bf4131e84dfc37b7b728a49245",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-public-cc0/darkblack_e2_ghost_f_rr1.wav": {
+      "sha": "3bf2944ebafc1b7763e0d82cd97b5e052793cb25",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-public-cc0/e2_f_rr2.wav": {
+      "sha": "9758d70e18f96004134dbebf141aff5ae0596603",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-public-cc0/e2_p_rr1.wav": {
+      "sha": "419bcedb1b61a721365fde6afeecb7615f526781",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-public-cc0/manifest.json": {
+      "sha": "74c58e575f92582a4d202c15f132020e5263ac49",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-public-cc0/scrape_1_rr1.wav": {
+      "sha": "4834f6de8e6ebeebce05ad96381ce14124164f0d",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-public-cc0/scrape_2_rr1.wav": {
+      "sha": "35d2dc9d4f7d8d4a74852bb81082c6ddee4ac63b",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-context/.gitattributes": {
+      "sha": "d016126fc411fd1cee0309bb68994eae81c2cc53",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-context/NOTICE.md": {
+      "sha": "e3f13c7f12a0983ee30d24c85106fcaa8a756e05",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-context/a1_f_rr1.wav": {
+      "sha": "2e579dd397f50c6714e3b658339f126e63753de6",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-context/c2_fff_rr2.wav": {
+      "sha": "8779bd309b7306a34c0d9b4cc968d3aa87b00e31",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-context/manifest.json": {
+      "sha": "97e65adc4424083fa43cea5cf7c83e0f494eb9bd",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-di/.gitattributes": {
+      "sha": "70b7ca59cb95b405138bfaed5187864614c1324c",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-di/NOTICE.md": {
+      "sha": "eedfef2d49626d0fdaf95d93a388f8b5fc14236b",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-di/manifest.json": {
+      "sha": "67c0d003215519b17f44c48ab7364493b99428f9",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-di/noise_fingering_rr1.wav": {
+      "sha": "10c644372883693fee94664662305361a56778b4",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-di/noise_fingering_rr3.wav": {
+      "sha": "9e886fcebde7895a0bf695e4411a90507f65e455",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-di/noise_muteda_rr1.wav": {
+      "sha": "0d48ba8acebdd9ec3de6358ca146a950f83584d2",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-di/noise_mutedc_rr2.wav": {
+      "sha": "4c40fa15df24696243de96c920855bc9f51a4bca",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-di/noise_mutedd_rr3.wav": {
+      "sha": "1e5b972178279f4a69ec20bfca477582fee00641",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-di/noise_mutedg_rr4.wav": {
+      "sha": "feed08fe2aeb1e868593cb3f44c0f6d28228cbd8",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-di/noise_mutedslap_rr5.wav": {
+      "sha": "bdeab330cbcb36a034f420fcbd59e8ceb464e98a",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-separation/.gitattributes": {
+      "sha": "70b7ca59cb95b405138bfaed5187864614c1324c",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-separation/NOTICE.md": {
+      "sha": "bc163be21a1221fd8723ba6cb7bbd98ac8379dcf",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-separation/manifest.json": {
+      "sha": "3db6464c6f394c6320e8bdb8428c0a7e5cd3b7da",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-separation/noise_fingering_rr2.wav": {
+      "sha": "b4b81245c5fbd5d1cacdc7e91aa91b0d451d315b",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-separation/noise_fingering_rr4.wav": {
+      "sha": "16e02064a37776ca7e290aa149a1a3ac585c49ee",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-separation/noise_fingering_rr5.wav": {
+      "sha": "a51210fd12187f2adc639438c59a960573c77d7b",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-separation/noise_muteda_rr2.wav": {
+      "sha": "d64e43ddf022e61cb1f6b15fd3da63e8963a948f",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-separation/noise_mutedc_rr3.wav": {
+      "sha": "0bf8b34c0c4616e8b87dccd2f3a887376fcfe642",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-separation/noise_mutedd_rr4.wav": {
+      "sha": "af16be642eb5b5d6af454494f7c845d2de323f02",
+      "mode": "100644"
+    },
+    "tests/fixtures/g41-swagbass-separation/noise_mutedg_rr5.wav": {
+      "sha": "ba1c6a7cdb9b4919f39a2d4c884377fccd627442",
+      "mode": "100644"
+    },
+    "tests/g3_articulation_final_lock.json": {
+      "sha": "ae78e282a53460bc477eaa4748f882db5acb8c7e",
+      "mode": "100644"
+    },
+    "tests/midi_gold_master.py": {
+      "sha": "0e4886378e48d3efaeaff34aad2d4464cfd8e749",
+      "mode": "100644"
+    },
+    "tests/midi_physical_qa.py": {
+      "sha": "b7b1211906837883f42c37d79a1516ce2196376a",
+      "mode": "100644"
+    }
+  }
+}
