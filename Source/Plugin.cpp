@@ -3,6 +3,7 @@
 #include "RealtimeMidi.h"
 #include "BassSoundEngine.h"
 #include "BassFactoryData.h"
+#include "BassMultisampleData.h"
 #include <array>
 #include <functional>
 #include <vector>
@@ -3820,11 +3821,11 @@ private:
   button(g,{709,894,33,34},"|<",false,[this]{beatPosition=0;});button(g,{748,894,33,34},u("■"),false,[this]{play=false;});
   button(g,{787,894,40,34},play?"II":u("▶"),play,[this]{play=!play;lastTick=juce::Time::getMillisecondCounterHiRes();});label(g,u("Aperçu visuel"),{930,895,160,32},12,muted);button(g,{885,894,34,34},u("↔"),loop,[this]{loop=!loop;});
   label(g,"SORTIE MASTER", {1248,890,125,25},10,muted,true);label(g,u("— dB"),{1376,890,61,25},11,muted,true);for(int i=0;i<18;++i){g.setColour(border);g.fillRect(1390.0f+i*6.2f,914.0f,4.0f,4.0f);g.fillRect(1390.0f+i*6.2f,920.0f,4.0f,4.0f);}
-  label(g,u("G5.1 · Yamaha RBX CC0 · doigts / médiator · lecture MIDI et clavier"),{20,939,850,19},11,muted);
+  label(g,u("G5.2 · Multisamples CC0 · 4 / 2 couches · 2 prises alternées"),{20,939,850,19},11,muted);
 #ifdef LIBERTY_AT_HYBRID_PREVIEW
   label(g,"HYBRID PREVIEW / v0.1.6.14",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
 #else
-  label(g,"FACTORY BANK / G5.1 / v0.1.6.15",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
+  label(g,"FACTORY BANK / G5.2 / v0.1.6.16",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
 #endif
  }
 };
@@ -3839,6 +3840,15 @@ const liberty::bass::Bank& factoryBassBank(){
             b.put(t?liberty::bass::Touch::pick:liberty::bass::Touch::finger,root,
                 liberty::bass::Sample::wav(data,bytes>0?std::size_t(bytes):0));
         }
+        for(int t=0;t<2;++t)for(int root:liberty::bass::Bank::roots){
+            auto touch=t?liberty::bass::Touch::pick:liberty::bass::Touch::finger;
+            for(int layer=0;layer<liberty::bass::Bank::layers(touch);++layer)for(int rr=0;rr<2;++rr){
+                auto key="ms_"+juce::String(t)+"_"+juce::String(root)+"_"+juce::String(layer)+"_"+juce::String(rr)+"_wav";
+                int bytes=0;const char* data=BassMultisampleData::getNamedResource(key.toRawUTF8(),bytes);
+                b.putMulti(touch,root,layer,rr,liberty::bass::Sample::wav(data,bytes>0?std::size_t(bytes):0));
+            }
+        }
+        b.sealMulti();
         return b;
     }();
     return bank;
@@ -3915,7 +3925,7 @@ private:
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new Processor(); }
 
 #ifdef STYLE_UI_QA
-bool styleBassFactoryQA(){return factoryBassBank().complete();}
+bool styleBassFactoryQA(){return factoryBassBank().complete()&&factoryBassBank().multisampleReady();}
 void styleBassAuditionQA(juce::AudioProcessorEditor& e){static_cast<FoundationEditor&>(e).qaBassAudition();}
 void setStyleQAState(juce::AudioProcessorEditor& e,int state){static_cast<FoundationEditor&>(e).qaState(state);}
 bool runStyleFretQA(juce::AudioProcessorEditor& e,juce::String& report){return static_cast<FoundationEditor&>(e).qaFret(report);}

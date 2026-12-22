@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(LibertyLaBasse VERSION 0.1.6.15 LANGUAGES C CXX)
+project(LibertyLaBasse VERSION 0.1.6.16 LANGUAGES C CXX)
 option(LIBERTY_AT_HYBRID_PREVIEW "Opt-in offline Audio Tracker hybrid preview; never enable for standard distribution" OFF)
 if(LIBERTY_AT_HYBRID_PREVIEW)
   message(STATUS "Audio Tracker experimental hybrid preview enabled (no short-note recovery)")
@@ -45,6 +45,23 @@ endif()
 juce_add_binary_data(BassFactorySamples HEADER_NAME BassFactoryData.h NAMESPACE BassFactoryData
   SOURCES ${BASS_FACTORY_SAMPLES} "${BASS_FACTORY_DIR}/LICENSE-finger.txt" "${BASS_FACTORY_DIR}/README-finger.txt" "${BASS_FACTORY_DIR}/README-pick.txt" "${BASS_FACTORY_DIR}/manifest.json")
 target_link_libraries(LaBasse PRIVATE BassFactorySamples)
+# G5.2: pinned distinct performed finger/pick velocity layers and round robins.
+set(BASS_MULTISAMPLE_DIR "${CMAKE_BINARY_DIR}/bass-multisample")
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/prepare_bass_multisample.py"
+  --out "${BASS_MULTISAMPLE_DIR}" --cache "${CMAKE_BINARY_DIR}/bass-multisample-cache"
+  RESULT_VARIABLE BASS_MULTISAMPLE_RESULT)
+if(NOT BASS_MULTISAMPLE_RESULT EQUAL 0)
+  message(FATAL_ERROR "G5.2 multisample bank not verified")
+endif()
+file(GLOB BASS_MULTISAMPLE_FILES CONFIGURE_DEPENDS "${BASS_MULTISAMPLE_DIR}/*.wav")
+list(LENGTH BASS_MULTISAMPLE_FILES BASS_MULTISAMPLE_COUNT)
+if(NOT BASS_MULTISAMPLE_COUNT EQUAL 96)
+  message(FATAL_ERROR "G5.2 bank must contain exactly 96 recordings")
+endif()
+juce_add_binary_data(BassMultisampleData HEADER_NAME BassMultisampleData.h NAMESPACE BassMultisampleData
+  SOURCES ${BASS_MULTISAMPLE_FILES} "${BASS_MULTISAMPLE_DIR}/LICENSE-multisample.txt" "${BASS_MULTISAMPLE_DIR}/manifest-multisample.json")
+target_link_libraries(LaBasse PRIVATE BassMultisampleData)
+
 
 
 # Embed the supplied instrument artwork only when it is present.
@@ -66,7 +83,7 @@ endif()
 juce_add_console_app(StyleUIQA PRODUCT_NAME "Style UI QA")
 target_sources(StyleUIQA PRIVATE tests/StyleUIQA.cpp Source/Plugin.cpp)
 target_compile_definitions(StyleUIQA PRIVATE STYLE_UI_QA=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
-target_link_libraries(StyleUIQA PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags BassFactorySamples)
+target_link_libraries(StyleUIQA PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags BassFactorySamples BassMultisampleData)
 if(LIBERTY_AT_HYBRID_PREVIEW)
   target_compile_definitions(LaBasse PRIVATE LIBERTY_AT_HYBRID_PREVIEW=1)
   target_compile_definitions(StyleUIQA PRIVATE LIBERTY_AT_HYBRID_PREVIEW=1)
@@ -91,6 +108,8 @@ add_dependencies(Vst3BinaryHostQA LaBasse_VST3)
 enable_testing()
 add_executable(BassSoundEngineQA tests/BassSoundEngineQA.cpp)
 add_test(NAME BassSoundEngineRecorded COMMAND BassSoundEngineQA "${BASS_FACTORY_DIR}")
+add_executable(BassMultisampleQA tests/BassMultisampleQA.cpp)
+add_test(NAME BassMultisampleRecorded COMMAND BassMultisampleQA "${BASS_MULTISAMPLE_DIR}")
 
 add_executable(MidiFinalLockQA tests/MidiFinalLockQA.cpp)
 add_test(NAME MidiFinalLockHostMatrix COMMAND MidiFinalLockQA)

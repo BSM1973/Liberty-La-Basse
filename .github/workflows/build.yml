@@ -35,6 +35,15 @@ jobs:
         run: cmake --build build --config Release --parallel 3
       - name: G5.1 recorded bass sample playback and engine regression
         run: ctest --test-dir build -C Release -R BassSoundEngineRecorded --verbose --no-tests=error
+      - name: G5.2 recorded velocity layers and round robin
+        run: ctest --test-dir build -C Release -R BassMultisampleRecorded --verbose --no-tests=error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-G52-Multisample-Provenance-${{ matrix.arch }}
+          path: |
+            build/bass-multisample/manifest-multisample.json
+            build/bass-multisample/LICENSE-multisample.txt
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: La-Basse-G51-Factory-Provenance-${{ matrix.arch }}
@@ -874,15 +883,15 @@ jobs:
         with:
           name: La-Basse-Windows-x64
           path: g411/windows-bin
-      - name: G5.1 preserve G4.11 historical and MIDI source, identical native references and standard binaries
+      - name: G5.2 preserve G4.11 historical and MIDI source, identical native references and standard binaries
         run: >-
-          python tests/midi_gold_master.py --g51
+          python tests/midi_gold_master.py --g52
           --sha ${{ github.sha }}
           --mac-kit g411/mac-kit --windows-kit g411/windows-kit
           --mac-bin g411/mac-bin --windows-bin g411/windows-bin
           --report g411/gold-master-candidate.json
       - uses: actions/upload-artifact@v4
         with:
-          name: La-Basse-G51-SOUND-CANDIDATE
+          name: La-Basse-G52-SOUND-CANDIDATE
           path: g411/gold-master-candidate.json
           if-no-files-found: error

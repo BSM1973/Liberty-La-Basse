@@ -42,7 +42,41 @@ struct Sample {
 };
 class Bank {
     std::array<std::array<Sample,13>,2> samples{};
+    using Takes=std::array<Sample,2>;
+    using Layers=std::array<Takes,4>;
+    std::array<std::array<Layers,8>,2> multi{};
+    bool multiReady=false;
 public:
+    inline static constexpr std::array<int,8> roots{28,33,38,43,47,53,58,63};
+    static constexpr int layers(Touch t)noexcept{return t==Touch::finger?4:2;}
+    static constexpr int layerFor(Touch t,int v)noexcept{
+        return t==Touch::finger?(v<=31?0:v<=63?1:v<=95?2:3):(v<=63?0:1);
+    }
+    static int rootIndex(int note)noexcept{
+        int best=0;
+        for(int i=1;i<int(roots.size());++i)
+            if(std::abs(note-roots[std::size_t(i)])<std::abs(note-roots[std::size_t(best)]))best=i;
+        return best;
+    }
+    bool putMulti(Touch t,int root,int layer,int rr,Sample s)noexcept{
+        const int i=rootIndex(root);
+        if(roots[std::size_t(i)]!=root||layer<0||layer>=layers(t)||rr<0||rr>=2||!s.pcm||s.frames<2)return false;
+        multi[unsigned(t)][std::size_t(i)][std::size_t(layer)][std::size_t(rr)]=s;
+        multiReady=false;
+        return true;
+    }
+    bool sealMulti()noexcept{
+        for(unsigned t=0;t<2;++t)for(const auto& r:multi[t])
+            for(int l=0;l<(t?2:4);++l)for(const auto& s:r[std::size_t(l)])
+                if(!s.pcm){multiReady=false;return false;}
+        multiReady=true;return true;
+    }
+    bool multisampleReady()const noexcept{return multiReady;}
+    const Sample& select(Touch t,int note,int velocity,unsigned rr,int& root)const noexcept{
+        if(!multiReady)return get(t,note,root);
+        const int i=rootIndex(note);root=roots[std::size_t(i)];
+        return multi[unsigned(t)][std::size_t(i)][std::size_t(layerFor(t,velocity))][rr%2];
+    }
     bool put(Touch touch,int root,Sample s) noexcept {
         if(root<28||root>(touch==Touch::pick?40:39)||!s.pcm||s.frames<2)return false;
         samples[unsigned(touch)][std::size_t(root-28)]=s;return true;
@@ -67,6 +101,7 @@ class Engine {
     };
     struct Channel { int bend=8192,range=2,rpnMsb=127,rpnLsb=127;float expression=1;bool sustain=false; };
     const Bank& bank; std::array<Voice,12> voices{};std::array<Channel,16> channels{};
+    std::array<std::array<std::array<std::array<unsigned,4>,8>,2>,16> roundRobin{};
     double rate=48000;std::uint64_t clock=0; Touch touch=Touch::finger;
     double step(const Voice& v)const noexcept {
         auto& c=channels[std::size_t(v.channel)];
@@ -77,12 +112,15 @@ public:
     explicit Engine(const Bank& b):bank(b){}
     void reset(double sr)noexcept{
         rate=std::isfinite(sr)&&sr>=8000&&sr<=384000?sr:48000;
-        voices={};channels={};clock=0;
+        voices={};channels={};roundRobin={};clock=0;
     }
     void setTouch(Touch t)noexcept{touch=t;}
     void noteOn(int ch,int note,int velocity,int autoOff=0)noexcept{
         if(ch<0||ch>=16||note<28||note>64||velocity<1||velocity>127)return;
-        int root;const auto& sample=bank.get(touch,note,root);if(!sample.pcm)return;
+        int root;
+        auto& rr=roundRobin[std::size_t(ch)][unsigned(touch)][std::size_t(Bank::rootIndex(note))][std::size_t(Bank::layerFor(touch,velocity))];
+        const auto& sample=bank.select(touch,note,velocity,rr,root);if(!sample.pcm)return;
+        rr=(rr+1)%2;
         // A reattack releases the previous voice instead of resetting its tail.
         for(auto& v:voices)if(v.sample&&v.channel==ch&&v.note==note){v.release=true;v.held=false;}
         auto* v=&voices[0];
@@ -90,7 +128,7 @@ public:
             if(!candidate.sample){v=&candidate;break;}
             if((candidate.release&&!v->release)||(candidate.release==v->release&&candidate.age<v->age))v=&candidate;
         }
-        *v={&sample,note,ch,root,0,0,0,float(velocity)/127.0f,false,true,autoOff,++clock};
+        *v={&sample,note,ch,root,0,0,0,(bank.multisampleReady()?0.65f+0.35f*float(velocity)/127.0f:float(velocity)/127.0f),false,true,autoOff,++clock};
         v->step=step(*v);
     }
     void noteOff(int ch,int note)noexcept{
