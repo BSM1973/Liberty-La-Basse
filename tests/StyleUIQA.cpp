@@ -81,19 +81,20 @@ bool bassArticulationNativeQA(){
   if(route==1)styleBassArtPreviewQA(*editor,art);
   if(route==2)record("arm per-note articulation",styleBassArtClipQA(*editor,art));
   bool expectedMidi=false,unexpectedMidi=false;
+  int pitch=art==3?40:28;
   juce::AudioBuffer<float> audio(2,64);juce::MidiBuffer midi;
   for(int block=0;block<64;++block){
    host.position.setPpqPosition(block*64./24000.);
-   midi.clear();if(route==0&&block==0)midi.addEvent(juce::MidiMessage::noteOn(1,28,juce::uint8(100)),0);
+   midi.clear();if(route==0&&block==0)midi.addEvent(juce::MidiMessage::noteOn(1,pitch,juce::uint8(100)),0);
    p->processBlock(audio,midi);
-   for(const auto meta:midi){const auto msg=meta.getMessage();expectedMidi|=msg.isNoteOn()&&msg.getNoteNumber()==28;unexpectedMidi|=route!=2;}
+   for(const auto meta:midi){const auto msg=meta.getMessage();expectedMidi|=msg.isNoteOn()&&msg.getNoteNumber()==pitch;unexpectedMidi|=route!=2;}
    for(int i=0;i<64;++i)result.push_back(audio.getSample(0,i));
   }
   record("route MIDI isolation",!unexpectedMidi&&(route!=2||expectedMidi));
   p->releaseResources();p->setPlayHead(nullptr);return result;
  };
  const auto regular=capture(0,0);
- for(int art:{5,18,20}){
+ for(int art:{5,18,20,2,3,4,19}){
   auto host=capture(art,0),preview=capture(art,1),clip=capture(art,2);
   double energy=0,difference=0;
   for(std::size_t i=0;i<host.size();++i){energy+=std::abs(host[i]);if(i<regular.size())difference+=std::abs(host[i]-regular[i]);}

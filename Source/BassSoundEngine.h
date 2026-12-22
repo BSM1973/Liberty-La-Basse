@@ -9,10 +9,14 @@
 namespace liberty::bass {
 enum class Touch : unsigned { finger, pick };
 struct Sample {
-    const std::uint8_t* pcm=nullptr; std::size_t frames=0; unsigned rate=0;
+    const std::uint8_t* pcm=nullptr; std::size_t frames=0; unsigned rate=0; unsigned width=3;
     float at(std::size_t i) const noexcept {
         if(i>=frames)return 0;
-        const auto* p=pcm+3*i;
+        const auto* p=pcm+width*i;
+        if(width==2){
+            const auto u=unsigned(p[0])|(unsigned(p[1])<<8);
+            return float(int(u&0x7fff)-int(u&0x8000))/32768.0f;
+        }
         const auto u=std::uint32_t(p[0])|(std::uint32_t(p[1])<<8)|(std::uint32_t(p[2])<<16);
         return float(int(u&0x7fffff)-int(u&0x800000))/8388608.0f;
     }
@@ -23,21 +27,24 @@ struct Sample {
         auto u32=[](const std::uint8_t* p){return std::uint32_t(p[0])|(std::uint32_t(p[1])<<8)|(std::uint32_t(p[2])<<16)|(std::uint32_t(p[3])<<24);};
         if(std::memcmp(b,"RIFF",4)||std::memcmp(b+8,"WAVE",4)||u32(b+4)>size-8)return {};
         size=std::size_t(u32(b+4))+8;
-        unsigned rate=0; const std::uint8_t* pcm=nullptr;std::size_t bytes=0;
+        unsigned rate=0,width=0; const std::uint8_t* pcm=nullptr;std::size_t bytes=0;
         for(std::size_t i=12;i+8<=size;){
             auto n=std::size_t(u32(b+i+4));auto body=i+8;
             if(n>size-body)return {};
             if(!std::memcmp(b+i,"fmt ",4)){
-                if(n<16||u16(b+body+2)!=1||u16(b+body+14)!=24||u16(b+body+12)!=3)return {};
+                if(n<16||u16(b+body+2)!=1)return {};
+                const auto bits=u16(b+body+14);
+                if((bits!=16&&bits!=24)||u16(b+body+12)!=bits/8)return {};
+                width=bits/8;
                 const auto format=u16(b+body);
                 static constexpr std::uint8_t pcmGuid[]={1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113};
-                if(format!=1&&(format!=65534||n<40||u16(b+body+16)<22||u16(b+body+18)!=24||std::memcmp(b+body+24,pcmGuid,16)))return {};
+                if(format!=1&&(format!=65534||n<40||u16(b+body+16)<22||u16(b+body+18)!=bits||std::memcmp(b+body+24,pcmGuid,16)))return {};
                 rate=u32(b+body+4);
             }else if(!std::memcmp(b+i,"data",4)){pcm=b+body;bytes=n;}
             i=body+n+(n&1);
         }
-        if(!pcm||bytes%3||bytes/3<2||rate<8000||rate>192000)return {};
-        return {pcm,bytes/3,rate};
+        if(!pcm||!width||bytes%width||bytes/width<2||rate<8000||rate>192000)return {};
+        return {pcm,bytes/width,rate,width};
     }
 };
 class Bank {
@@ -49,6 +56,9 @@ class Bank {
     using ArtLayers=std::array<Takes,2>;
     std::array<std::array<ArtLayers,8>,3> articulation{};
     bool artReady=false;
+    using PerfLayers=std::array<Takes,3>;
+    std::array<std::array<PerfLayers,37>,3> performance{};
+    bool perfReady=false;
 public:
     inline static constexpr std::array<int,8> roots{28,33,38,43,47,53,58,63};
     // Native piano articulation IDs. Unsupported articulations use the normal bank.
@@ -73,6 +83,42 @@ public:
         int a=artIndex(id);if(!artReady||a<0)return nullptr;
         int r=rootIndex(note);root=roots[std::size_t(r)];
         return &articulation[std::size_t(a)][std::size_t(r)][std::size_t(artLayer(id,velocity))][rr%2];
+    }
+    // Distinct recorded techniques. Slap/pop have only one original take
+    // per note; muted playing has three velocity layers and two takes.
+    inline static constexpr std::array<int,3> perfIds{2,3,19};
+    static constexpr int perfIndex(int id)noexcept{return id==2?0:id==3?1:(id==4||id==19)?2:-1;}
+    static constexpr int perfLayers(int id)noexcept{return perfIndex(id)==2?3:perfIndex(id)>=0?1:0;}
+    static constexpr int perfTakes(int id)noexcept{return perfIndex(id)==2?2:perfIndex(id)>=0?1:0;}
+    static constexpr int perfLayer(int id,int v)noexcept{return perfIndex(id)==2?(v<=42?0:v<=85?1:2):0;}
+    static constexpr bool perfHasRoot(int id,int root)noexcept{
+        return id==2?(root>=28&&root<=37):id==3?(root>=38&&root<=53):
+            (id==4||id==19)&&(root>=28&&root<=64&&(root-28)%6==0);
+    }
+    static int perfRoot(int id,int note)noexcept{
+        if(perfIndex(id)<0||note<28||note>64)return -1;
+        int best=-1;
+        for(int r=28;r<=64;++r)if(perfHasRoot(id,r)&&(best<0||std::abs(note-r)<std::abs(note-best)))best=r;
+        // Don't radically transpose the naturally limited thumb/pop range.
+        return best>=0&&std::abs(note-best)<=6?best:-1;
+    }
+    bool putPerformance(int id,int root,int layer,int rr,Sample sample)noexcept{
+        int a=perfIndex(id);
+        if(a<0||!perfHasRoot(id,root)||layer<0||layer>=perfLayers(id)||rr<0||rr>=perfTakes(id)||!sample.pcm||sample.frames<2)return false;
+        performance[std::size_t(a)][std::size_t(root-28)][std::size_t(layer)][std::size_t(rr)]=sample;
+        perfReady=false;return true;
+    }
+    bool sealPerformance()noexcept{
+        for(auto id:perfIds)for(int r=28;r<=64;++r)if(perfHasRoot(id,r))
+            for(int l=0;l<perfLayers(id);++l)for(int rr=0;rr<perfTakes(id);++rr)
+                if(!performance[std::size_t(perfIndex(id))][std::size_t(r-28)][std::size_t(l)][std::size_t(rr)].pcm){perfReady=false;return false;}
+        perfReady=true;return true;
+    }
+    bool performanceReady()const noexcept{return perfReady;}
+    const Sample* selectPerformance(int id,int note,int velocity,unsigned rr,int& root)const noexcept{
+        int a=perfIndex(id),r=perfRoot(id,note);
+        if(!perfReady||a<0||r<0)return nullptr;
+        root=r;return &performance[std::size_t(a)][std::size_t(r-28)][std::size_t(perfLayer(id,velocity))][rr%unsigned(perfTakes(id))];
     }
     static constexpr int layers(Touch t)noexcept{return t==Touch::finger?4:2;}
     static constexpr int layerFor(Touch t,int v)noexcept{
@@ -129,6 +175,7 @@ class Engine {
     const Bank& bank; std::array<Voice,12> voices{};std::array<Channel,16> channels{};
     std::array<std::array<std::array<std::array<unsigned,4>,8>,2>,16> roundRobin{};
     std::array<std::array<std::array<std::array<unsigned,2>,8>,3>,16> articulationRR{};
+    std::array<std::array<std::array<unsigned,3>,37>,16> mutedRR{};
     double rate=48000;std::uint64_t clock=0; Touch touch=Touch::finger;int selectedArt=-1;
     double step(const Voice& v)const noexcept {
         auto& c=channels[std::size_t(v.channel)];
@@ -140,7 +187,7 @@ public:
     explicit Engine(const Bank& b):bank(b){}
     void reset(double sr)noexcept{
         rate=std::isfinite(sr)&&sr>=8000&&sr<=384000?sr:48000;
-        voices={};channels={};roundRobin={};articulationRR={};clock=0;selectedArt=-1;
+        voices={};channels={};roundRobin={};articulationRR={};mutedRR={};clock=0;selectedArt=-1;
     }
     void setTouch(Touch t)noexcept{touch=t;selectedArt=-1;}
     void setArticulation(int id)noexcept{selectedArt=id;}
@@ -151,11 +198,22 @@ public:
     void noteOnArt(int ch,int note,int velocity,int id,int autoOff=0)noexcept{
         if(ch<0||ch>=16||note<28||note>64||velocity<1||velocity>127)return;
         int root=note;const Sample* sample=nullptr;bool noise=false;
+        bool recordedPerformance=false, singleTake=false;
         const auto r=std::size_t(Bank::rootIndex(note));
-        if(bank.articulationReady()&&Bank::artIndex(id)>=0){
+        const int pr=Bank::perfRoot(id,note);
+        if(bank.performanceReady()&&pr>=0){
+            unsigned rr=0;
+            if(Bank::perfIndex(id)==2){
+                auto& counter=mutedRR[std::size_t(ch)][std::size_t(pr-28)][std::size_t(Bank::perfLayer(id,velocity))];
+                rr=counter;counter=(counter+1)%2;
+            }
+            sample=bank.selectPerformance(id,note,velocity,rr,root);
+            recordedPerformance=sample!=nullptr;singleTake=Bank::perfTakes(id)==1;
+        }
+        if(!sample&&bank.articulationReady()&&Bank::artIndex(id)>=0){
             auto& rr=articulationRR[std::size_t(ch)][std::size_t(Bank::artIndex(id))][r][std::size_t(Bank::artLayer(id,velocity))];
             sample=bank.selectArt(id,note,velocity,rr,root);rr=(rr+1)%2;noise=id==5||id==20;
-        }else{
+        }else if(!sample){
             const Touch effective=id==1?Touch::pick:id==0?Touch::finger:touch;
             auto& rr=roundRobin[std::size_t(ch)][unsigned(effective)][r][std::size_t(Bank::layerFor(effective,velocity))];
             sample=&bank.select(effective,note,velocity,rr,root);if(!sample->pcm)return;rr=(rr+1)%2;
@@ -168,7 +226,7 @@ public:
             if(!candidate.sample){v=&candidate;break;}
             if((candidate.release&&!v->release)||(candidate.release==v->release&&candidate.age<v->age))v=&candidate;
         }
-        *v={sample,note,ch,root,0,0,0,((bank.multisampleReady()||(bank.articulationReady()&&Bank::artIndex(id)>=0))?0.65f+0.35f*float(velocity)/127.0f:float(velocity)/127.0f),false,true,autoOff,++clock,noise};
+        *v={sample,note,ch,root,0,0,0,((!singleTake&&(recordedPerformance||bank.multisampleReady()||(bank.articulationReady()&&Bank::artIndex(id)>=0)))?0.65f+0.35f*float(velocity)/127.0f:float(velocity)/127.0f),false,true,autoOff,++clock,noise};
         v->step=step(*v);
     }
     void noteOff(int ch,int note)noexcept{

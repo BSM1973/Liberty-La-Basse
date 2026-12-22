@@ -35,6 +35,16 @@ jobs:
         run: cmake --build build --config Release --parallel 3
       - name: G5.1 recorded bass sample playback and engine regression
         run: ctest --test-dir build -C Release -R BassSoundEngineRecorded --verbose --no-tests=error
+      - name: G5.4 authentic slap pop and muted performance recordings
+        run: ctest --test-dir build -C Release -R BassPerformanceRecorded --verbose --no-tests=error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: La-Basse-G54-Performance-Provenance-${{ matrix.arch }}
+          path: |
+            build/bass-performance/manifest-performance.json
+            build/bass-performance/LICENSE-muted.txt
+            build/bass-performance/CREDITS-performance.txt
+          if-no-files-found: error
       - name: G5.3 real articulation playback and internal clip routing
         run: ctest --test-dir build -C Release -R "BassArticulationRecorded|BassArticulationNativeBridge" --verbose --no-tests=error
       - uses: actions/upload-artifact@v4
@@ -892,15 +902,15 @@ jobs:
         with:
           name: La-Basse-Windows-x64
           path: g411/windows-bin
-      - name: G5.3 preserve G4.11 historical and MIDI source, identical native references and standard binaries
+      - name: G5.4 preserve G4.11 historical and MIDI source, identical native references and standard binaries
         run: >-
-          python tests/midi_gold_master.py --g53
+          python tests/midi_gold_master.py --g54
           --sha ${{ github.sha }}
           --mac-kit g411/mac-kit --windows-kit g411/windows-kit
           --mac-bin g411/mac-bin --windows-bin g411/windows-bin
           --report g411/gold-master-candidate.json
       - uses: actions/upload-artifact@v4
         with:
-          name: La-Basse-G53-SOUND-CANDIDATE
+          name: La-Basse-G54-SOUND-CANDIDATE
           path: g411/gold-master-candidate.json
           if-no-files-found: error

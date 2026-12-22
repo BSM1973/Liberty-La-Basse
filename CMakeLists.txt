@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(LibertyLaBasse VERSION 0.1.6.17 LANGUAGES C CXX)
+project(LibertyLaBasse VERSION 0.1.6.18 LANGUAGES C CXX)
 option(LIBERTY_AT_HYBRID_PREVIEW "Opt-in offline Audio Tracker hybrid preview; never enable for standard distribution" OFF)
 if(LIBERTY_AT_HYBRID_PREVIEW)
   message(STATUS "Audio Tracker experimental hybrid preview enabled (no short-note recovery)")
@@ -79,6 +79,23 @@ juce_add_binary_data(BassArticulationData HEADER_NAME BassArticulationData.h NAM
   SOURCES ${BASS_ARTICULATION_FILES} "${BASS_ARTICULATION_DIR}/LICENSE-articulation.txt" "${BASS_ARTICULATION_DIR}/manifest-articulation.json")
 target_link_libraries(LaBasse PRIVATE BassArticulationData)
 
+# G5.4: original public-domain slap/pop and CC0 muted bass.
+set(BASS_PERFORMANCE_DIR "${CMAKE_BINARY_DIR}/bass-performance")
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/prepare_bass_performance.py"
+  --out "${BASS_PERFORMANCE_DIR}" --cache "${CMAKE_BINARY_DIR}/bass-performance-cache"
+  RESULT_VARIABLE BASS_PERFORMANCE_RESULT)
+if(NOT BASS_PERFORMANCE_RESULT EQUAL 0)
+  message(FATAL_ERROR "G5.4 performance bank not verified")
+endif()
+file(GLOB BASS_PERFORMANCE_FILES CONFIGURE_DEPENDS "${BASS_PERFORMANCE_DIR}/*.wav")
+list(LENGTH BASS_PERFORMANCE_FILES BASS_PERFORMANCE_COUNT)
+if(NOT BASS_PERFORMANCE_COUNT EQUAL 68)
+  message(FATAL_ERROR "G5.4 bank must contain exactly 68 recordings")
+endif()
+juce_add_binary_data(BassPerformanceData HEADER_NAME BassPerformanceData.h NAMESPACE BassPerformanceData
+  SOURCES ${BASS_PERFORMANCE_FILES} "${BASS_PERFORMANCE_DIR}/LICENSE-muted.txt" "${BASS_PERFORMANCE_DIR}/CREDITS-performance.txt" "${BASS_PERFORMANCE_DIR}/manifest-performance.json")
+target_link_libraries(LaBasse PRIVATE BassPerformanceData)
+
 
 
 # Embed the supplied instrument artwork only when it is present.
@@ -100,7 +117,7 @@ endif()
 juce_add_console_app(StyleUIQA PRODUCT_NAME "Style UI QA")
 target_sources(StyleUIQA PRIVATE tests/StyleUIQA.cpp Source/Plugin.cpp)
 target_compile_definitions(StyleUIQA PRIVATE STYLE_UI_QA=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
-target_link_libraries(StyleUIQA PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags BassFactorySamples BassMultisampleData BassArticulationData)
+target_link_libraries(StyleUIQA PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags BassFactorySamples BassMultisampleData BassArticulationData BassPerformanceData)
 if(LIBERTY_AT_HYBRID_PREVIEW)
   target_compile_definitions(LaBasse PRIVATE LIBERTY_AT_HYBRID_PREVIEW=1)
   target_compile_definitions(StyleUIQA PRIVATE LIBERTY_AT_HYBRID_PREVIEW=1)
@@ -129,6 +146,8 @@ add_executable(BassMultisampleQA tests/BassMultisampleQA.cpp)
 add_test(NAME BassMultisampleRecorded COMMAND BassMultisampleQA "${BASS_MULTISAMPLE_DIR}")
 add_executable(BassArticulationQA tests/BassArticulationQA.cpp)
 add_test(NAME BassArticulationRecorded COMMAND BassArticulationQA "${BASS_ARTICULATION_DIR}")
+add_executable(BassPerformanceQA tests/BassPerformanceQA.cpp)
+add_test(NAME BassPerformanceRecorded COMMAND BassPerformanceQA "${BASS_PERFORMANCE_DIR}")
 
 add_executable(MidiFinalLockQA tests/MidiFinalLockQA.cpp)
 add_test(NAME MidiFinalLockHostMatrix COMMAND MidiFinalLockQA)

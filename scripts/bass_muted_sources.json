@@ -1,0 +1,427 @@
+{
+  "repo": "sfzinstruments/karoryfer.pastabass",
+  "commit": "90135cd026db5d4fa0fe538240b4203f085f5244",
+  "license": "CC0-1.0",
+  "samples": [
+    {
+      "path": "samples/tagliatelle/e2_vl1_rr1.wav",
+      "sha": "9a2128f31032a250440236207f3521cf5b40aa72",
+      "size": 502984,
+      "art": 19,
+      "root": 28,
+      "layer": 0,
+      "rr": 0,
+      "file": "mute_28_0_0.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e2_vl1_rr2.wav",
+      "sha": "7a8ac6de77ab7c0626a1fdd6b4bfebd34041be37",
+      "size": 502984,
+      "art": 19,
+      "root": 28,
+      "layer": 0,
+      "rr": 1,
+      "file": "mute_28_0_1.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e2_vl2_rr1.wav",
+      "sha": "a9d15b0f6092e4cb8dbb482d56612925330aceda",
+      "size": 502984,
+      "art": 19,
+      "root": 28,
+      "layer": 1,
+      "rr": 0,
+      "file": "mute_28_1_0.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e2_vl2_rr2.wav",
+      "sha": "ec704ef43973fe0e0d0672dd72a089802876b3c3",
+      "size": 502984,
+      "art": 19,
+      "root": 28,
+      "layer": 1,
+      "rr": 1,
+      "file": "mute_28_1_1.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e2_vl3_rr1.wav",
+      "sha": "577c96273309018271589ce943caab4e6de754ab",
+      "size": 502984,
+      "art": 19,
+      "root": 28,
+      "layer": 2,
+      "rr": 0,
+      "file": "mute_28_2_0.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e2_vl3_rr2.wav",
+      "sha": "1e33829a19c9786a5eab03361870066e0fb8c7e7",
+      "size": 502984,
+      "art": 19,
+      "root": 28,
+      "layer": 2,
+      "rr": 1,
+      "file": "mute_28_2_1.wav"
+    },
+    {
+      "path": "samples/tagliatelle/bb2_vl1_rr1.wav",
+      "sha": "0947d233b39814f51c8ad52b021e06209b57c369",
+      "size": 502984,
+      "art": 19,
+      "root": 34,
+      "layer": 0,
+      "rr": 0,
+      "file": "mute_34_0_0.wav"
+    },
+    {
+      "path": "samples/tagliatelle/bb2_vl1_rr2.wav",
+      "sha": "b9772a8f02ec43de6bba8a21d07a157de41f08f0",
+      "size": 502984,
+      "art": 19,
+      "root": 34,
+      "layer": 0,
+      "rr": 1,
+      "file": "mute_34_0_1.wav"
+    },
+    {
+      "path": "samples/tagliatelle/bb2_vl2_rr1.wav",
+      "sha": "5b524f130e577f7f5a1c245393d2fc231ce6d774",
+      "size": 502984,
+      "art": 19,
+      "root": 34,
+      "layer": 1,
+      "rr": 0,
+      "file": "mute_34_1_0.wav"
+    },
+    {
+      "path": "samples/tagliatelle/bb2_vl2_rr2.wav",
+      "sha": "c85f0931fabc9b76ac44805ecb3831028b7c3cf4",
+      "size": 502984,
+      "art": 19,
+      "root": 34,
+      "layer": 1,
+      "rr": 1,
+      "file": "mute_34_1_1.wav"
+    },
+    {
+      "path": "samples/tagliatelle/bb2_vl3_rr1.wav",
+      "sha": "07df87e9aea51dda7af5284106a82b7390189c28",
+      "size": 502984,
+      "art": 19,
+      "root": 34,
+      "layer": 2,
+      "rr": 0,
+      "file": "mute_34_2_0.wav"
+    },
+    {
+      "path": "samples/tagliatelle/bb2_vl3_rr2.wav",
+      "sha": "d0b89932e560ed42c0df7b2900cff077a3282397",
+      "size": 502984,
+      "art": 19,
+      "root": 34,
+      "layer": 2,
+      "rr": 1,
+      "file": "mute_34_2_1.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e3_vl1_rr1.wav",
+      "sha": "bf10743d87dd8f19a2b82f72eda181f4da47efb6",
+      "size": 502984,
+      "art": 19,
+      "root": 40,
+      "layer": 0,
+      "rr": 0,
+      "file": "mute_40_0_0.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e3_vl1_rr2.wav",
+      "sha": "7048e953970eabe420502508743a7e5d80996017",
+      "size": 502984,
+      "art": 19,
+      "root": 40,
+      "layer": 0,
+      "rr": 1,
+      "file": "mute_40_0_1.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e3_vl2_rr1.wav",
+      "sha": "e056eb8bf24ee736b530938a7bb3c41813d56e6c",
+      "size": 502984,
+      "art": 19,
+      "root": 40,
+      "layer": 1,
+      "rr": 0,
+      "file": "mute_40_1_0.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e3_vl2_rr2.wav",
+      "sha": "faef298536df828e13311e88b7f9353084c93c55",
+      "size": 502984,
+      "art": 19,
+      "root": 40,
+      "layer": 1,
+      "rr": 1,
+      "file": "mute_40_1_1.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e3_vl3_rr1.wav",
+      "sha": "596519b0eaf24a68f87bf3ece9b4083c09a2d695",
+      "size": 502984,
+      "art": 19,
+      "root": 40,
+      "layer": 2,
+      "rr": 0,
+      "file": "mute_40_2_0.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e3_vl3_rr2.wav",
+      "sha": "82e0e18b22a0590a603c9a94bffb65d60bc8a9e6",
+      "size": 502984,
+      "art": 19,
+      "root": 40,
+      "layer": 2,
+      "rr": 1,
+      "file": "mute_40_2_1.wav"
+    },
+    {
+      "path": "samples/tagliatelle/bb3_vl1_rr1.wav",
+      "sha": "004aa7640a4502d64e182fccfb56547292ac988f",
+      "size": 420296,
+      "art": 19,
+      "root": 46,
+      "layer": 0,
+      "rr": 0,
+      "file": "mute_46_0_0.wav"
+    },
+    {
+      "path": "samples/tagliatelle/bb3_vl1_rr2.wav",
+      "sha": "0e0fa53baf0812a8cb3ddec29561ce5490ce7713",
+      "size": 420296,
+      "art": 19,
+      "root": 46,
+      "layer": 0,
+      "rr": 1,
+      "file": "mute_46_0_1.wav"
+    },
+    {
+      "path": "samples/tagliatelle/bb3_vl2_rr1.wav",
+      "sha": "7f286cddce2ad96dae17c758819f96824edaa160",
+      "size": 420296,
+      "art": 19,
+      "root": 46,
+      "layer": 1,
+      "rr": 0,
+      "file": "mute_46_1_0.wav"
+    },
+    {
+      "path": "samples/tagliatelle/bb3_vl2_rr2.wav",
+      "sha": "f8f24a635763d11922b951d5771346655ca9d479",
+      "size": 420296,
+      "art": 19,
+      "root": 46,
+      "layer": 1,
+      "rr": 1,
+      "file": "mute_46_1_1.wav"
+    },
+    {
+      "path": "samples/tagliatelle/bb3_vl3_rr1.wav",
+      "sha": "7017454afe62009ddd86ed7864cbb10c849dacda",
+      "size": 420296,
+      "art": 19,
+      "root": 46,
+      "layer": 2,
+      "rr": 0,
+      "file": "mute_46_2_0.wav"
+    },
+    {
+      "path": "samples/tagliatelle/bb3_vl3_rr2.wav",
+      "sha": "9b4ef0295a74d496fc138dfc016879eed47467ac",
+      "size": 420296,
+      "art": 19,
+      "root": 46,
+      "layer": 2,
+      "rr": 1,
+      "file": "mute_46_2_1.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e4_vl1_rr1.wav",
+      "sha": "1d513541ee79602e97f4b788d232443741924707",
+      "size": 254920,
+      "art": 19,
+      "root": 52,
+      "layer": 0,
+      "rr": 0,
+      "file": "mute_52_0_0.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e4_vl1_rr2.wav",
+      "sha": "9bedfdea46b123a5a6c3e9034cf20cf5ba8652c3",
+      "size": 254920,
+      "art": 19,
+      "root": 52,
+      "layer": 0,
+      "rr": 1,
+      "file": "mute_52_0_1.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e4_vl2_rr1.wav",
+      "sha": "5382ec8a76aa9a5d35de1c418ed480eec8104d12",
+      "size": 254920,
+      "art": 19,
+      "root": 52,
+      "layer": 1,
+      "rr": 0,
+      "file": "mute_52_1_0.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e4_vl2_rr2.wav",
+      "sha": "3a08c1de36f087d93b10f6523b96f28fe83678f5",
+      "size": 254920,
+      "art": 19,
+      "root": 52,
+      "layer": 1,
+      "rr": 1,
+      "file": "mute_52_1_1.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e4_vl3_rr1.wav",
+      "sha": "d5aed4438b064c6a18bee1e50f2219fb555fcce0",
+      "size": 254920,
+      "art": 19,
+      "root": 52,
+      "layer": 2,
+      "rr": 0,
+      "file": "mute_52_2_0.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e4_vl3_rr2.wav",
+      "sha": "a953d6d81132111a989597ea0e48fa38fe6fd016",
+      "size": 254920,
+      "art": 19,
+      "root": 52,
+      "layer": 2,
+      "rr": 1,
+      "file": "mute_52_2_1.wav"
+    },
+    {
+      "path": "samples/tagliatelle/bb4_vl1_rr1.wav",
+      "sha": "b338ec9246437a71453ee2f5a4a6b26c55851b22",
+      "size": 254920,
+      "art": 19,
+      "root": 58,
+      "layer": 0,
+      "rr": 0,
+      "file": "mute_58_0_0.wav"
+    },
+    {
+      "path": "samples/tagliatelle/bb4_vl1_rr2.wav",
+      "sha": "f58fa17e0c72c656df24cad561acb91313ce5903",
+      "size": 254920,
+      "art": 19,
+      "root": 58,
+      "layer": 0,
+      "rr": 1,
+      "file": "mute_58_0_1.wav"
+    },
+    {
+      "path": "samples/tagliatelle/bb4_vl2_rr1.wav",
+      "sha": "99a15e7c9a6e30317ae908e5768edb542464032b",
+      "size": 254920,
+      "art": 19,
+      "root": 58,
+      "layer": 1,
+      "rr": 0,
+      "file": "mute_58_1_0.wav"
+    },
+    {
+      "path": "samples/tagliatelle/bb4_vl2_rr2.wav",
+      "sha": "5413755f95cf169a1c9f7dba9b889e0b2a02bc53",
+      "size": 254920,
+      "art": 19,
+      "root": 58,
+      "layer": 1,
+      "rr": 1,
+      "file": "mute_58_1_1.wav"
+    },
+    {
+      "path": "samples/tagliatelle/bb4_vl3_rr1.wav",
+      "sha": "38f375f5407ccfae7bf5e10fd7595c1dac7744b4",
+      "size": 254920,
+      "art": 19,
+      "root": 58,
+      "layer": 2,
+      "rr": 0,
+      "file": "mute_58_2_0.wav"
+    },
+    {
+      "path": "samples/tagliatelle/bb4_vl3_rr2.wav",
+      "sha": "c878de83d468efbc3f576daa45ce9668a5147713",
+      "size": 254920,
+      "art": 19,
+      "root": 58,
+      "layer": 2,
+      "rr": 1,
+      "file": "mute_58_2_1.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e5_vl1_rr1.wav",
+      "sha": "26b3fac8b293f072a7f0081bb2c07d947b6bdc60",
+      "size": 254920,
+      "art": 19,
+      "root": 64,
+      "layer": 0,
+      "rr": 0,
+      "file": "mute_64_0_0.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e5_vl1_rr2.wav",
+      "sha": "423217ae3848cd1d72b2415d6b56812c7e300439",
+      "size": 254920,
+      "art": 19,
+      "root": 64,
+      "layer": 0,
+      "rr": 1,
+      "file": "mute_64_0_1.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e5_vl2_rr1.wav",
+      "sha": "15d7f79f484851298c90e65c87b0ef81eb49879c",
+      "size": 254920,
+      "art": 19,
+      "root": 64,
+      "layer": 1,
+      "rr": 0,
+      "file": "mute_64_1_0.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e5_vl2_rr2.wav",
+      "sha": "c08fa6a4a1af93aece8f80c2fb50d7c647f34f56",
+      "size": 254920,
+      "art": 19,
+      "root": 64,
+      "layer": 1,
+      "rr": 1,
+      "file": "mute_64_1_1.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e5_vl3_rr1.wav",
+      "sha": "5a4e5cd6bca5f1894d0dfafee939158dd3695211",
+      "size": 254920,
+      "art": 19,
+      "root": 64,
+      "layer": 2,
+      "rr": 0,
+      "file": "mute_64_2_0.wav"
+    },
+    {
+      "path": "samples/tagliatelle/e5_vl3_rr2.wav",
+      "sha": "5c7c5d18b904409d85004a59058c1256cfe1e4de",
+      "size": 254920,
+      "art": 19,
+      "root": 64,
+      "layer": 2,
+      "rr": 1,
+      "file": "mute_64_2_1.wav"
+    }
+  ]
+}

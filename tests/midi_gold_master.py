@@ -74,6 +74,7 @@ def main():
     p.add_argument("--g51", action="store_true")
     p.add_argument("--g52", action="store_true")
     p.add_argument("--g53", action="store_true")
+    p.add_argument("--g54", action="store_true")
     args = p.parse_args()
     require(re.fullmatch(r"[a-f0-9]{40}", args.sha), "Invalid commit SHA")
     lock = json.loads((ROOT / "docs/G411-MIDI-SOURCE-LOCK.json").read_text(encoding="utf-8"))
@@ -81,7 +82,7 @@ def main():
     require(set(lock["source_sha256"]) == {"CMakeLists.txt", "Source/Plugin.cpp",
             "Source/PianoRollMidiExport.h", "Source/RealtimeMidi.h"}, "Incomplete lock")
     for path, digest in lock["source_sha256"].items():
-        if args.g51 or args.g52 or args.g53:
+        if args.g51 or args.g52 or args.g53 or args.g54:
             historical = subprocess.check_output(["git","show","51e7ccd716f4de02fb562a6485b33e26cd2b2969:"+path], cwd=ROOT)
             require(sha(historical)==digest, f"Historical G4.11 source drift: {path}")
             if path in ("Source/PianoRollMidiExport.h","Source/RealtimeMidi.h"):
@@ -97,19 +98,22 @@ def main():
               "source_sha256": lock["source_sha256"], "reference_byte_identical": True,
               "platforms": [mac, win], "physical_approval": False,
               "commercial_release_authorized": False, "notarization_verified": False}
-    if args.g51 or args.g52 or args.g53:
-        report["status"]="AUTOMATED_G53_SOUND_CANDIDATE" if args.g53 else "AUTOMATED_G52_SOUND_CANDIDATE" if args.g52 else "AUTOMATED_G51_SOUND_CANDIDATE"
+    if args.g51 or args.g52 or args.g53 or args.g54:
+        report["status"]="AUTOMATED_G54_SOUND_CANDIDATE" if args.g54 else "AUTOMATED_G53_SOUND_CANDIDATE" if args.g53 else "AUTOMATED_G52_SOUND_CANDIDATE" if args.g52 else "AUTOMATED_G51_SOUND_CANDIDATE"
         report["g411_historical_commit"]="51e7ccd716f4de02fb562a6485b33e26cd2b2969"
         report["g411_midi_headers_preserved"]=True
         report["source_sha256"]={path:sha((ROOT/path).read_bytes()) for path in (*lock["source_sha256"],"Source/BassSoundEngine.h")}
-        if args.g53:
+        if args.g53 or args.g54:
             for path in ("Source/BassArticulationPlan.h","scripts/bass_articulation_sources.json"):
+                report["source_sha256"][path]=sha((ROOT/path).read_bytes())
+        if args.g54:
+            for path in ("scripts/bass_muted_sources.json","scripts/prepare_bass_performance.py"):
                 report["source_sha256"][path]=sha((ROOT/path).read_bytes())
     args.report.parent.mkdir(parents=True, exist_ok=True)
     tmp = args.report.with_suffix(".tmp")
     tmp.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     tmp.replace(args.report)
-    print(("G5.3: " if args.g53 else "G5.2: " if args.g52 else "G5.1: ")+"historical G4.11 source, preserved MIDI headers, identical native MIDI reference, five binary checks PASS" if args.g51 or args.g52 or args.g53 else "G4.11: locked source, identical native MIDI reference, five binary architecture/hash checks PASS")
+    print(("G5.4: " if args.g54 else "G5.3: " if args.g53 else "G5.2: " if args.g52 else "G5.1: ")+"historical G4.11 source, preserved MIDI headers, identical native MIDI reference, five binary checks PASS" if args.g51 or args.g52 or args.g53 or args.g54 else "G4.11: locked source, identical native MIDI reference, five binary architecture/hash checks PASS")
     print("Physical DAW approval and commercial release remain pending.")
 
 if __name__ == "__main__":

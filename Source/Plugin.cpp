@@ -5,6 +5,7 @@
 #include "BassFactoryData.h"
 #include "BassMultisampleData.h"
 #include "BassArticulationData.h"
+#include "BassPerformanceData.h"
 #include "BassArticulationPlan.h"
 #include <array>
 #include <functional>
@@ -1153,9 +1154,9 @@ public:
  }
  void qaBassAudition(){chooseNote(28);}
  void qaBassArtSelect(int id){art=juce::jlimit(0,21,id);publishUi();}
- void qaBassArtPreview(int id){uiStore.audition(28,100,id);}
+ void qaBassArtPreview(int id){uiStore.audition(id==3?40:28,100,id);}
  bool qaBassArtClip(int id){
-  editorLiveDisarm();editorDetach();editorNotes={{0,4,28,100,id,0}};editorCapacity=64;editorMeter=0;
+  editorLiveDisarm();editorDetach();editorNotes={{0,4,id==3?40:28,100,id,0}};editorCapacity=64;editorMeter=0;
   editorAutomationClear();editorProfile={};editorExportHumanize=false;art=0;publishUi();
   const bool armed=editorLiveArm();publishUi();return armed;
  }
@@ -2500,8 +2501,11 @@ private:
   box(g,{1176,138,344,bottom-138});tracked(g,"ARTICULATIONS",{1190,145,275,32},12,copper);g.setColour(border);g.drawHorizontalLine(177,1189,1507);
   box(g,{1189,188,306,61},panel.overlaidWith(copper.withAlpha(.09f)),copper.darker(.35f));box(g,{1199,199,38,38},panel.overlaidWith(copper.withAlpha(.15f)),copper.darker(.35f),4);articulationIcon(g,art,1218,218,copper);
   tracked(g,"ARTICULATION ACTIVE",{1246,193,190,18},9,copper);label(g,u(arts[size_t(art)]),{1246,210,190,22},15,ink,true);
-  const bool recorded=art==0||art==1||liberty::bass::Bank::artIndex(art)>=0;
-  label(g,recorded?u("Prises réelles intégrées"):u("Échantillon dédié à venir"),{1246,233,239,14},11,recorded?muted:copper);
+  const bool perf=liberty::bass::Bank::perfIndex(art)>=0;
+  const bool recorded=art==0||art==1||liberty::bass::Bank::artIndex(art)>=0||(perf&&liberty::bass::Bank::perfRoot(art,note)>=0);
+  const auto status=art==4?u("Mute partagé, paume non certifiée"):
+      recorded?u("Prises réelles intégrées"):perf?u("Hors zone : son normal"):u("Échantillon dédié à venir");
+  label(g,status,{1246,233,239,14},11,recorded?muted:copper);
   box(g,{1451,201,34,32},bg,copper.darker(.45f),3);label(g,art<16?noteName(12+art):"UI",{1451,201,34,32},11,copper,true,juce::Justification::centred);
   for(int i=0;i<6;++i){R r(1189.0f+(i%3)*103,255.0f+(i/3)*36,100,32);bool active=art==i;box(g,r,active?panel.overlaidWith(copper.withAlpha(.14f)):(r.contains(hover)?panel.brighter(.05f):panel),active?copper.darker(.25f):border,4);articulationIcon(g,i,r.getX()+11,r.getCentreY(),active?copper:muted);label(g,u(arts[size_t(i)]),r.withTrimmedLeft(21).withTrimmedRight(3),11.5f,active?copper:ink,active,juce::Justification::centredLeft);hit(r,[this,i]{art=i;});}
   {R r(1189,330,306,30);if(r.contains(hover))box(g,r,panel.brighter(.045f),border,3);label(g,"Toutes les articulations",{1192,330,194,30},12,muted);box(g,{1387,337,25,16},bg,border,3);label(g,"22",{1387,337,25,16},10,muted,true,juce::Justification::centred);g.setColour(muted);g.drawLine(1481,343,1485,347,1.1f);g.drawLine(1485,347,1489,343,1.1f);hit(r,[this]{allArts=!allArts;});}
@@ -3834,11 +3838,11 @@ private:
   button(g,{709,894,33,34},"|<",false,[this]{beatPosition=0;});button(g,{748,894,33,34},u("■"),false,[this]{play=false;});
   button(g,{787,894,40,34},play?"II":u("▶"),play,[this]{play=!play;lastTick=juce::Time::getMillisecondCounterHiRes();});label(g,u("Aperçu visuel"),{930,895,160,32},12,muted);button(g,{885,894,34,34},u("↔"),loop,[this]{loop=!loop;});
   label(g,"SORTIE MASTER", {1248,890,125,25},10,muted,true);label(g,u("— dB"),{1376,890,61,25},11,muted,true);for(int i=0;i<18;++i){g.setColour(border);g.fillRect(1390.0f+i*6.2f,914.0f,4.0f,4.0f);g.fillRect(1390.0f+i*6.2f,920.0f,4.0f,4.0f);}
-  label(g,u("G5.3 · CC0 · doigts / médiator / ghost / staccato / relâchement"),{20,939,850,19},11,muted);
+  label(g,u("G5.4 · doigts / médiator / ghost / staccato / slap / pop / mute"),{20,939,850,19},11,muted);
 #ifdef LIBERTY_AT_HYBRID_PREVIEW
   label(g,"HYBRID PREVIEW / v0.1.6.14",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
 #else
-  label(g,"FACTORY BANK / G5.3 / v0.1.6.17",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
+  label(g,"FACTORY BANK / G5.4 / v0.1.6.18",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
 #endif
  }
 };
@@ -3869,6 +3873,15 @@ const liberty::bass::Bank& factoryBassBank(){
                 b.putArt(id,root,layer,rr,liberty::bass::Sample::wav(data,bytes>0?std::size_t(bytes):0));
             }
         b.sealArt();
+        for(int id:liberty::bass::Bank::perfIds)for(int root=28;root<=64;++root)
+            if(liberty::bass::Bank::perfHasRoot(id,root))
+              for(int layer=0;layer<liberty::bass::Bank::perfLayers(id);++layer)for(int rr=0;rr<liberty::bass::Bank::perfTakes(id);++rr){
+                const auto key=id==19?("mute_"+juce::String(root)+"_"+juce::String(layer)+"_"+juce::String(rr)+"_wav"):
+                    ("perf_"+juce::String(id)+"_"+juce::String(root)+"_wav");
+                int bytes=0;const char* data=BassPerformanceData::getNamedResource(key.toRawUTF8(),bytes);
+                b.putPerformance(id,root,layer,rr,liberty::bass::Sample::wav(data,bytes>0?std::size_t(bytes):0));
+              }
+        b.sealPerformance();
         return b;
     }();
     return bank;
@@ -3954,7 +3967,7 @@ private:
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new Processor(); }
 
 #ifdef STYLE_UI_QA
-bool styleBassFactoryQA(){return factoryBassBank().complete()&&factoryBassBank().multisampleReady()&&factoryBassBank().articulationReady();}
+bool styleBassFactoryQA(){return factoryBassBank().complete()&&factoryBassBank().multisampleReady()&&factoryBassBank().articulationReady()&&factoryBassBank().performanceReady();}
 void styleBassArtSelectQA(juce::AudioProcessorEditor& e,int id){static_cast<FoundationEditor&>(e).qaBassArtSelect(id);}
 void styleBassArtPreviewQA(juce::AudioProcessorEditor& e,int id){static_cast<FoundationEditor&>(e).qaBassArtPreview(id);}
 bool styleBassArtClipQA(juce::AudioProcessorEditor& e,int id){return static_cast<FoundationEditor&>(e).qaBassArtClip(id);}

@@ -1,0 +1,16 @@
+# G5.4 — Advanced slap, pop & muted bass sample engine
+
+Baseline G5.3 e2d9145716f466e035bab02c1a2b619d579506e7, run 51009603953: macOS ARM64, Windows x64, cross-platform articulation and MIDI gold-master jobs successful. Existing G5.1–G5.3 samples, G4.11 MIDI scheduler/export and tracker SUB-10 unchanged.
+
+## 68 additional recorded WAVs
+- Jonpv slap bass recordings (public-domain dedication in original author's Reddit post): https://www.reddit.com/r/Bitwig/comments/e5jt15/slap_bass_multisample_96mb_3x_round_robin_sampled/
+- Actual WAV audio from J0rgeSerran0/Decent-Sampler-Samples pinned commit 32a404c81b312c65573adb4b9684ebd8ad9bdd1b, archive Git blob 828f992464b83a66779a14e71f280eff8325cef6, exact 7,567,952 bytes. The local archive was reconstructed from GitHub base64 line ranges and hash-verified. Only WAV recordings are copied; no preset, artwork or UI. The source conversion has one take per pitch, unlike original author's 3-RR library. No claim of source RR or separate velocity layers for slap/pop.
+- Selected 10 played thumb slaps (MIDI notes 28–37), and 16 played pops (38–53). MIDI target range remains 28–64. At most six semitones nearest-root extrapolation: slap to 43, pop from 32 to 59. Outside those limits use normal sound; do not pretend it is a dedicated articulation.
+- Pastabass Tagliatelle (Space Coyote, D. Smolken / Karoryfer Samples, CC0): https://github.com/sfzinstruments/karoryfer.pastabass at 90135cd026db5d4fa0fe538240b4203f085f5244. Upstream README explicitly authorizes redistribution as part of larger libraries. 7 acoustic roots 28,34,40,46,52,58,64 × 3 real velocity layers (1–42,43–85,86–127) × 2 distinct original takes = 42. Played picked, muted, flatwound Squier Bass VI. Source SFZ key centers are octave higher; acoustic pitch verified. Muting hand is not specified. ID19 has a dedicated muted bank; ID4 shares that bank as an explicitly labeled approximation, not an independently certified palm mute. Dead note ID6 remains unsupported, not rebranded as ghost/mute.
+- All new recordings 16-bit mono 44.1 kHz PCM, unmodified original WAVs. Source blob identities and individual original PCM SHA-256 verified, no duplicate takes. 253 total recorded WAVs across the retained banks. Credits and license included in embedded binary data and CI provenance; no artwork from third-party archive copied.
+
+## Playback / calibration
+The separate performance matrix is all-or-nothing sealed, leaving old banks intact. Slap/pop playback has continuous MIDI gain and no fake RR. Muted bank maintains independent RR counters by channel/root/velocity layer and follows normal note-off/pitch/sustain. Host, Piano Roll, keyboard/fret preview use the identical engine, existing metadata mailbox, and unchanged MIDI export. Articulation UI shows source status and note-range fallback. No new keyswitch assignments or changes to tracker DSP.
+
+## QA
+525 local checks against the actual 68 recordings (including pitch, native 16-bit playback identity, velocity boundaries, RR count, range/nearest-root, sample-rate conversion, note-off, fallback, no fake dead note). Existing G5.2 509 and G5.3 286 recorded tests rerun. Actual JUCE host/preview/Piano Roll equality regression expanded in CI for IDs 2,3,4,19; complete macOS and Windows builds required. No physical listening, human recognition qualification or release authorization.
