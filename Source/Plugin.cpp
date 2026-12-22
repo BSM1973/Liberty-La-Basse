@@ -2501,10 +2501,10 @@ private:
   box(g,{1176,138,344,bottom-138});tracked(g,"ARTICULATIONS",{1190,145,275,32},12,copper);g.setColour(border);g.drawHorizontalLine(177,1189,1507);
   box(g,{1189,188,306,61},panel.overlaidWith(copper.withAlpha(.09f)),copper.darker(.35f));box(g,{1199,199,38,38},panel.overlaidWith(copper.withAlpha(.15f)),copper.darker(.35f),4);articulationIcon(g,art,1218,218,copper);
   tracked(g,"ARTICULATION ACTIVE",{1246,193,190,18},9,copper);label(g,u(arts[size_t(art)]),{1246,210,190,22},15,ink,true);
-  const bool perf=liberty::bass::Bank::perfIndex(art)>=0;
-  const bool recorded=art==0||art==1||liberty::bass::Bank::artIndex(art)>=0||(perf&&liberty::bass::Bank::perfRoot(art,note)>=0);
+  const bool hasPerformanceBank=liberty::bass::Bank::perfIndex(art)>=0;
+  const bool recorded=art==0||art==1||liberty::bass::Bank::artIndex(art)>=0||(hasPerformanceBank&&liberty::bass::Bank::perfRoot(art,note)>=0);
   const auto status=art==4?u("Mute partagé, paume non certifiée"):
-      recorded?u("Prises réelles intégrées"):perf?u("Hors zone : son normal"):u("Échantillon dédié à venir");
+      recorded?u("Prises réelles intégrées"):hasPerformanceBank?u("Hors zone : son normal"):u("Échantillon dédié à venir");
   label(g,status,{1246,233,239,14},11,recorded?muted:copper);
   box(g,{1451,201,34,32},bg,copper.darker(.45f),3);label(g,art<16?noteName(12+art):"UI",{1451,201,34,32},11,copper,true,juce::Justification::centred);
   for(int i=0;i<6;++i){R r(1189.0f+(i%3)*103,255.0f+(i/3)*36,100,32);bool active=art==i;box(g,r,active?panel.overlaidWith(copper.withAlpha(.14f)):(r.contains(hover)?panel.brighter(.05f):panel),active?copper.darker(.25f):border,4);articulationIcon(g,i,r.getX()+11,r.getCentreY(),active?copper:muted);label(g,u(arts[size_t(i)]),r.withTrimmedLeft(21).withTrimmedRight(3),11.5f,active?copper:ink,active,juce::Justification::centredLeft);hit(r,[this,i]{art=i;});}
