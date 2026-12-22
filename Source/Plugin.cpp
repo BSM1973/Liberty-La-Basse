@@ -4,6 +4,8 @@
 #include "BassSoundEngine.h"
 #include "BassFactoryData.h"
 #include "BassMultisampleData.h"
+#include "BassArticulationData.h"
+#include "BassArticulationPlan.h"
 #include <array>
 #include <functional>
 #include <vector>
@@ -42,10 +44,10 @@ juce::String u(const char* s){return juce::String::fromUTF8(s);}
 using R=juce::Rectangle<float>;
 struct UiStateStore {
  juce::CriticalSection mutex; juce::String json; uint64_t revision=0;
- liberty::live::Mailbox liveMidi;
- std::atomic<unsigned> preview{0};std::atomic<int> bassTouch{0};
+ liberty::bass::ArtMailbox liveMidi;
+ std::atomic<unsigned> preview{0};std::atomic<int> bassArt{0};
  static_assert(std::atomic<unsigned>::is_always_lock_free);
- void audition(int n,int v,int art) noexcept {if(n<28||n>64)return;const unsigned data=unsigned(n)|(unsigned(v)<<7)|(unsigned(art==1)<<14);preview.store(((preview.load(std::memory_order_relaxed)+65536u)&0xffff0000u)|data,std::memory_order_release);}
+ void audition(int n,int v,int art) noexcept {if(n<28||n>64||v<1||v>127||art<0||art>21)return;const unsigned data=unsigned(n)|(unsigned(v)<<7)|(unsigned(art)<<14);preview.store(((preview.load(std::memory_order_relaxed)+(1u<<19))&0xfff80000u)|data,std::memory_order_release);}
  bool liveArmed=false;unsigned liveArmEpoch=0;liberty::piano::Bytes liveArmBytes;juce::String liveArmClip;
  std::pair<juce::String,uint64_t> read(){const juce::ScopedLock l(mutex);return {json,revision};}
  bool publish(const juce::String& value,uint64_t& seen){const juce::ScopedLock l(mutex);if(seen!=revision)return false;if(json!=value){json=value;++revision;}seen=revision;return true;}
@@ -1150,6 +1152,13 @@ public:
   const double cpuEnd=qaProcessCpuMs();const double elapsed=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-timeStart).count();root->setProperty("analysis_wall_ms",elapsed);root->setProperty("peak_process_resident_bytes",qaPeakResidentBytes());if(cpuStart>=0&&cpuEnd>=cpuStart)root->setProperty("analysis_process_cpu_ms",cpuEnd-cpuStart);else root->setProperty("analysis_process_cpu_ms",juce::var());root->setProperty("notes",rows);root->setProperty("unpitched_candidates",events);report=juce::JSON::toString(juce::var(root.release()),true);atReset();return true;
  }
  void qaBassAudition(){chooseNote(28);}
+ void qaBassArtSelect(int id){art=juce::jlimit(0,21,id);publishUi();}
+ void qaBassArtPreview(int id){uiStore.audition(28,100,id);}
+ bool qaBassArtClip(int id){
+  editorLiveDisarm();editorDetach();editorNotes={{0,4,28,100,id,0}};editorCapacity=64;editorMeter=0;
+  editorAutomationClear();editorProfile={};editorExportHumanize=false;art=0;publishUi();
+  const bool armed=editorLiveArm();publishUi();return armed;
+ }
  bool qaArmLiveMidi(){
   qaState(8);editorDetach();editorNotes=demoEditorNotes();editorCapacity=64;editorMeter=0;editorAutomationClear();editorExportHumanize=false;
   editorAutomationView=false;editorAutomationLane=liberty::piano::bend;editorAutomationSet(0,8192);editorAutomationSet(20,12288);
@@ -2118,7 +2127,7 @@ private:
    editorExportNotice=u("Limite de sauvegarde atteinte : modification refusée.");repaint();return;
   }
   if(!uiStore.publish(next,uiRevision))syncUi();
-  uiStore.bassTouch.store(art==1?1:0,std::memory_order_release);
+  uiStore.bassArt.store(art,std::memory_order_release);
  }
  struct Hit{R r;std::function<void()> fn;};struct Drag{R r;int index;};
  std::vector<Hit> hits;std::vector<Drag> dragZones;
@@ -2491,8 +2500,8 @@ private:
   box(g,{1176,138,344,bottom-138});tracked(g,"ARTICULATIONS",{1190,145,275,32},12,copper);g.setColour(border);g.drawHorizontalLine(177,1189,1507);
   box(g,{1189,188,306,61},panel.overlaidWith(copper.withAlpha(.09f)),copper.darker(.35f));box(g,{1199,199,38,38},panel.overlaidWith(copper.withAlpha(.15f)),copper.darker(.35f),4);articulationIcon(g,art,1218,218,copper);
   tracked(g,"ARTICULATION ACTIVE",{1246,193,190,18},9,copper);label(g,u(arts[size_t(art)]),{1246,210,190,22},15,ink,true);
-  static constexpr std::array<const char*,6> descriptions={"Attaque ronde, jeu naturel.","Attaque nette au médiator.","Attaque percussive du pouce.","Pincement percussif.","Jeu étouffé à la paume.","Notes percussives étouffées."};
-  label(g,art<6?u(descriptions[size_t(art)]):u("Articulation sélectionnée"),{1246,233,239,14},11,muted);
+  const bool recorded=art==0||art==1||liberty::bass::Bank::artIndex(art)>=0;
+  label(g,recorded?u("Prises réelles intégrées"):u("Échantillon dédié à venir"),{1246,233,239,14},11,recorded?muted:copper);
   box(g,{1451,201,34,32},bg,copper.darker(.45f),3);label(g,art<16?noteName(12+art):"UI",{1451,201,34,32},11,copper,true,juce::Justification::centred);
   for(int i=0;i<6;++i){R r(1189.0f+(i%3)*103,255.0f+(i/3)*36,100,32);bool active=art==i;box(g,r,active?panel.overlaidWith(copper.withAlpha(.14f)):(r.contains(hover)?panel.brighter(.05f):panel),active?copper.darker(.25f):border,4);articulationIcon(g,i,r.getX()+11,r.getCentreY(),active?copper:muted);label(g,u(arts[size_t(i)]),r.withTrimmedLeft(21).withTrimmedRight(3),11.5f,active?copper:ink,active,juce::Justification::centredLeft);hit(r,[this,i]{art=i;});}
   {R r(1189,330,306,30);if(r.contains(hover))box(g,r,panel.brighter(.045f),border,3);label(g,"Toutes les articulations",{1192,330,194,30},12,muted);box(g,{1387,337,25,16},bg,border,3);label(g,"22",{1387,337,25,16},10,muted,true,juce::Justification::centred);g.setColour(muted);g.drawLine(1481,343,1485,347,1.1f);g.drawLine(1485,347,1489,343,1.1f);hit(r,[this]{allArts=!allArts;});}
@@ -3000,13 +3009,17 @@ private:
  bool editorLiveArm(){
   if(editorLiveArmed){editorLiveDisarm();editorExportNotice.clear();return false;}
   if(editorBoundBar>=0&&!editorBindingValid()){editorExportNotice=u("MIDI hôte refusé : liaison invalide.");return false;}
-  liberty::live::Plan plan;
+  liberty::bass::ArtPlan soundPlan;
+  auto& plan=soundPlan.midi;
+  for(const auto& n:editorNotes)if(!soundPlan.add(n.start,n.length,n.pitch,n.art)){
+   editorExportNotice=u("MIDI hôte refusé : articulation invalide.");return false;
+  }
   const auto rendered=editorRenderMidi();
   if(!liberty::live::compile(rendered,plan,editorAutomation.bendRange,uiStore.liveMidi.epoch.load(std::memory_order_acquire))){
    editorExportNotice=u("MIDI hôte refusé : brouillon invalide.");return false;
   }
   editorLiveSnapshot();uiStore.liveArmBytes=rendered.bytes;uiStore.liveArmClip=editorAutomationClipKey();uiStore.liveArmEpoch=plan.epoch;uiStore.liveArmed=true;
-  uiStore.liveMidi.publish(plan);editorLiveArmed=true;editorExportNotice=u("MIDI hôte armé · départ PPQ 0.");return true;
+  uiStore.liveMidi.publish(soundPlan);editorLiveArmed=true;editorExportNotice=u("MIDI hôte armé · départ PPQ 0.");return true;
  }
  void editorExportMidi(){
   if(editorExportPending)return;
@@ -3821,11 +3834,11 @@ private:
   button(g,{709,894,33,34},"|<",false,[this]{beatPosition=0;});button(g,{748,894,33,34},u("■"),false,[this]{play=false;});
   button(g,{787,894,40,34},play?"II":u("▶"),play,[this]{play=!play;lastTick=juce::Time::getMillisecondCounterHiRes();});label(g,u("Aperçu visuel"),{930,895,160,32},12,muted);button(g,{885,894,34,34},u("↔"),loop,[this]{loop=!loop;});
   label(g,"SORTIE MASTER", {1248,890,125,25},10,muted,true);label(g,u("— dB"),{1376,890,61,25},11,muted,true);for(int i=0;i<18;++i){g.setColour(border);g.fillRect(1390.0f+i*6.2f,914.0f,4.0f,4.0f);g.fillRect(1390.0f+i*6.2f,920.0f,4.0f,4.0f);}
-  label(g,u("G5.2 · Multisamples CC0 · 4 / 2 couches · 2 prises alternées"),{20,939,850,19},11,muted);
+  label(g,u("G5.3 · CC0 · doigts / médiator / ghost / staccato / relâchement"),{20,939,850,19},11,muted);
 #ifdef LIBERTY_AT_HYBRID_PREVIEW
   label(g,"HYBRID PREVIEW / v0.1.6.14",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
 #else
-  label(g,"FACTORY BANK / G5.2 / v0.1.6.16",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
+  label(g,"FACTORY BANK / G5.3 / v0.1.6.17",{1120,939,400,19},11,muted,true,juce::Justification::centredRight);
 #endif
  }
 };
@@ -3849,6 +3862,13 @@ const liberty::bass::Bank& factoryBassBank(){
             }
         }
         b.sealMulti();
+        for(int id:liberty::bass::Bank::artIds)for(int root:liberty::bass::Bank::roots)
+            for(int layer=0;layer<liberty::bass::Bank::artLayers(id);++layer)for(int rr=0;rr<2;++rr){
+                const auto key="art_"+juce::String(id)+"_"+juce::String(root)+"_"+juce::String(layer)+"_"+juce::String(rr)+"_wav";
+                int bytes=0;const char* data=BassArticulationData::getNamedResource(key.toRawUTF8(),bytes);
+                b.putArt(id,root,layer,rr,liberty::bass::Sample::wav(data,bytes>0?std::size_t(bytes):0));
+            }
+        b.sealArt();
         return b;
     }();
     return bank;
@@ -3865,8 +3885,9 @@ public:
         if(b.getNumSamples()<=0){m.clear();return;}
         const unsigned epoch=uiState.liveMidi.epoch.load(std::memory_order_acquire);
         if(epoch!=audioEpoch){audioEpoch=epoch;clipBass.releaseAll();}
-        const auto touch=uiState.bassTouch.load(std::memory_order_acquire)?liberty::bass::Touch::pick:liberty::bass::Touch::finger;
-        hostBass.setTouch(touch);clipBass.setTouch(touch);
+        const int art=uiState.bassArt.load(std::memory_order_acquire);
+        const auto touch=art==1?liberty::bass::Touch::pick:liberty::bass::Touch::finger;
+        hostBass.setTouch(touch);hostBass.setArticulation(art);clipBass.setTouch(touch);
         auto render=[&b](liberty::bass::Engine& engine,int start,int end){
             for(int i=start;i<end;++i){const float x=engine.next();for(int ch=0;ch<b.getNumChannels();++ch)b.addSample(ch,i,x);}
         };
@@ -3886,16 +3907,24 @@ public:
             auto beat=position->getPpqPosition(),bpm=position->getBpm();
             if(beat&&bpm){playing=position->getIsPlaying();ppq=*beat;tempo=*bpm;}
         }
-        scheduler.process(uiState.liveMidi.current(),changed,playing,ppq,tempo,sampleRate,b.getNumSamples(),
-            uiState.liveMidi.epoch.load(std::memory_order_acquire),[&m](const liberty::live::Event& e,int sample){
+        const auto& soundPlan=uiState.liveMidi.current();
+        int clipPos=0;
+        scheduler.process(soundPlan.midi,changed,playing,ppq,tempo,sampleRate,b.getNumSamples(),
+            uiState.liveMidi.epoch.load(std::memory_order_acquire),[&](const liberty::live::Event& e,int sample){
                 const std::uint8_t data[]={e.status,e.d1,e.d2};m.addEvent(data,3,sample);
+                const int next=juce::jlimit(clipPos,b.getNumSamples(),sample);
+                render(clipBass,clipPos,next);clipPos=next;
+                if(e.status==0x90&&e.d2&&e.d1>=28&&e.d1<=64)
+                    clipBass.noteOnArt(0,e.d1,e.d2,soundPlan.resolve(e.d1,e.tick,ppq*liberty::piano::ppq));
+                else clipBass.event(e.status,e.d1,e.d2);
             });
-        renderMidi(clipBass,m);
+        render(clipBass,clipPos,b.getNumSamples());
         const auto request=uiState.preview.load(std::memory_order_acquire);
         if(request!=seenPreview){
             seenPreview=request;previewBass.releaseAll();
-            previewBass.setTouch((request&16384u)?liberty::bass::Touch::pick:liberty::bass::Touch::finger);
-            previewBass.noteOn(0,int(request&127u),int((request>>7)&127u),int(sampleRate*.65));
+            const int previewArt=int((request>>14)&31u);
+            previewBass.setTouch(previewArt==1?liberty::bass::Touch::pick:liberty::bass::Touch::finger);
+            previewBass.noteOnArt(0,int(request&127u),int((request>>7)&127u),previewArt,int(sampleRate*.65));
         }
         render(previewBass,0,b.getNumSamples());
         for(int ch=0;ch<b.getNumChannels();++ch)for(int i=0;i<b.getNumSamples();++i)
@@ -3913,7 +3942,7 @@ public:
     const juce::String getProgramName(int) override { return "Style"; }
     void changeProgramName(int,const juce::String&) override {}
     void getStateInformation(juce::MemoryBlock& b) override {const auto json=uiState.read().first;b.replaceAll(json.toRawUTF8(),size_t(json.getNumBytesAsUTF8()));}
-    void setStateInformation(const void* data,int bytes) override {if(data==nullptr||bytes<=0||bytes>524288)return;auto json=juce::String::fromUTF8(static_cast<const char*>(data),bytes);auto parsed=juce::JSON::parse(json);if(auto* o=parsed.getDynamicObject();o&&int(o->getProperty("schema"))==1){uiState.bassTouch.store(int(o->getProperty("articulation"))==1?1:0,std::memory_order_release);uiState.restore(json);}}
+    void setStateInformation(const void* data,int bytes) override {if(data==nullptr||bytes<=0||bytes>524288)return;auto json=juce::String::fromUTF8(static_cast<const char*>(data),bytes);auto parsed=juce::JSON::parse(json);if(auto* o=parsed.getDynamicObject();o&&int(o->getProperty("schema"))==1){uiState.bassArt.store(juce::jlimit(0,21,int(o->getProperty("articulation"))),std::memory_order_release);uiState.restore(json);}}
 private:
     UiStateStore uiState;
     liberty::live::Scheduler scheduler;
@@ -3925,7 +3954,10 @@ private:
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new Processor(); }
 
 #ifdef STYLE_UI_QA
-bool styleBassFactoryQA(){return factoryBassBank().complete()&&factoryBassBank().multisampleReady();}
+bool styleBassFactoryQA(){return factoryBassBank().complete()&&factoryBassBank().multisampleReady()&&factoryBassBank().articulationReady();}
+void styleBassArtSelectQA(juce::AudioProcessorEditor& e,int id){static_cast<FoundationEditor&>(e).qaBassArtSelect(id);}
+void styleBassArtPreviewQA(juce::AudioProcessorEditor& e,int id){static_cast<FoundationEditor&>(e).qaBassArtPreview(id);}
+bool styleBassArtClipQA(juce::AudioProcessorEditor& e,int id){return static_cast<FoundationEditor&>(e).qaBassArtClip(id);}
 void styleBassAuditionQA(juce::AudioProcessorEditor& e){static_cast<FoundationEditor&>(e).qaBassAudition();}
 void setStyleQAState(juce::AudioProcessorEditor& e,int state){static_cast<FoundationEditor&>(e).qaState(state);}
 bool runStyleFretQA(juce::AudioProcessorEditor& e,juce::String& report){return static_cast<FoundationEditor&>(e).qaFret(report);}

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(LibertyLaBasse VERSION 0.1.6.16 LANGUAGES C CXX)
+project(LibertyLaBasse VERSION 0.1.6.17 LANGUAGES C CXX)
 option(LIBERTY_AT_HYBRID_PREVIEW "Opt-in offline Audio Tracker hybrid preview; never enable for standard distribution" OFF)
 if(LIBERTY_AT_HYBRID_PREVIEW)
   message(STATUS "Audio Tracker experimental hybrid preview enabled (no short-note recovery)")
@@ -62,6 +62,23 @@ juce_add_binary_data(BassMultisampleData HEADER_NAME BassMultisampleData.h NAMES
   SOURCES ${BASS_MULTISAMPLE_FILES} "${BASS_MULTISAMPLE_DIR}/LICENSE-multisample.txt" "${BASS_MULTISAMPLE_DIR}/manifest-multisample.json")
 target_link_libraries(LaBasse PRIVATE BassMultisampleData)
 
+# G5.3 real articulation bank (ghost, staccato, release noise).
+set(BASS_ARTICULATION_DIR "${CMAKE_BINARY_DIR}/bass-articulation")
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/prepare_bass_articulation.py"
+  --out "${BASS_ARTICULATION_DIR}" --cache "${CMAKE_BINARY_DIR}/bass-articulation-cache"
+  RESULT_VARIABLE BASS_ARTICULATION_RESULT)
+if(NOT BASS_ARTICULATION_RESULT EQUAL 0)
+  message(FATAL_ERROR "G5.3 articulation bank not verified")
+endif()
+file(GLOB BASS_ARTICULATION_FILES CONFIGURE_DEPENDS "${BASS_ARTICULATION_DIR}/*.wav")
+list(LENGTH BASS_ARTICULATION_FILES BASS_ARTICULATION_COUNT)
+if(NOT BASS_ARTICULATION_COUNT EQUAL 64)
+  message(FATAL_ERROR "G5.3 bank must contain exactly 64 recordings")
+endif()
+juce_add_binary_data(BassArticulationData HEADER_NAME BassArticulationData.h NAMESPACE BassArticulationData
+  SOURCES ${BASS_ARTICULATION_FILES} "${BASS_ARTICULATION_DIR}/LICENSE-articulation.txt" "${BASS_ARTICULATION_DIR}/manifest-articulation.json")
+target_link_libraries(LaBasse PRIVATE BassArticulationData)
+
 
 
 # Embed the supplied instrument artwork only when it is present.
@@ -83,7 +100,7 @@ endif()
 juce_add_console_app(StyleUIQA PRODUCT_NAME "Style UI QA")
 target_sources(StyleUIQA PRIVATE tests/StyleUIQA.cpp Source/Plugin.cpp)
 target_compile_definitions(StyleUIQA PRIVATE STYLE_UI_QA=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
-target_link_libraries(StyleUIQA PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags BassFactorySamples BassMultisampleData)
+target_link_libraries(StyleUIQA PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags BassFactorySamples BassMultisampleData BassArticulationData)
 if(LIBERTY_AT_HYBRID_PREVIEW)
   target_compile_definitions(LaBasse PRIVATE LIBERTY_AT_HYBRID_PREVIEW=1)
   target_compile_definitions(StyleUIQA PRIVATE LIBERTY_AT_HYBRID_PREVIEW=1)
@@ -110,6 +127,8 @@ add_executable(BassSoundEngineQA tests/BassSoundEngineQA.cpp)
 add_test(NAME BassSoundEngineRecorded COMMAND BassSoundEngineQA "${BASS_FACTORY_DIR}")
 add_executable(BassMultisampleQA tests/BassMultisampleQA.cpp)
 add_test(NAME BassMultisampleRecorded COMMAND BassMultisampleQA "${BASS_MULTISAMPLE_DIR}")
+add_executable(BassArticulationQA tests/BassArticulationQA.cpp)
+add_test(NAME BassArticulationRecorded COMMAND BassArticulationQA "${BASS_ARTICULATION_DIR}")
 
 add_executable(MidiFinalLockQA tests/MidiFinalLockQA.cpp)
 add_test(NAME MidiFinalLockHostMatrix COMMAND MidiFinalLockQA)
@@ -120,6 +139,7 @@ add_test(NAME PianoRollMidiExportRegression COMMAND PianoRollMidiExportQA)
 add_executable(RealtimeMidiQA tests/RealtimeMidiQA.cpp)
 add_test(NAME RealtimeMidiSchedulerRegression COMMAND RealtimeMidiQA)
 add_test(NAME RealtimeMidiNativeBridge COMMAND StyleUIQA --live-midi-qa)
+add_test(NAME BassArticulationNativeBridge COMMAND StyleUIQA --bass-articulation-qa)
 set_tests_properties(RealtimeMidiNativeBridge PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 add_test(NAME MidiProfileProjectPersistence COMMAND StyleUIQA --project-midi-qa)
 set_tests_properties(MidiProfileProjectPersistence PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")

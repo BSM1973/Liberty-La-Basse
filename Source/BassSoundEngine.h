@@ -46,8 +46,34 @@ class Bank {
     using Layers=std::array<Takes,4>;
     std::array<std::array<Layers,8>,2> multi{};
     bool multiReady=false;
+    using ArtLayers=std::array<Takes,2>;
+    std::array<std::array<ArtLayers,8>,3> articulation{};
+    bool artReady=false;
 public:
     inline static constexpr std::array<int,8> roots{28,33,38,43,47,53,58,63};
+    // Native piano articulation IDs. Unsupported articulations use the normal bank.
+    inline static constexpr std::array<int,3> artIds{5,18,20};
+    static constexpr int artIndex(int id)noexcept{return id==5?0:id==18?1:id==20?2:-1;}
+    static constexpr int artLayers(int id)noexcept{return id==5?2:(artIndex(id)>=0?1:0);}
+    static constexpr int artLayer(int id,int velocity)noexcept{return id==5&&velocity>=64?1:0;}
+    bool putArt(int id,int root,int layer,int rr,Sample s)noexcept{
+        int a=artIndex(id),r=rootIndex(root);
+        if(a<0||roots[std::size_t(r)]!=root||layer<0||layer>=artLayers(id)||rr<0||rr>=2||!s.pcm||s.frames<2)return false;
+        articulation[std::size_t(a)][std::size_t(r)][std::size_t(layer)][std::size_t(rr)]=s;
+        artReady=false;return true;
+    }
+    bool sealArt()noexcept{
+        for(auto id:artIds)for(const auto& r:articulation[std::size_t(artIndex(id))])
+            for(int l=0;l<artLayers(id);++l)for(const auto& sample:r[std::size_t(l)])
+                if(!sample.pcm){artReady=false;return false;}
+        artReady=true;return true;
+    }
+    bool articulationReady()const noexcept{return artReady;}
+    const Sample* selectArt(int id,int note,int velocity,unsigned rr,int& root)const noexcept{
+        int a=artIndex(id);if(!artReady||a<0)return nullptr;
+        int r=rootIndex(note);root=roots[std::size_t(r)];
+        return &articulation[std::size_t(a)][std::size_t(r)][std::size_t(artLayer(id,velocity))][rr%2];
+    }
     static constexpr int layers(Touch t)noexcept{return t==Touch::finger?4:2;}
     static constexpr int layerFor(Touch t,int v)noexcept{
         return t==Touch::finger?(v<=31?0:v<=63?1:v<=95?2:3):(v<=63?0:1);
@@ -97,14 +123,16 @@ public:
 class Engine {
     struct Voice { const Sample* sample=nullptr; int note=0,channel=0,root=0;
         double pos=0,step=0;float level=0,velocity=0;bool release=false,held=false;
-        int autoOff=0;std::uint64_t age=0;
+        int autoOff=0;std::uint64_t age=0;bool noise=false;
     };
     struct Channel { int bend=8192,range=2,rpnMsb=127,rpnLsb=127;float expression=1;bool sustain=false; };
     const Bank& bank; std::array<Voice,12> voices{};std::array<Channel,16> channels{};
     std::array<std::array<std::array<std::array<unsigned,4>,8>,2>,16> roundRobin{};
-    double rate=48000;std::uint64_t clock=0; Touch touch=Touch::finger;
+    std::array<std::array<std::array<std::array<unsigned,2>,8>,3>,16> articulationRR{};
+    double rate=48000;std::uint64_t clock=0; Touch touch=Touch::finger;int selectedArt=-1;
     double step(const Voice& v)const noexcept {
         auto& c=channels[std::size_t(v.channel)];
+        if(v.noise)return double(v.sample->rate)/rate;
         return (double(v.sample->rate)/rate)*std::exp2((v.note-v.root+(c.bend-8192)*c.range/8192.0)/12.0);
     }
     void bend(int ch)noexcept{for(auto& v:voices)if(v.sample&&v.channel==ch)v.step=step(v);}
@@ -112,15 +140,27 @@ public:
     explicit Engine(const Bank& b):bank(b){}
     void reset(double sr)noexcept{
         rate=std::isfinite(sr)&&sr>=8000&&sr<=384000?sr:48000;
-        voices={};channels={};roundRobin={};clock=0;
+        voices={};channels={};roundRobin={};articulationRR={};clock=0;selectedArt=-1;
     }
-    void setTouch(Touch t)noexcept{touch=t;}
+    void setTouch(Touch t)noexcept{touch=t;selectedArt=-1;}
+    void setArticulation(int id)noexcept{selectedArt=id;}
     void noteOn(int ch,int note,int velocity,int autoOff=0)noexcept{
         if(ch<0||ch>=16||note<28||note>64||velocity<1||velocity>127)return;
-        int root;
-        auto& rr=roundRobin[std::size_t(ch)][unsigned(touch)][std::size_t(Bank::rootIndex(note))][std::size_t(Bank::layerFor(touch,velocity))];
-        const auto& sample=bank.select(touch,note,velocity,rr,root);if(!sample.pcm)return;
-        rr=(rr+1)%2;
+        noteOnArt(ch,note,velocity,selectedArt,autoOff);
+    }
+    void noteOnArt(int ch,int note,int velocity,int id,int autoOff=0)noexcept{
+        if(ch<0||ch>=16||note<28||note>64||velocity<1||velocity>127)return;
+        int root=note;const Sample* sample=nullptr;bool noise=false;
+        const auto r=std::size_t(Bank::rootIndex(note));
+        if(bank.articulationReady()&&Bank::artIndex(id)>=0){
+            auto& rr=articulationRR[std::size_t(ch)][std::size_t(Bank::artIndex(id))][r][std::size_t(Bank::artLayer(id,velocity))];
+            sample=bank.selectArt(id,note,velocity,rr,root);rr=(rr+1)%2;noise=id==5||id==20;
+        }else{
+            const Touch effective=id==1?Touch::pick:id==0?Touch::finger:touch;
+            auto& rr=roundRobin[std::size_t(ch)][unsigned(effective)][r][std::size_t(Bank::layerFor(effective,velocity))];
+            sample=&bank.select(effective,note,velocity,rr,root);if(!sample->pcm)return;rr=(rr+1)%2;
+        }
+        if(!sample||!sample->pcm)return;
         // A reattack releases the previous voice instead of resetting its tail.
         for(auto& v:voices)if(v.sample&&v.channel==ch&&v.note==note){v.release=true;v.held=false;}
         auto* v=&voices[0];
@@ -128,12 +168,12 @@ public:
             if(!candidate.sample){v=&candidate;break;}
             if((candidate.release&&!v->release)||(candidate.release==v->release&&candidate.age<v->age))v=&candidate;
         }
-        *v={&sample,note,ch,root,0,0,0,(bank.multisampleReady()?0.65f+0.35f*float(velocity)/127.0f:float(velocity)/127.0f),false,true,autoOff,++clock};
+        *v={sample,note,ch,root,0,0,0,((bank.multisampleReady()||(bank.articulationReady()&&Bank::artIndex(id)>=0))?0.65f+0.35f*float(velocity)/127.0f:float(velocity)/127.0f),false,true,autoOff,++clock,noise};
         v->step=step(*v);
     }
     void noteOff(int ch,int note)noexcept{
         if(ch<0||ch>=16)return;
-        for(auto& v:voices)if(v.sample&&v.channel==ch&&v.note==note&&v.held){v.held=false;if(!channels[std::size_t(ch)].sustain)v.release=true;}
+        for(auto& v:voices)if(v.sample&&v.channel==ch&&v.note==note&&v.held){v.held=false;if(!v.noise&&!channels[std::size_t(ch)].sustain)v.release=true;}
     }
     void event(unsigned status,unsigned a,unsigned b)noexcept{
         if(a>127||b>127)return;
@@ -147,7 +187,7 @@ public:
             else if(a==101)c.rpnMsb=int(b);
             else if(a==100)c.rpnLsb=int(b);
             else if(a==6&&c.rpnMsb==0&&c.rpnLsb==0){c.range=std::clamp(int(b),0,24);bend(ch);}
-            else if(a==64){c.sustain=b>=64;if(!c.sustain)for(auto& v:voices)if(v.sample&&v.channel==ch&&!v.held)v.release=true;}
+            else if(a==64){c.sustain=b>=64;if(!c.sustain)for(auto& v:voices)if(v.sample&&v.channel==ch&&!v.held&&!v.noise)v.release=true;}
             else if(a==120){for(auto& v:voices)if(v.channel==ch)v={};}
             else if(a==123){c.sustain=false;for(auto& v:voices)if(v.sample&&v.channel==ch){v.held=false;v.release=true;}}
             break;

@@ -15,6 +15,9 @@ void syncStyleUiState(juce::AudioProcessorEditor&);
 bool armStyleLiveMidiQA(juce::AudioProcessorEditor&);
 bool styleBassFactoryQA();
 void styleBassAuditionQA(juce::AudioProcessorEditor&);
+void styleBassArtSelectQA(juce::AudioProcessorEditor&,int);
+void styleBassArtPreviewQA(juce::AudioProcessorEditor&,int);
+bool styleBassArtClipQA(juce::AudioProcessorEditor&,int);
 void disarmStyleLiveMidiQA(juce::AudioProcessorEditor&);
 bool liveMidiQA(juce::AudioProcessor& processor,juce::AudioProcessorEditor& editor){
  struct Host final:juce::AudioPlayHead{
@@ -59,6 +62,45 @@ bool liveMidiQA(juce::AudioProcessor& processor,juce::AudioProcessorEditor& edit
  for(int block=0;block<75;++block){midi.clear();processor.processBlock(audio,midi);previewPeak=juce::jmax(previewPeak,audio.getMagnitude(0,0,64));previewMidiClean&=midi.isEmpty();}
  record("native-keyboard-audible-no-midi-echo",previewPeak>0.0001f&&previewMidiClean);
  processor.releaseResources();processor.setPlayHead(nullptr);return pass;
+}
+bool bassArticulationNativeQA(){
+ struct Host final:juce::AudioPlayHead{
+  PositionInfo position;
+  juce::Optional<PositionInfo> getPosition()const override{return position;}
+ };
+ bool pass=true;
+ auto record=[&](const char* n,bool ok){std::cout<<n<<": "<<(ok?"PASS":"FAIL")<<"\n";pass&=ok;};
+ auto capture=[&](int art,int route){
+  std::unique_ptr<juce::AudioProcessor> p(createPluginFilter());
+  std::unique_ptr<juce::AudioProcessorEditor> editor(p->createEditor());
+  std::vector<float> result;
+  if(!editor)return result;
+  Host host;p->setPlayHead(&host);p->prepareToPlay(48000,64);
+  host.position.setBpm(120.);host.position.setIsPlaying(route==2);
+  if(route==0)styleBassArtSelectQA(*editor,art);
+  if(route==1)styleBassArtPreviewQA(*editor,art);
+  if(route==2)record("arm per-note articulation",styleBassArtClipQA(*editor,art));
+  bool expectedMidi=false,unexpectedMidi=false;
+  juce::AudioBuffer<float> audio(2,64);juce::MidiBuffer midi;
+  for(int block=0;block<64;++block){
+   host.position.setPpqPosition(block*64./24000.);
+   midi.clear();if(route==0&&block==0)midi.addEvent(juce::MidiMessage::noteOn(1,28,juce::uint8(100)),0);
+   p->processBlock(audio,midi);
+   for(const auto meta:midi){const auto msg=meta.getMessage();expectedMidi|=msg.isNoteOn()&&msg.getNoteNumber()==28;unexpectedMidi|=route!=2;}
+   for(int i=0;i<64;++i)result.push_back(audio.getSample(0,i));
+  }
+  record("route MIDI isolation",!unexpectedMidi&&(route!=2||expectedMidi));
+  p->releaseResources();p->setPlayHead(nullptr);return result;
+ };
+ const auto regular=capture(0,0);
+ for(int art:{5,18,20}){
+  auto host=capture(art,0),preview=capture(art,1),clip=capture(art,2);
+  double energy=0,difference=0;
+  for(std::size_t i=0;i<host.size();++i){energy+=std::abs(host[i]);if(i<regular.size())difference+=std::abs(host[i]-regular[i]);}
+  record("recorded articulation audible and distinct",energy>.001&&difference>.001);
+  record("host / virtual keyboard / piano roll same actual recording",!host.empty()&&host==preview&&host==clip);
+ }
+ return pass;
 }
 bool seedStyleMidiProfileQA(juce::AudioProcessorEditor&);
 std::vector<std::uint8_t> styleMidiProfileBytesQA(juce::AudioProcessorEditor&);
@@ -143,6 +185,7 @@ int main(int argc,char** argv){
   if(bytes.empty()||!out.getParentDirectory().createDirectory().wasOk()||!out.replaceWithData(bytes.data(),bytes.size()))return 19;
   std::cout<<"G4.10 default native draft reference written (not physical capture)\n";return 0;
  }
+ if(argc==2&&juce::String(argv[1])=="--bass-articulation-qa")return bassArticulationNativeQA()?0:20;
  if(argc==2&&juce::String(argv[1])=="--project-midi-qa")return projectMidiQA()?0:18;
  if(argc==2&&juce::String(argv[1])=="--live-midi-qa")return liveMidiQA(*processor,*editor)?0:17;
  if((argc==3||argc==4)&&juce::String(argv[1])=="--analyse-di"){int windowMs=120;if(argc==4){if(juce::String(argv[3])=="100")windowMs=100;else if(juce::String(argv[3])=="adaptive")windowMs=0;else if(juce::String(argv[3])=="adaptive100")windowMs=1;else if(juce::String(argv[3])=="adaptive100fast")windowMs=2;else if(juce::String(argv[3])=="recovery70")windowMs=3;else if(juce::String(argv[3])=="recovery50")windowMs=4;else if(juce::String(argv[3])=="recovery40")windowMs=5;else if(juce::String(argv[3])=="dense")windowMs=6;else if(juce::String(argv[3])=="denseguarded")windowMs=7;else if(juce::String(argv[3])=="densefast")windowMs=8;else if(juce::String(argv[3])=="densearticulation")windowMs=9;else if(juce::String(argv[3])=="default")windowMs=-1;else return 14;}juce::String result;if(!runStyleAcousticExport(*editor,juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(argv[2])),result,windowMs)){std::cerr<<"DI import failed\n";return 13;}std::cout<<result.toRawUTF8()<<"\n";return 0;}
