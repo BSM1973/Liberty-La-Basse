@@ -48,7 +48,7 @@ def tree(rev):
         result[name.decode("utf-8")] = {"sha": digest, "mode": mode}
     return result
 
-def source_lock(commit):
+def source_lock(commit, recovery=False):
     lock = json.loads((ROOT / "docs/G510-SOUND-SOURCE-LOCK.json").read_text(encoding="utf-8"))
     require(lock["schema"] == 1 and lock["baseline_commit"] == BASE and
             lock["baseline_run"] == BASE_RUN and lock["physical_approval"] is False,
@@ -58,6 +58,17 @@ def source_lock(commit):
     require(lock["files"] == {p: v for p, v in base.items() if p not in ALLOWED_EDITS},
             "Incomplete baseline lock")
     current = tree(commit)
+    if recovery:
+        historical = tree("498f56901d22337b88c1e9cc0e4f57079eeb50d7")
+        require(set(historical) == set(base) | NEW_FILES, "Invalid historical G5.10 tree")
+        for p, v in lock["files"].items():
+            require(historical.get(p)==v, f"Historical G5.10 lock drift: {p}")
+        additions={"Source/BassLocalPlayback.h","tests/BassLocalPlaybackQA.cpp","docs/G511-AUDIO-RECOVERY.md"}
+        edits={"Source/Plugin.cpp","CMakeLists.txt","tests/StyleUIQA.cpp","tests/bass_physical_qa.py",".github/workflows/build.yml"}
+        require(set(current)==set(historical)|additions,"Unexpected recovery tree")
+        for p,v in historical.items():
+            if p not in edits: require(current.get(p)==v,f"Unrelated recovery change: {p}")
+        return len(lock["files"])-2
     require(set(current) == set(base) | NEW_FILES, "Unexpected file added/removed")
     for p, v in lock["files"].items():
         require(current.get(p) == v, f"Locked baseline changed: {p}")
@@ -177,8 +188,8 @@ def audit(folder, arch, commit):
     require(data["art-0"] == data["preset-0"], "Neutral preset drift")
     return data
 
-def final(mac, win, midi_report, report, commit):
-    locked = source_lock(commit)
+def final(mac, win, midi_report, report, commit, recovery=False):
+    locked = source_lock(commit,recovery)
     midi = json.loads(midi_report.read_text(encoding="utf-8"))
     require(midi["commit"] == commit and midi["status"] == "AUTOMATED_G59_SOUND_CANDIDATE"
             and midi["physical_approval"] is False and midi["reference_byte_identical"] is True
@@ -188,7 +199,7 @@ def final(mac, win, midi_report, report, commit):
     a,b = audit(mac, ARCHES[0], commit), audit(win, ARCHES[1], commit)
     cases = {case: {**compare_pcm(a[case], b[case]), "mac_pcm_sha256":sha(a[case]),
                     "windows_pcm_sha256":sha(b[case])} for case in CASES}
-    dump(report, {"schema":1,"status":"AUTOMATED_G510_SOUND_LOCK_CANDIDATE",
+    dump(report, {"schema":1,"status":"AUTOMATED_G511_AUDIO_RECOVERY_CANDIDATE" if recovery else "AUTOMATED_G510_SOUND_LOCK_CANDIDATE",
           "commit":commit,"baseline_commit":BASE,"baseline_run":BASE_RUN,"locked_baseline_files":locked,
           "native_reference_cases":cases,"midi_binary_audit_sha256":sha(midi_report.read_bytes()),
           "binary_platforms":midi["platforms"],"physical_approval":False,
@@ -231,6 +242,7 @@ def main():
     p.add_argument("--arch",choices=ARCHES)
     p.add_argument("--sha")
     p.add_argument("--verify-lock",action="store_true")
+    p.add_argument("--recovery",action="store_true")
     for k in ("mac","win","midi-report","report"):
         p.add_argument("--"+k,type=pathlib.Path)
     a=p.parse_args()
@@ -238,11 +250,11 @@ def main():
         self_test();return
     require(a.sha and re.fullmatch(r"[a-f0-9]{40}",a.sha),"Commit required")
     if a.verify_lock:
-        print(f"G5.10 source lock: {source_lock(a.sha)} baseline files preserved")
+        print(f"G5.10 source lock: {source_lock(a.sha,a.recovery)} baseline files preserved")
     elif a.prepare and a.raw and a.arch:
         prepare(a.raw,a.prepare,a.sha,a.arch)
     elif a.mac and a.win and a.midi_report and a.report:
-        final(a.mac,a.win,a.midi_report,a.report,a.sha)
+        final(a.mac,a.win,a.midi_report,a.report,a.sha,a.recovery)
     else:
         p.error("Supply preparation, lock verification, or final audit arguments")
 

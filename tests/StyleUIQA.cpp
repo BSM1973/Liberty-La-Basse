@@ -17,6 +17,8 @@ void syncStyleUiState(juce::AudioProcessorEditor&);
 bool armStyleLiveMidiQA(juce::AudioProcessorEditor&);
 bool styleBassFactoryQA();
 void styleBassAuditionQA(juce::AudioProcessorEditor&);
+bool styleLocalAudioClickQA(juce::AudioProcessorEditor&,int);
+void styleLocalAudioStopQA(juce::AudioProcessorEditor&);
 bool styleBassToneQA(juce::AudioProcessorEditor&,int);
 bool styleBassMixQA(juce::AudioProcessorEditor&,int,int);
 void styleBassArtSelectQA(juce::AudioProcessorEditor&,int);
@@ -134,6 +136,27 @@ bool bassArticulationNativeQA(){
 
 // G5.10: render a repeatable stereo reference from the native processor.
 // This is automated playback of factory recordings, not a physical DAW test.
+bool localAudioUIQA(){
+ bool pass=true;
+ const char* names[]={"virtual keyboard","effects preview","song play","groove preview","piano roll play","drums/keys bass preview","tracker transcription preview","piano roll keyboard","preset preview"};
+ for(int action=0;action<9;++action){
+  std::unique_ptr<juce::AudioProcessor> p(createPluginFilter());
+  std::unique_ptr<juce::AudioProcessorEditor> e(p->createEditor());if(!e)return false;
+  // No host playhead and no incoming MIDI, including first click before prepare.
+  if(action!=0)p->prepareToPlay(48000,64);
+  if(!styleLocalAudioClickQA(*e,action))return false;
+  if(action==0)p->prepareToPlay(48000,64);
+  juce::AudioBuffer<float> audio(2,64);juce::MidiBuffer midi;float peak=0;bool clean=true;
+  for(int n=0;n<900;++n){midi.clear();p->processBlock(audio,midi);peak=std::max(peak,audio.getMagnitude(0,0,64));clean&=midi.isEmpty();}
+  const bool heard=peak>.0001f&&clean;pass&=heard;
+  styleLocalAudioStopQA(*e);
+  bool stopped=true;
+  for(int n=0;n<1500;++n){midi.clear();p->processBlock(audio,midi);if(n>=1490)stopped&=audio.getMagnitude(0,0,64)==0.f&&audio.getMagnitude(1,0,64)==0.f;stopped&=midi.isEmpty();}
+  pass&=stopped;std::cout<<names[action]<<" audio / stop : "<<(heard&&stopped?"PASS":"FAIL")<<" peak="<<peak<<"\n";
+  p->releaseResources();
+ }
+ return pass;
+}
 bool bassPhysicalReferenceQA(const juce::File& folder){
  if(folder.createDirectory().failed())return false;
  constexpr int rate=48000,block=64,frames=108800;
@@ -248,6 +271,7 @@ int main(int argc,char** argv){
  std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
  std::unique_ptr<juce::AudioProcessorEditor> editor(processor->createEditor());
  if(!editor)return 1;
+ if(argc==2&&juce::String(argv[1])=="--local-audio-qa")return localAudioUIQA()?0:22;
  if(argc==3&&juce::String(argv[1])=="--physical-audio-reference")return bassPhysicalReferenceQA(juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(argv[2])))?0:21;
  if(argc==3&&juce::String(argv[1])=="--physical-midi-reference"){
   const auto bytes=styleMidiProfileBytesQA(*editor);
