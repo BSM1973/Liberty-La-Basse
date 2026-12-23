@@ -6,6 +6,11 @@ int main(){
  int checks=0,failed=0;auto ck=[&](bool v){++checks;if(!v)++failed;};
  Plan p;p.steps=8;p.bpm=120;p.epoch=4;ck(p.add(0,2,28,100,0));ck(p.add(2,2,28,90,5));ck(!p.add(7,2,28,90,0));ck(!p.add(0,1,25,90,0));p.sort();
  ck(p.events[1].velocity==0&&p.events[2].velocity==90);
+ for(int id=0;id<=21;++id){
+  Event e{0,28,100,id};p.allowArtOverride=false;ck(p.articulation(e,5)==id);
+  p.allowArtOverride=true;ck(p.articulation(e,0)==0&&p.articulation(e,21)==21&&p.articulation(e,-1)==id&&p.articulation(e,22)==id);
+ }
+ p.allowArtOverride=false;
  auto box=std::make_unique<Mailbox>();box->publish(p);ck(box->consume()&&box->current().count==4&&!box->consume());
  for(double rate:{44100.,48000.,96000.}){
   Clock c;int on=0,off=0,release=0;auto stop=[&]{++release;};auto emit=[&](const Event& e){if(e.velocity)++on;else ++off;};

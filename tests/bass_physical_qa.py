@@ -70,9 +70,17 @@ def source_lock(commit, recovery=False):
         for p,v in historical.items():
             if p not in edits: require(recovery_base.get(p)==v,f"Recovery baseline drift: {p}")
         additions2={"Source/BassGrooveBank.h","tests/BassGrooveBankQA.cpp","docs/G511-LIBRARY-GROOVES.md"}
-        require(set(current)==set(recovery_base)|additions2,"Unexpected library recovery tree")
+        library_base=tree("ade9f344a51e98062465f4dd4f5f2ad4320a86fc")
+        require(set(library_base)==set(recovery_base)|additions2,"Unexpected library baseline")
         for p,v in recovery_base.items():
-            if p not in edits: require(current.get(p)==v,f"Unrelated library change: {p}")
+            if p not in edits: require(library_base.get(p)==v,f"Library baseline drift: {p}")
+        additions3={"docs/G511-SONG-ARTICULATION.md"}
+        song_edits=edits|{"Source/BassLocalPlayback.h","tests/BassLocalPlaybackQA.cpp"}
+        require(set(current)==set(library_base)|additions3,"Unexpected song articulation tree")
+        for p,v in library_base.items():
+            if p not in song_edits: require(current.get(p)==v,f"Unrelated song articulation change: {p}")
+        for p,v in recovery_base.items():
+            if p not in song_edits: require(current.get(p)==v,f"Unrelated library change: {p}")
         for p,v in historical.items():
             if p not in edits: require(current.get(p)==v,f"Unrelated recovery change: {p}")
         return len(lock["files"])-2
@@ -206,7 +214,7 @@ def final(mac, win, midi_report, report, commit, recovery=False):
     a,b = audit(mac, ARCHES[0], commit), audit(win, ARCHES[1], commit)
     cases = {case: {**compare_pcm(a[case], b[case]), "mac_pcm_sha256":sha(a[case]),
                     "windows_pcm_sha256":sha(b[case])} for case in CASES}
-    dump(report, {"schema":1,"status":"AUTOMATED_G511_LIBRARY_GROOVES_CANDIDATE" if recovery else "AUTOMATED_G510_SOUND_LOCK_CANDIDATE",
+    dump(report, {"schema":1,"status":"AUTOMATED_G511_SONG_ARTICULATION_CANDIDATE" if recovery else "AUTOMATED_G510_SOUND_LOCK_CANDIDATE",
           "commit":commit,"baseline_commit":BASE,"baseline_run":BASE_RUN,"locked_baseline_files":locked,
           "native_reference_cases":cases,"midi_binary_audit_sha256":sha(midi_report.read_bytes()),
           "binary_platforms":midi["platforms"],"physical_approval":False,

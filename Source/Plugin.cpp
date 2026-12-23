@@ -81,7 +81,7 @@ struct UiStateStore {
  liberty::bass::ArtMailbox liveMidi;
  liberty::bass::local::Mailbox localPlayback;
  std::atomic<unsigned> localFinished{0},localPosition{0},localGenerationCounter{0};
- std::atomic<unsigned> preview{0};std::atomic<int> bassArt{0};
+ std::atomic<unsigned> preview{0};std::atomic<int> bassArt{0},songArtOverride{-1};
  std::atomic<unsigned> noiseMix{30u|(50u<<8)};
  std::atomic<std::uint64_t> toneWord{ToneSettings{}.pack()};
  std::atomic<unsigned> tonePeak{0};
@@ -1222,6 +1222,25 @@ public:
   else return false;
   dispatchClick(pt);publishUi();return true;
  }
+ bool qaSongArtClick(int id){
+  setTab(0);allArts=false;
+  if(!createComponentSnapshot(getLocalBounds(),true,1.f).isValid())return false;
+  if(id<6)dispatchClick({1239.f+(id%3)*103.f,271.f+(id/3)*36.f});
+  else {dispatchClick({1340,345});if(!createComponentSnapshot(getLocalBounds(),true,1.f).isValid())return false;dispatchClick({1270.f+(id%2)*151.f,241.f+(id/2)*39.f});}
+  publishUi();return songUsesActiveArt&&art==id;
+ }
+ bool qaSongArtSetup(int mode,int id){
+  stopLocal();closePresets();setTab(0);allArts=false;collapsed=false;loop=false;bpm=120;beatsPerBar=4;art=0;songUsesActiveArt=false;trackClips={};
+  int a=id==14?60:id==3?40:28,b=id==14?62:id==3?43:33;
+  TrackClip c{"QA song articulation",2};c.customNotes=true;
+  const int first=mode==0||mode==3?id:0,second=mode==0||mode==3||mode==4?id:0;
+  c.notes={{0,2,a,100,first,editorStringForPitch(a)},{4,2,b,90,second,editorStringForPitch(b)}};if(!putClip(0,c))return false;
+  if(mode==1&&!qaSongArtClick(id))return false;
+  if(mode==2&&!qaSongArtClick(0))return false;
+  if(mode==3){if(!qaSongArtClick(id==0?1:0))return false;if(!createComponentSnapshot(getLocalBounds(),true,1.f).isValid())return false;dispatchClick({1070,911});if(songUsesActiveArt)return false;}
+  if(!createComponentSnapshot(getLocalBounds(),true,1.f).isValid())return false;
+  dispatchClick({807,911});publishUi();return play;
+ }
  void qaLocalAudioStop(){stopLocal();uiStore.stopAudition();publishUi();}
 
  bool qaBassTone(int id){
@@ -2241,7 +2260,7 @@ private:
 
  juce::String captureUi() const {
   auto object=std::make_unique<juce::DynamicObject>();
-  object->setProperty("schema",1);object->setProperty("preset",preset);object->setProperty("articulation",art);
+  object->setProperty("schema",1);object->setProperty("preset",preset);object->setProperty("articulation",art);if(songUsesActiveArt)object->setProperty("songUsesActiveArt",true);
   object->setProperty("string",stringIndex);object->setProperty("fret",fret);object->setProperty("velocity",velocity);
   object->setProperty("bpm",bpm);object->setProperty("beats",beatsPerBar);object->setProperty("mode",mode);
   object->setProperty("collapsed",collapsed);object->setProperty("follow",follow);object->setProperty("loop",loop);
@@ -2265,7 +2284,7 @@ private:
   auto number=[&](const char* name,int current,int lo,int hi){const auto v=o->getProperty(name);return v.isInt()||v.isInt64()?juce::jlimit(lo,hi,int(v)):current;};
   auto flag=[&](const char* name,bool current){const auto v=o->getProperty(name);return v.isBool()?bool(v):current;};
   toneSettings=decodeTone(o->getProperty("tone"));mixerSettings=decodeMixer(o->getProperty("mixer"));
-  preset=number("preset",preset,0,6);art=number("articulation",art,0,21);
+  preset=number("preset",preset,0,6);art=number("articulation",art,0,21);songUsesActiveArt=flag("songUsesActiveArt",false);
   selectFret(number("string",stringIndex,0,3),number("fret",fret,0,21));velocity=number("velocity",velocity,1,127);
   bpm=number("bpm",bpm,40,240);beatsPerBar=number("beats",beatsPerBar,3,4);mode=number("mode",mode,0,1);
   collapsed=flag("collapsed",collapsed);follow=flag("follow",follow);loop=flag("loop",loop);
@@ -2298,7 +2317,7 @@ private:
    editorExportNotice=u("Limite de sauvegarde atteinte : modification refusée.");repaint();return;
   }
   if(!uiStore.publish(next,uiRevision))syncUi();
-  uiStore.bassArt.store(art,std::memory_order_release);
+  uiStore.bassArt.store(art,std::memory_order_release);uiStore.songArtOverride.store(songUsesActiveArt?art:-1,std::memory_order_release);
   uiStore.setNoiseMix(values[8],values[9]);
   uiStore.toneWord.store(toneSettings.pack(),std::memory_order_release);
   uiStore.mixerWord.store(mixerSettings.pack(),std::memory_order_release);
@@ -2319,7 +2338,8 @@ private:
  int techniqueFilter=-1;
  bool presetOpen=false,onlyFavourites=false;
  std::unique_ptr<juce::FileChooser> artworkChooser;
- void selectPreset(int i){preset=(i+int(presets.size()))%int(presets.size());art=presetArt[size_t(preset)];recent.erase(std::remove(recent.begin(),recent.end(),preset),recent.end());recent.insert(recent.begin(),preset);}
+ void selectSongArt(int i){art=juce::jlimit(0,21,i);songUsesActiveArt=true;}
+ void selectPreset(int i){preset=(i+int(presets.size()))%int(presets.size());selectSongArt(presetArt[size_t(preset)]);recent.erase(std::remove(recent.begin(),recent.end(),preset),recent.end());recent.insert(recent.begin(),preset);}
  void resetPresetFilters(){onlyFavourites=false;onlyRecent=false;techniqueFilter=-1;genreFilter=-1;search.clear();repaint();}
  void openPresets(){pendingPreset=preset;resetPresetFilters();presetOpen=true;groovePlaying=false;updateGrooveSearch();search.setVisible(true);resized();}
  void closePresets(){presetOpen=false;search.setVisible(false);updateGrooveSearch();}
@@ -2337,7 +2357,7 @@ private:
  void movePending(int delta){for(int n=1;n<=int(presets.size());++n){int i=(pendingPreset+delta*n+int(presets.size())*2)%int(presets.size());if(visiblePreset(i)){pendingPreset=i;return;}}}
  void importArtwork(){artworkChooser=std::make_unique<juce::FileChooser>(u("Choisir le visuel Style"),juce::File(),"*.png;*.jpg;*.jpeg");artworkChooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,[safe=juce::Component::SafePointer<FoundationEditor>(this)](const juce::FileChooser& f){if(safe!=nullptr){auto img=juce::ImageFileFormat::loadFrom(f.getResult());if(img.isValid()){safe->artwork=img;safe->prepareArtwork();auto dest=juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Liberty Music Software/LA BASSE/StyleArtwork.png");if(dest.getParentDirectory().createDirectory().wasOk()){juce::MemoryOutputStream bytes;juce::PNGImageFormat png;if(png.writeImageToStream(img,bytes))dest.replaceWithData(bytes.getData(),bytes.getDataSize());}safe->repaint();}}});}
  int tab=0,art=0,mode=0,note=45,stringIndex=1,fret=12,velocity=96,activeDrag=-1,bpm=108;
- bool collapsed=false,allArts=false,follow=true,loop=true,play=false;
+ bool collapsed=false,allArts=false,follow=true,loop=true,play=false,songUsesActiveArt=false;
  double beatPosition=0;
  int localKind=0;unsigned localGeneration=0;
  int beatsPerBar=4,selectedBar=0;
@@ -2412,7 +2432,7 @@ private:
   localKind=0;play=groovePlaying=dkPlaying=atPlaying=false;
  }
  bool startLocal(const EditNotes& notes,int steps,int tempo,bool cycle,int kind){
-  stopLocal();liberty::bass::local::Plan plan;plan.steps=steps;plan.bpm=tempo;plan.loop=cycle;plan.epoch=uiStore.liveMidi.epoch.load(std::memory_order_acquire);plan.generation=localGeneration=uiStore.localGenerationCounter.fetch_add(1,std::memory_order_relaxed)+1;
+  stopLocal();liberty::bass::local::Plan plan;plan.steps=steps;plan.bpm=tempo;plan.loop=cycle;plan.allowArtOverride=(kind==1&&tab!=3&&tab!=4)||kind==2;plan.epoch=uiStore.liveMidi.epoch.load(std::memory_order_acquire);plan.generation=localGeneration=uiStore.localGenerationCounter.fetch_add(1,std::memory_order_relaxed)+1;
   for(const auto& n:notes)if(!plan.add(n.start,n.length,n.pitch,n.vel,n.art))return false;
   if(!plan.count)return false;plan.sort();localKind=kind;play=kind==1;groovePlaying=kind==2;dkPlaying=kind==3;atPlaying=kind==4;
   uiStore.localPosition.store(0,std::memory_order_relaxed);uiStore.localPlayback.publish(plan);return true;
@@ -2648,8 +2668,8 @@ private:
   auto selected=[this](int n){return n<28?art==n-12:n==note;};
   for(int n=12;n<=72;++n)if(!black(n))white.push_back(n);
   const float w=k.getWidth()/float(white.size());
-  for(size_t i=0;i<white.size();++i){int n=white[i];R r(k.getX()+w*float(i),k.getY(),w-1,k.getHeight());key(r,selected(n)?(n<28?copper.brighter(.65f):ice):n<28?copper.brighter(.27f):n<=64?juce::Colour(0xffd4dedf):juce::Colour(0xff717b80),false,selected(n));if(n%12==0)label(g,noteName(n),r.withTrimmedTop(40),9,bg,false,juce::Justification::centred);hit(r,[this,n]{if(n<28){art=n-12;uiStore.audition(note,velocity,art);}else chooseNote(n);});}
-  for(size_t i=0;i+1<white.size();++i){int n=white[i]+1;if(!black(n))continue;R r(k.getX()+w*(float(i)+.69f),k.getY(),w*.61f,34);key(r,selected(n)?(n<28?copper.brighter(.45f):ice):n<28?copper.darker(.7f):n>64?juce::Colour(0xff16191c):juce::Colour(0xff24272a),true,selected(n));hit(r,[this,n]{if(n<28){art=n-12;uiStore.audition(note,velocity,art);}else chooseNote(n);});}
+  for(size_t i=0;i<white.size();++i){int n=white[i];R r(k.getX()+w*float(i),k.getY(),w-1,k.getHeight());key(r,selected(n)?(n<28?copper.brighter(.65f):ice):n<28?copper.brighter(.27f):n<=64?juce::Colour(0xffd4dedf):juce::Colour(0xff717b80),false,selected(n));if(n%12==0)label(g,noteName(n),r.withTrimmedTop(40),9,bg,false,juce::Justification::centred);hit(r,[this,n]{if(n<28){selectSongArt(n-12);uiStore.audition(note,velocity,art);}else chooseNote(n);});}
+  for(size_t i=0;i+1<white.size();++i){int n=white[i]+1;if(!black(n))continue;R r(k.getX()+w*(float(i)+.69f),k.getY(),w*.61f,34);key(r,selected(n)?(n<28?copper.brighter(.45f):ice):n<28?copper.darker(.7f):n>64?juce::Colour(0xff16191c):juce::Colour(0xff24272a),true,selected(n));hit(r,[this,n]{if(n<28){selectSongArt(n-12);uiStore.audition(note,velocity,art);}else chooseNote(n);});}
  }
  void knob(juce::Graphics& g,float x,float y,int idx,const juce::String& name,const juce::String& suffix="%"){
   R r(x-24,y-24,48,48);
@@ -2709,7 +2729,7 @@ private:
       recorded?u("Prises réelles intégrées"):liberty::bass::Engine::isTransition(art)?u("Transition sur prise réelle"):hasPerformanceBank?u("Hors zone : son normal"):u("Échantillon dédié à venir");
   label(g,status,{1246,233,239,14},11,recorded?muted:copper);
   box(g,{1451,201,34,32},bg,copper.darker(.45f),3);label(g,art<16?noteName(12+art):"UI",{1451,201,34,32},11,copper,true,juce::Justification::centred);
-  for(int i=0;i<6;++i){R r(1189.0f+(i%3)*103,255.0f+(i/3)*36,100,32);bool active=art==i;box(g,r,active?panel.overlaidWith(copper.withAlpha(.14f)):(r.contains(hover)?panel.brighter(.05f):panel),active?copper.darker(.25f):border,4);articulationIcon(g,i,r.getX()+11,r.getCentreY(),active?copper:muted);label(g,u(arts[size_t(i)]),r.withTrimmedLeft(21).withTrimmedRight(3),11.5f,active?copper:ink,active,juce::Justification::centredLeft);hit(r,[this,i]{art=i;});}
+  for(int i=0;i<6;++i){R r(1189.0f+(i%3)*103,255.0f+(i/3)*36,100,32);bool active=art==i;box(g,r,active?panel.overlaidWith(copper.withAlpha(.14f)):(r.contains(hover)?panel.brighter(.05f):panel),active?copper.darker(.25f):border,4);articulationIcon(g,i,r.getX()+11,r.getCentreY(),active?copper:muted);label(g,u(arts[size_t(i)]),r.withTrimmedLeft(21).withTrimmedRight(3),11.5f,active?copper:ink,active,juce::Justification::centredLeft);hit(r,[this,i]{selectSongArt(i);});}
   {R r(1189,330,306,30);if(r.contains(hover))box(g,r,panel.brighter(.045f),border,3);label(g,"Toutes les articulations",{1192,330,194,30},12,muted);box(g,{1387,337,25,16},bg,border,3);label(g,"22",{1387,337,25,16},10,muted,true,juce::Justification::centred);g.setColour(muted);g.drawLine(1481,343,1485,347,1.1f);g.drawLine(1485,347,1489,343,1.1f);hit(r,[this]{allArts=!allArts;});}
   button(g,{1189,367,151,33},u("SONORITÉ"),mode==0,[this]{mode=0;});button(g,{1343,367,152,33},"PERFORMANCE",mode==1,[this]{mode=1;});
   static constexpr std::array<const char*,6> sound={"Volume","Tonalité","Micro manche","Micro chevalet","Attaque","Relâchement"};
@@ -2724,7 +2744,7 @@ private:
    dragZones.clear();hits.erase(std::remove_if(hits.begin(),hits.end(),[](const Hit& h){return h.r.intersects(R(1185,185,326,484));}),hits.end());
    box(g,{1185,185,326,484},bg,copper);
    label(g,"ARTICULATIONS",{1196,190,258,28},13,copper,true);button(g,{1470,190,30,27},"X",false,[this]{allArts=false;});
-   for(int i=0;i<22;++i)button(g,{1196.0f+(i%2)*151,224.0f+(i/2)*39,148,34},u(arts[size_t(i)]),art==i,[this,i]{art=i;allArts=false;});
+   for(int i=0;i<22;++i)button(g,{1196.0f+(i%2)*151,224.0f+(i/2)*39,148,34},u(arts[size_t(i)]),art==i,[this,i]{selectSongArt(i);allArts=false;});
   }
  }
  void presetDialog(juce::Graphics& g){
@@ -2902,7 +2922,7 @@ private:
   box(g,{42,220,696,430});label(g,"Lecture et jeu",{60,234,660,38},22,ink,true);
   label(g,"Tempo interne",{65,291,280,38},16,ink);button(g,{368,291,60,38},"-",false,[this]{bpm=juce::jmax(40,bpm-1);});label(g,juce::String(bpm)+" BPM",{435,291,190,38},19,copper,true,juce::Justification::centred);button(g,{631,291,70,38},"+",false,[this]{bpm=juce::jmin(240,bpm+1);});
   label(g,u("Vélocité de préécoute"),{65,352,280,38},16,ink);button(g,{368,352,60,38},"-",false,[this]{velocity=juce::jmax(1,velocity-5);});label(g,juce::String(velocity),{435,352,190,38},19,copper,true,juce::Justification::centred);button(g,{631,352,70,38},"+",false,[this]{velocity=juce::jmin(127,velocity+5);});
-  button(g,{65,418,305,44},u("Lecture en boucle"),loop,[this]{loop=!loop;if(play)startTransport();});button(g,{390,418,311,44},u("Suivre la lecture"),follow,[this]{follow=!follow;});button(g,{65,480,636,44},u("Tester le son de basse"),false,[this]{uiStore.audition(note,velocity,art);});button(g,{65,542,636,44},u("Arrêter les préécoutes"),false,[this]{stopLocal();uiStore.stopAudition();});
+  button(g,{65,418,305,44},u("Lecture en boucle"),loop,[this]{loop=!loop;if(play)startTransport();});button(g,{390,418,311,44},u("Suivre la lecture"),follow,[this]{follow=!follow;});button(g,{65,480,636,44},u("Tester le son de basse"),false,[this]{uiStore.audition(note,velocity,art);});button(g,{65,542,636,44},u("Arrêter les préécoutes"),false,[this]{stopLocal();uiStore.stopAudition();});button(g,{65,598,636,38},songUsesActiveArt?u("SONG : articulation active"):u("SONG : articulations des notes"),songUsesActiveArt,[this]{songUsesActiveArt=!songUsesActiveArt;});
   box(g,{758,220,740,430});label(g,"Audio et mixage",{778,234,700,38},22,ink,true);auto* proc=getAudioProcessor();
   label(g,u("Fréquence audio : ")+juce::String(proc->getSampleRate(),0)+" Hz",{778,292,700,36},16,ink);label(g,u("Bloc audio : ")+juce::String(proc->getBlockSize())+u(" échantillons"),{778,340,700,36},16,ink);
   label(g,u("Les périphériques audio/MIDI sont gérés par l'hôte."),{778,390,700,38},14,muted);
@@ -4061,7 +4081,7 @@ private:
   label(g,"TEMPO",{135,889,92,14},10,muted,true);box(g,{135,905,92,25},bg,border,3);button(g,{135,905,19,25},"-",false,[this]{bpm=juce::jmax(40,bpm-1);});label(g,juce::String(bpm),{155,905,52,25},14,ink,true,juce::Justification::centred);button(g,{208,905,19,25},"+",false,[this]{bpm=juce::jmin(240,bpm+1);});label(g,"BPM",{231,905,30,25},10,muted);
   field(g,{267,889,65,43},"MESURE",juce::String(beatsPerBar)+"/4");hit({267,889,65,43},[this]{beatsPerBar=beatsPerBar==4?3:4;beatPosition=0;});box(g,{584,889,110,43},bg,border,4);tracked(g,"POSITION",{594,892,90,14},10,muted);tracked(g,positionText(),{594,908,90,20},15,ice);
   button(g,{709,894,33,34},"|<",false,[this]{const bool was=play;stopLocal();beatPosition=0;if(was)startTransport();});button(g,{748,894,33,34},u("■"),false,[this]{stopLocal();uiStore.stopAudition();beatPosition=0;});
-  button(g,{787,894,40,34},play?"II":u("▶"),play,[this]{if(play)stopLocal();else startTransport();});label(g,u("Lecture locale"),{930,895,160,32},12,muted);button(g,{885,894,34,34},u("↔"),loop,[this]{loop=!loop;if(play)startTransport();});
+  button(g,{787,894,40,34},play?"II":u("▶"),play,[this]{if(play)stopLocal();else startTransport();});button(g,{930,894,300,34},songUsesActiveArt?u("SONG : ")+u(arts[size_t(art)]):u("SONG : articulations des notes"),songUsesActiveArt,[this]{songUsesActiveArt=!songUsesActiveArt;});button(g,{885,894,34,34},u("↔"),loop,[this]{loop=!loop;if(play)startTransport();});
   label(g,"SORTIE MASTER", {1248,890,125,25},10,muted,true);label(g,u("— dB"),{1376,890,61,25},11,muted,true);for(int i=0;i<18;++i){g.setColour(border);g.fillRect(1390.0f+i*6.2f,914.0f,4.0f,4.0f);g.fillRect(1390.0f+i*6.2f,920.0f,4.0f,4.0f);}
   label(g,u("G5.4 · doigts / médiator / ghost / staccato / slap / pop / mute"),{20,939,850,19},11,muted);
 #ifdef LIBERTY_AT_HYBRID_PREVIEW
@@ -4194,7 +4214,7 @@ public:
         if(localChanged)localClock.start(localPlan,epoch,releaseLocal);
         for(int i=0;i<b.getNumSamples();++i){
             localClock.next(localPlan,epoch,sampleRate,[&](const liberty::bass::local::Event& e){
-                if(e.velocity){localBass.setTouch(e.art==1?liberty::bass::Touch::pick:liberty::bass::Touch::finger);localBass.noteOnArt(0,e.note,e.velocity,e.art);}
+                if(e.velocity){const int resolved=localPlan.articulation(e,uiState.songArtOverride.load(std::memory_order_acquire));localBass.setTouch(resolved==1?liberty::bass::Touch::pick:liberty::bass::Touch::finger);localBass.noteOnArt(0,e.note,e.velocity,resolved);}
                 else localBass.noteOff(0,e.note);
             },releaseLocal);
             const auto v=mixerEngine.strip(2,previewBass.next()+localBass.next());
@@ -4223,7 +4243,7 @@ public:
     const juce::String getProgramName(int) override { return "Style"; }
     void changeProgramName(int,const juce::String&) override {}
     void getStateInformation(juce::MemoryBlock& b) override {const auto json=uiState.read().first;b.replaceAll(json.toRawUTF8(),size_t(json.getNumBytesAsUTF8()));}
-    void setStateInformation(const void* data,int bytes) override {if(data==nullptr||bytes<=0||bytes>524288)return;auto json=juce::String::fromUTF8(static_cast<const char*>(data),bytes);auto parsed=juce::JSON::parse(json);if(auto* o=parsed.getDynamicObject();o&&int(o->getProperty("schema"))==1){uiState.bassArt.store(juce::jlimit(0,21,int(o->getProperty("articulation"))),std::memory_order_release);auto vals=o->getProperty("values");float strings=.30f,frets=.50f;
+    void setStateInformation(const void* data,int bytes) override {if(data==nullptr||bytes<=0||bytes>524288)return;auto json=juce::String::fromUTF8(static_cast<const char*>(data),bytes);auto parsed=juce::JSON::parse(json);if(auto* o=parsed.getDynamicObject();o&&int(o->getProperty("schema"))==1){uiState.bassArt.store(juce::jlimit(0,21,int(o->getProperty("articulation"))),std::memory_order_release);auto songMode=o->getProperty("songUsesActiveArt");uiState.songArtOverride.store(songMode.isBool()&&bool(songMode)?uiState.bassArt.load(std::memory_order_relaxed):-1,std::memory_order_release);auto vals=o->getProperty("values");float strings=.30f,frets=.50f;
         if(auto* a=vals.getArray();a&&a->size()==13){
             auto read=[&](int i,float fallback){const auto& v=a->getReference(i);return (v.isInt()||v.isInt64()||v.isDouble())&&std::isfinite(double(v))?float(juce::jlimit(0.,1.,double(v))):fallback;};
             strings=read(8,strings);frets=read(9,frets);
@@ -4250,6 +4270,8 @@ void styleBassArtSelectQA(juce::AudioProcessorEditor& e,int id){static_cast<Foun
 void styleBassArtPreviewQA(juce::AudioProcessorEditor& e,int id){static_cast<FoundationEditor&>(e).qaBassArtPreview(id);}
 bool styleBassArtClipQA(juce::AudioProcessorEditor& e,int id){return static_cast<FoundationEditor&>(e).qaBassArtClip(id);}
 bool styleLocalAudioClickQA(juce::AudioProcessorEditor& e,int action){return static_cast<FoundationEditor&>(e).qaLocalAudioClick(action);}
+bool styleSongArtSetupQA(juce::AudioProcessorEditor& e,int mode,int id){return static_cast<FoundationEditor&>(e).qaSongArtSetup(mode,id);}
+bool styleSongArtClickQA(juce::AudioProcessorEditor& e,int id){return static_cast<FoundationEditor&>(e).qaSongArtClick(id);}
 void styleLocalAudioStopQA(juce::AudioProcessorEditor& e){static_cast<FoundationEditor&>(e).qaLocalAudioStop();}
 void styleBassAuditionQA(juce::AudioProcessorEditor& e){static_cast<FoundationEditor&>(e).qaBassAudition();}
 void setStyleQAState(juce::AudioProcessorEditor& e,int state){static_cast<FoundationEditor&>(e).qaState(state);}

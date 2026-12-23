@@ -7,11 +7,12 @@
 namespace liberty::bass::local {
 struct Event {double step=0;int note=0,velocity=0,art=0;};
 struct Plan {
- std::array<Event,4096> events{};int count=0;double steps=0,bpm=108;bool loop=false;unsigned epoch=0,generation=0;
+ std::array<Event,4096> events{};int count=0;double steps=0,bpm=108;bool loop=false,allowArtOverride=false;unsigned epoch=0,generation=0;
  bool add(double start,double length,int note,int velocity,int art) noexcept {
   if(count+2>int(events.size())||!std::isfinite(start)||!std::isfinite(length)||start<0||length<=0||start+length>steps+1e-8||note<28||note>64||velocity<1||velocity>127||art<0||art>21)return false;
   events[count++]={start,note,velocity,art};events[count++]={start+length,note,0,art};return true;
  }
+ int articulation(const Event& e,int active) const noexcept {return allowArtOverride&&active>=0&&active<=21?active:e.art;}
  void sort() noexcept {std::sort(events.begin(),events.begin()+count,[](const Event& a,const Event& b){if(a.step!=b.step)return a.step<b.step;if(a.velocity==0&&b.velocity!=0)return true;if(a.velocity!=0&&b.velocity==0)return false;return a.note<b.note;});}
 };
 class Mailbox {

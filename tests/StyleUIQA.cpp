@@ -19,6 +19,8 @@ bool styleBassFactoryQA();
 void styleBassAuditionQA(juce::AudioProcessorEditor&);
 bool styleLocalAudioClickQA(juce::AudioProcessorEditor&,int);
 void styleLocalAudioStopQA(juce::AudioProcessorEditor&);
+bool styleSongArtSetupQA(juce::AudioProcessorEditor&,int,int);
+bool styleSongArtClickQA(juce::AudioProcessorEditor&,int);
 bool styleBassToneQA(juce::AudioProcessorEditor&,int);
 bool styleBassMixQA(juce::AudioProcessorEditor&,int,int);
 void styleBassArtSelectQA(juce::AudioProcessorEditor&,int);
@@ -157,6 +159,34 @@ bool localAudioUIQA(){
  }
  return pass;
 }
+// Compare actual PCM from SONG Play: note-specific vs active UI selection,
+// including a change during playback and restoration of note-specific mode.
+bool songArticulationQA(){
+ using PCM=std::vector<std::int16_t>;
+ auto render=[](int mode,int id,PCM& pcm){
+  std::unique_ptr<juce::AudioProcessor> p(createPluginFilter());
+  std::unique_ptr<juce::AudioProcessorEditor> e(p->createEditor());if(!e)return false;
+  p->prepareToPlay(48000,64);if(!styleSongArtSetupQA(*e,mode,id))return false;
+  juce::AudioBuffer<float> audio(2,64);juce::MidiBuffer midi;float peak=0.f;
+  for(int n=0;n<900;++n){
+   if(mode==2&&n==225&&!styleSongArtClickQA(*e,id))return false;
+   midi.clear();p->processBlock(audio,midi);if(!midi.isEmpty())return false;
+   for(int i=0;i<64;++i)for(int ch=0;ch<2;++ch){float x=audio.getSample(ch,i);if(!std::isfinite(x))return false;peak=std::max(peak,std::abs(x));pcm.push_back(std::int16_t(std::lround(32767.f*std::clamp(x,-1.f,1.f))));}
+  }
+  styleLocalAudioStopQA(*e);p->releaseResources();return peak>.0001f;
+ };
+ bool ok=true;PCM normal;if(!render(0,0,normal))return false;
+ for(int id=0;id<22;++id){
+  PCM notes,active;if(!render(0,id,notes)||!render(1,id,active))return false;
+  bool match=notes==active;ok&=match;std::cout<<"SONG articulation "<<id<<" note/active PCM: "<<(match?"PASS":"FAIL")<<"\n";
+  if(id==1||id==2||id==4||id==5||id==15||id==16||id==18||id==19||id==21)ok&=notes!=normal;
+ }
+ PCM changed,mixed,restored,ghost;
+ if(!render(2,5,changed)||!render(4,5,mixed)||!render(3,5,restored)||!render(0,5,ghost))return false;
+ const bool dynamic=changed==mixed&&changed!=normal&&changed!=ghost, revert=restored==ghost;
+ std::cout<<"SONG live selection "<<(dynamic?"PASS":"FAIL")<<"; note mode restored "<<(revert?"PASS":"FAIL")<<"\n";
+ return ok&&dynamic&&revert;
+}
 bool bassPhysicalReferenceQA(const juce::File& folder){
  if(folder.createDirectory().failed())return false;
  constexpr int rate=48000,block=64,frames=108800;
@@ -271,6 +301,7 @@ int main(int argc,char** argv){
  std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
  std::unique_ptr<juce::AudioProcessorEditor> editor(processor->createEditor());
  if(!editor)return 1;
+ if(argc==2&&juce::String(argv[1])=="--song-articulation-qa")return songArticulationQA()?0:23;
  if(argc==2&&juce::String(argv[1])=="--local-audio-qa")return localAudioUIQA()?0:22;
  if(argc==3&&juce::String(argv[1])=="--physical-audio-reference")return bassPhysicalReferenceQA(juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(argv[2])))?0:21;
  if(argc==3&&juce::String(argv[1])=="--physical-midi-reference"){
