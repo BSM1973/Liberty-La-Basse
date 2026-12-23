@@ -2150,11 +2150,12 @@ public:
   }
   qaState(0);setSize(1542,960);selectedBar=0;hover={-100,-100};
   // G4.5 adds three, G4.6 six mandatory MIDI checks at each of three widths.
+  // G5.11 adds four mandatory expanded-groove checks at each of three widths.
   // Keep the exact-count guard in both configurations.
   #ifdef LIBERTY_AT_HYBRID_PREVIEW
-  return checks==1926&&failures==0;
+  return checks==1938&&failures==0;
 #else
-  return checks==1680&&failures==0;
+  return checks==1692&&failures==0;
 #endif
  }
 
