@@ -36,7 +36,7 @@ jobs:
       - name: G5.1 recorded bass sample playback and engine regression
         run: ctest --test-dir build -C Release -R BassSoundEngineRecorded --verbose --no-tests=error
       - name: G5.11 audio recovery real native UI clicks and local clock
-        run: ctest --test-dir build -C Release -R "BassLocalPlaybackClock|BassLocalAudioNativeClicks" --verbose --no-tests=error
+        run: ctest --test-dir build -C Release -R "BassFactoryGrooves|BassLocalPlaybackClock|BassLocalAudioNativeClicks" --verbose --no-tests=error
       - name: G5.9 mixer strips stereo routing and preset regression
         run: ctest --test-dir build -C Release -R BassMixerRouting --verbose --no-tests=error
       - name: G5.8 modeled bass tone and recorded DI regression
@@ -973,6 +973,6 @@ jobs:
           --report g510/sound-lock-candidate.json
       - uses: actions/upload-artifact@v4
         with:
-          name: La-Basse-G511-AUDIO-RECOVERY-CANDIDATE
+          name: La-Basse-G511-LIBRARY-GROOVES-CANDIDATE
           path: g510/sound-lock-candidate.json
           if-no-files-found: error

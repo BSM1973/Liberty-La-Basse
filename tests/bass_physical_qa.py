@@ -65,7 +65,14 @@ def source_lock(commit, recovery=False):
             require(historical.get(p)==v, f"Historical G5.10 lock drift: {p}")
         additions={"Source/BassLocalPlayback.h","tests/BassLocalPlaybackQA.cpp","docs/G511-AUDIO-RECOVERY.md"}
         edits={"Source/Plugin.cpp","CMakeLists.txt","tests/StyleUIQA.cpp","tests/bass_physical_qa.py",".github/workflows/build.yml"}
-        require(set(current)==set(historical)|additions,"Unexpected recovery tree")
+        recovery_base=tree("070e1896bbbeb12accce0bcc0a4fda554ac89726")
+        require(set(recovery_base)==set(historical)|additions,"Unexpected recovery baseline")
+        for p,v in historical.items():
+            if p not in edits: require(recovery_base.get(p)==v,f"Recovery baseline drift: {p}")
+        additions2={"Source/BassGrooveBank.h","tests/BassGrooveBankQA.cpp","docs/G511-LIBRARY-GROOVES.md"}
+        require(set(current)==set(recovery_base)|additions2,"Unexpected library recovery tree")
+        for p,v in recovery_base.items():
+            if p not in edits: require(current.get(p)==v,f"Unrelated library change: {p}")
         for p,v in historical.items():
             if p not in edits: require(current.get(p)==v,f"Unrelated recovery change: {p}")
         return len(lock["files"])-2
@@ -199,7 +206,7 @@ def final(mac, win, midi_report, report, commit, recovery=False):
     a,b = audit(mac, ARCHES[0], commit), audit(win, ARCHES[1], commit)
     cases = {case: {**compare_pcm(a[case], b[case]), "mac_pcm_sha256":sha(a[case]),
                     "windows_pcm_sha256":sha(b[case])} for case in CASES}
-    dump(report, {"schema":1,"status":"AUTOMATED_G511_AUDIO_RECOVERY_CANDIDATE" if recovery else "AUTOMATED_G510_SOUND_LOCK_CANDIDATE",
+    dump(report, {"schema":1,"status":"AUTOMATED_G511_LIBRARY_GROOVES_CANDIDATE" if recovery else "AUTOMATED_G510_SOUND_LOCK_CANDIDATE",
           "commit":commit,"baseline_commit":BASE,"baseline_run":BASE_RUN,"locked_baseline_files":locked,
           "native_reference_cases":cases,"midi_binary_audit_sha256":sha(midi_report.read_bytes()),
           "binary_platforms":midi["platforms"],"physical_approval":False,

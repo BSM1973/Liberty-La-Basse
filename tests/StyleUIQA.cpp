@@ -138,8 +138,8 @@ bool bassArticulationNativeQA(){
 // This is automated playback of factory recordings, not a physical DAW test.
 bool localAudioUIQA(){
  bool pass=true;
- const char* names[]={"virtual keyboard","effects preview","song play","groove preview","piano roll play","drums/keys bass preview","tracker transcription preview","piano roll keyboard","preset preview"};
- for(int action=0;action<9;++action){
+ const char* names[]={"virtual keyboard","effects preview","song play","groove preview","piano roll play","drums/keys bass preview","tracker transcription preview","piano roll keyboard","preset preview","library preview","settings preview","last factory groove"};
+ for(int action=0;action<12;++action){
   std::unique_ptr<juce::AudioProcessor> p(createPluginFilter());
   std::unique_ptr<juce::AudioProcessorEditor> e(p->createEditor());if(!e)return false;
   // No host playhead and no incoming MIDI, including first click before prepare.
